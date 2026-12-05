@@ -12,7 +12,10 @@ Claude Code marketplace for dixie's information system. Design in
 
 ## Git
 
-Commit and push directly to `main` once all checks pass.
+Commit and push to `staging` once all checks pass; never to `main`. `main` is what the
+agents load (the marketplace): it moves only through a pull request from `staging`,
+approved by the `approvers` team (the user) and merged (organisation rulesets,
+`nodataxyz/infra` `github/nodataxyz/`).
 
 ## Layout
 
