@@ -10,6 +10,8 @@ TRANSCRIPT=$1
 FROM_LINE=$2
 TO_LINE=$3
 MAX_TEXT_CHARS=1500
+# shellcheck source=common.sh
+source "$(dirname "$(readlink -f "$0")")/common.sh"
 
 transcript_part() { sed -n "${FROM_LINE},${TO_LINE}p" "$TRANSCRIPT"; }
 
@@ -62,16 +64,18 @@ session_urls=$({ grep -h -e '"bridge_status"' -e '"remote_session_change"' "$TRA
 # sessions share the window. Without the trailer, the window alone decides.
 commits_json=$(
   if [[ -n $start && -n $end ]]; then
-    for git_dir in "$HOME"/*/*/*/.git; do
+    for root in "${CLONE_ROOTS[@]}"; do for git_dir in "$root"/*/*/*/.git; do
+      [[ -e $git_dir ]] || continue   # an unmatched glob: no clone in this layout
       repo_dir=$(dirname "$git_dir")
+      repo_key=$(home_key "$repo_dir")
       git -C "$repo_dir" log --all --since="$start" --until="$end" --committer="$committer" \
         --format="%h%x1f%cI%x1f%(trailers:key=Claude-Session,valueonly,separator=%x2C)%x1f%s" \
         2>/dev/null |
         while IFS=$'\x1f' read -r hash time sessions subject; do
-          jq -n -c --arg repo "${repo_dir#"$HOME"/}" --arg hash "$hash" \
+          jq -n -c --arg repo "$repo_key" --arg hash "$hash" \
             --arg time "$time" --arg sessions "$sessions" --arg subject "$subject" '$ARGS.named'
         done
-    done
+    done; done
   fi | jq -s -c --argjson own "$session_urls" '
     unique_by(.hash)
     | map(select(.sessions == "" or (.sessions | split(",") | any(IN($own[])))) | del(.sessions))

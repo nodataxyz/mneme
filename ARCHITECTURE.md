@@ -68,9 +68,12 @@ derived, on the host that derived it.
 - **Paths from home**: every store and clone is named from `~` (`$HOME` in
   scripts), never from an absolute path, so the same tree under another home
   works unchanged.
-- **Scope from the working directory**: for knowledge, clones live at
-  `~/<Host>/<owner>/<repo>` and the owner is the scope; scratch topics
-  (`~/scratch/<topic>`) and home are global.
+- **Two home layouts**: clones live at `~/<Host>/<owner>/<repo>`, or by role at
+  `~/src/<Host>/<owner>/<repo>`. Both read alike: a clone is named
+  `<Host>/<owner>/<repo>` (`home_key` in `common.sh`, `src/` dropped), and a path
+  written in one layout still scopes in the other.
+- **Scope from the working directory**: for knowledge, the owner of a clone is the
+  scope; scratch topics (`~/scratch/<topic>`) and home are global.
 - **Links**: `[[wikilinks]]` by basename, checked with `wkref`.
 - **Provenance**: dated entries carry `YYYY-MM-DD · host`.
 - **One writer per store per host**, under a lock. Readers are unlimited.
@@ -84,7 +87,9 @@ transcript at session end, at compaction, and by a daily sweep for anything
 missed.
 
 - Entry fields: `topic`, `done` (with commits, issues), `found` (non-obvious
-  facts), `decided` (decision and reason). No next steps.
+  facts), `decided` (decision and reason), `repos` (the session's directory and
+  its commits' clones, each `<Host>/<owner>/<repo>` in either layout). No next
+  steps.
 - Stored in `~/log`: `entries.jsonl` plus one markdown file per day. Local to the
   host, not versioned; backed up encrypted (see Backup).
 - `log` answers "when did we…", "why did we…" from the entries, falling back to
@@ -116,7 +121,7 @@ skills/log/
   entries, skipped parts in `~/.cache/memex/log/skipped/`), under a lock on
   `~/log/.lock`. Re-running is harmless.
 - **Writer**: `extract.sh` builds the digest (prompts, replies, commits in the
-  session window across clones, issue links, memory notes written). A commit whose
+  session window across clones of both layouts, issue links, memory notes written). A commit whose
   `Claude-Session` trailer names another session is left to that one, since
   parallel sessions share the window. Trivial parts
   (fewer than 2 prompts, no commit) are skipped without a model call. A headless
@@ -185,7 +190,7 @@ Current state in a few lines. Rewritten as facts change.
 - Key facts, current. Related: [[other-entry]]
 
 ## Paths
-- `~/<Host>/<owner>/<repo>/path`: why it matters
+- `~/<path>`: why it matters
 
 ## Log
 ### YYYY-MM-DD · host
@@ -203,7 +208,7 @@ The sweep appends to `## Log` and rewrites the summary and `## Facts` from it.
 - The underlying rule, of which the link rule is the checkable part: global
   content never mentions an owner's private matters, and one owner's content
   never reaches another owner's session.
-- `find` from `~/<Host>/<owner>/…` searches that owner and global; from home or
+- `find` from a clone of `<owner>` searches that owner and global; from home or
   scratch, global only unless an owner is named.
 
 ### Commands
@@ -232,7 +237,8 @@ deterministic parts (`scope`, `init`, `find`, `check`).
 
 - **Source scope = target scope**: an entry's scope is its directory's owner; from
   home or scratch, the single owner of the repos it committed to, else global. Both
-  use `knowledge.sh scope`, so only `~/<Host>/<owner>/<repo>` clones name an owner. An
+  use `knowledge.sh scope`, so only clones (`~/<Host>/<owner>/<repo>` or
+  `~/src/<Host>/<owner>/<repo>`) name an owner. An
   entry spanning several owners is not filed (reported in the run log).
 - **Which facts**: entries with `found`, `decided` or `remember`, past each scope's
   progress marker (`~/.cache/memex/log/knowledge-filed/<scope>`). Global is filed

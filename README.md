@@ -19,7 +19,10 @@ claude plugin install memex@mneme     # memory: log, knowledge, backup
 ```
 
 `memex` writes its log to `~/log` and its state to `~/.cache/memex/`. It expects
-clones at `~/<Host>/<owner>/<repo>`.
+clones at `~/<Host>/<owner>/<repo>`, or `~/src/<Host>/<owner>/<repo>` (code and
+notes apart); both layouts give the same scopes and log entries.
+
+Tests: `tests/home-layouts.sh` (also run by `pre-commit`).
 
 Backup (optional, needs `age` and `zstd`): set `MEMEX_BACKUP_DIR` (a git clone to
 push encrypted archives to) and `MEMEX_BACKUP_RECIPIENTS` (an age recipients file

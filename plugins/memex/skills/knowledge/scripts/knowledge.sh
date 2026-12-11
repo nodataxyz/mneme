@@ -11,8 +11,9 @@
 #        knowledge.sh reject <id>... [why] decline proposals; the reason tunes later dreams
 #        knowledge.sh retire <entry>...    retire entries the user names (no proposal needed)
 #
-# Scope: a directory under ~/<Host>/<owner>/<repo> belongs to <owner> (the layout
-# of clones); anything else (home, scratch) is global. find searches the scope of
+# Scope: a directory under ~/<Host>/<owner>/<repo> or ~/src/<Host>/<owner>/<repo>
+# belongs to <owner> (the two layouts of clones); anything else (home, scratch) is
+# global. find searches the scope of
 # the current directory unless an owner is given.
 # Exit codes: 0 ok, 1 check failed, 2 no store yet, 64 usage.
 set -euo pipefail
@@ -24,19 +25,21 @@ source "$SKILL_DIR/../log/scripts/common.sh"
 readonly GLOBAL_LAYER=global
 readonly MAX_LINES_PER_ENTRY=5
 
-# Prints the owner of a directory under ~/<Host>/<owner>/<repo>, else "global".
+# Prints the owner of a directory under ~/<Host>/<owner>/<repo> or
+# ~/src/<Host>/<owner>/<repo>, else "global". Clones are looked for in both
+# layouts, so a path written in one still scopes after the move to the other.
 scope_of() {
-  local relative
-  relative=$(realpath -m "$1")
-  relative=${relative#"$HOME"/}
-  local host owner rest
-  IFS=/ read -r host owner rest <<<"$relative"
-  if [[ -n $host && -n $owner && $host != .* && $host != scratch ]] &&
-    compgen -G "$HOME/$host/$owner/*/.git" >/dev/null; then
-    echo "$owner"
-  else
-    echo "$GLOBAL_LAYER"
+  local host owner rest root
+  IFS=/ read -r host owner rest <<<"$(home_key "$(realpath -m "$1")")"
+  if [[ -n $host && -n $owner && $host != .* && $host != scratch ]]; then
+    for root in "${CLONE_ROOTS[@]}"; do
+      if compgen -G "$root/$host/$owner/*/.git" >/dev/null; then
+        echo "$owner"
+        return
+      fi
+    done
   fi
+  echo "$GLOBAL_LAYER"
 }
 
 require_store() {

@@ -40,7 +40,7 @@ Current state in a few lines.
 - Key facts, current. Related: [[other-entry]]
 
 ## Paths
-- `~/<Host>/<owner>/<repo>/path`: why it matters
+- `~/<path>`: why it matters
 
 ## Log
 ### YYYY-MM-DD · host

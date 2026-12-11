@@ -13,7 +13,7 @@ allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/knowledge.sh *), Bash(${CLAUDE_S
 Request: $ARGUMENTS
 
 knowledge holds facts inferred from the session log, in `~/knowledge`: `global/` (the agent,
-its hosts, devices, tools) and one folder per owner (`~/<Host>/<owner>/` clones).
+its hosts, devices, tools) and one folder per owner (clones in `~/<Host>/<owner>/` or `~/src/<Host>/<owner>/`).
 It is derived only: the memex plugin's sweep writes it from the log. This skill
 never edits an entry itself: approved dream proposals are applied by a confined
 writer script.
