@@ -11,6 +11,12 @@ readonly SCRIPTS="$REPO_DIR/plugins/memex/skills"
 readonly COMMITTER=test@example.invalid
 failures=0
 
+# Run as a git hook (pre-commit), git exports the outer repository's GIT_DIR and
+# GIT_INDEX_FILE: the temporary clones would read its index and commit into it.
+# A caller's committer identity would override $COMMITTER, which extract.sh filters on.
+# shellcheck disable=SC2046 # one variable name per word
+unset $(git rev-parse --local-env-vars) GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+
 HOME=$(mktemp -d)
 export HOME
 trap 'rm -rf "$HOME"' EXIT
