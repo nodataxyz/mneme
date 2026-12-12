@@ -6,7 +6,7 @@ with `/knowledge find`. Design: the mneme marketplace's `ARCHITECTURE.md`.
 - Derived only: entries are written by the memex plugin's sweep from the log,
   never by hand or directly by a session. Corrections go through a session.
 - Layers: `global/` (the agent, its hosts, devices, tools; no project) and one
-  folder per owner, named as in `~/<Host>/<owner>/`. One `#moc` index per layer.
+  folder per owner, named as in `~/<Host>/<owner>/` (or `~/src/<Host>/<owner>/`). One `#moc` index per layer.
 - Links point upward only: owner → global. Global never links to an owner; an
   owner never links to another owner. Global content never mentions an owner's
   private matters.

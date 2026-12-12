@@ -28,3 +28,9 @@ repos:
         entry: ty check
         language: system
         types: [python]
+      - id: home-layouts
+        name: tests/home-layouts.sh
+        entry: tests/home-layouts.sh
+        language: system
+        pass_filenames: false
+        files: ^(plugins/memex/skills/.*\.sh|tests/.*)$

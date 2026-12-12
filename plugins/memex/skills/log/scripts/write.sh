@@ -80,10 +80,11 @@ if [[ $(jq '.skip' <<<"$result") == true ]]; then
 fi
 
 # Keep only links that exist in the digest: the model cannot invent a commit.
-# repos: the session's directory (first 3 levels under ~; none from ~ itself or
-# outside it) and the repos of its linked commits, so entries can be filtered by
-# repo or owner.
-entry=$(jq -c --slurpfile digest "$digest" --arg home "$HOME/" '
+# repos: the session's directory (home_key: <Host>/<owner>/<repo> in both layouts;
+# none from ~ itself or outside it) and the repos of its linked commits, so entries
+# can be filtered by repo or owner.
+cwd_key=$(home_key "$(jq -r '.cwd // ""' "$digest")")
+entry=$(jq -c --slurpfile digest "$digest" --arg cwd_key "$cwd_key" '
   $digest[0] as $d
   | ($d.commits | map(.hash)) as $known_commits
   | def known($list): map(select(. as $x | $list | index($x)));
@@ -91,8 +92,7 @@ entry=$(jq -c --slurpfile digest "$digest" --arg home "$HOME/" '
   | ($done | map(.commits[]) | unique) as $linked
   | {session: $d.session, cwd: $d.cwd, start: $d.start, end: $d.end,
    from_line: $d.from_line, to_line: $d.to_line, topic: .topic,
-   repos: ([($d.cwd // "" | if startswith($home)
-       then ltrimstr($home) | split("/")[:3] | join("/") else "" end)]
+   repos: ([$cwd_key]
      + [$d.commits[] | select(.hash as $h | $linked | index($h)) | .repo]
      | map(select(. != "")) | unique),
    done: [$done[] | .issues |= known($d.issues)],

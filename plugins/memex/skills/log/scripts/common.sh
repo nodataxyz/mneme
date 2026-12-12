@@ -19,6 +19,23 @@ BACKUP_DIR="${MEMEX_BACKUP_DIR:-}"         # git clone receiving the encrypted a
 BACKUP_RECIPIENTS="${MEMEX_BACKUP_RECIPIENTS:-}"  # age recipients file (public keys)
 WRITER_GUARD=MEMEX_LOG_WRITER              # set in the writer's own claude run
 
+# Where clones live, deepest first: ~/src/<Host>/<owner>/<repo> (code and notes
+# apart), or ~/<Host>/<owner>/<repo>.
+CLONE_ROOTS=("$HOME/src" "$HOME")
+
+# Prints the first three folders of a path under its clone root, so a clone reads
+# <Host>/<owner>/<repo> in both layouts. Prints nothing for ~ itself or outside it.
+home_key() {
+  local root first second third
+  for root in "${CLONE_ROOTS[@]}"; do
+    if [[ $1 == "$root"/?* ]]; then
+      IFS=/ read -r first second third _ <<<"${1#"$root"/}"
+      echo "$first${second:+/$second}${third:+/$third}"
+      return
+    fi
+  done
+}
+
 # Runs a command detached from the caller (a hook, a user command), output to the run log.
 detach() {
   mkdir -p "$STATE_DIR"
