@@ -450,8 +450,9 @@ def render_github(window: Window, names: set[str] | None) -> list[str]:
         and (names is None or event["repo"]["name"].lower() in names)
     ]
     add_pull_titles(kept)
+    # At the cap, the oldest event read still in or after the window: more were cut.
     reached_cap = len(events) >= EVENTS_PER_PAGE * EVENT_PAGES and (
-        window.contains(parse_timestamp(events[-1]["created_at"]))
+        parse_timestamp(events[-1]["created_at"]) >= window.start
     )
     too_old = window.start < datetime.now().astimezone() - EVENT_RETENTION
     note = ", incomplete: older events are gone" if reached_cap or too_old else ""
@@ -604,12 +605,15 @@ def select(
         session = read_session(transcript, None)
         if not session.has_activity():
             raise ScopeError(f"session {session_id} has no activity")
+        root = find_repo_root(
+            session.cwd
+        )  # from the whole session: a period may hold none
         window = session.span()
         if period_words:
             window = parse_period(period_words, today)
             session = read_session(transcript, window)
         sessions = [session] if session.has_activity() else []
-        return scope, window, {find_repo_root(session.cwd): sessions}
+        return scope, window, {root: sessions}
     window = parse_period(period_words, today)
     groups = group_by_repo(read_sessions(window))
     if scope == "repo":
@@ -632,9 +636,13 @@ def collect(argv: list[str]) -> str:
     ]
     names = set()
     for root in sorted(root for root in groups if root):
-        root_names = github_names(root)
+        try:
+            root_names = github_names(root)
+            lines += render_repo(root, root_names, window, groups[root])
+        except (subprocess.CalledProcessError, OSError) as error:
+            lines += not_read(f"## {root}", error)
+            continue
         names |= root_names
-        lines += render_repo(root, root_names, window, groups[root])
     if groups.get(None):
         lines.append("## Sessions outside repositories")
         for session in groups[None]:

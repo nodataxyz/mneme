@@ -81,7 +81,8 @@ check() {
   fi
 }
 contains() { [[ $output == *"$1"* ]]; }
-lacks() { [[ $output != *"$1"* ]]; }
+# Outside Done, which holds the caller's real GitHub text.
+lacks() { [[ ${output#*$'\n# Running'} != *"$1"* ]]; }
 signed_out() { GH_CONFIG_DIR=$HOME/no-gh GH_TOKEN='' GITHUB_TOKEN='' "$@"; }
 
 output=$("$COLLECT" 2>&1) && code=0 || code=$?

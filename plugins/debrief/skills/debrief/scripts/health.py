@@ -34,16 +34,15 @@ FOLIO_SYNC_UNIT = "folio-sync.service"
 SECONDS_PER_DAY = 24 * 60 * 60
 
 
-def run_command(command: list[str]) -> tuple[bool, str]:
-    """Run <command>: (succeeded, its stdout), or (False, why) when it fails."""
+def run_command(command: list[str]) -> tuple[bool, str, str]:
+    """Run <command>: (succeeded, its stdout, why it failed: its first error line)."""
     try:
         result = subprocess.run(command, capture_output=True, text=True, check=False)
     except OSError as error:  # the tool is missing
-        return False, str(error)
-    if result.returncode == 0:
-        return True, result.stdout
+        return False, "", str(error)
     lines = (result.stderr or result.stdout).strip().splitlines()
-    return False, lines[0] if lines else f"exit {result.returncode}"
+    why = lines[0] if lines else f"exit {result.returncode}"
+    return result.returncode == 0, result.stdout, why
 
 
 def check_backup() -> list[str]:
@@ -62,9 +61,11 @@ def check_backup() -> list[str]:
 
 def check_knowledge_writes() -> list[str]:
     """Writes the knowledge writers kept aside in git stash."""
-    is_read, output = run_command(["git", "-C", str(KNOWLEDGE_DIR), "stash", "list"])
+    is_read, output, why = run_command(
+        ["git", "-C", str(KNOWLEDGE_DIR), "stash", "list"]
+    )
     if not is_read:
-        return [f"not read: {output}"]
+        return [f"not read: {why}"]
     count = len(output.splitlines())
     if count:
         return [f"{count} failed or interrupted, in `git -C ~/knowledge stash list`"]
@@ -100,26 +101,31 @@ def check_knowledge_proposals() -> list[str]:
 
 def check_notebooks() -> list[str]:
     """folio check's findings, one line each."""
-    is_clean, output = run_command(["folio", "check"])
+    is_clean, output, why = run_command(["folio", "check"])
     if is_clean:
         return ["ok"]
-    return [line for line in output.splitlines() if line.strip()] or ["not read"]
+    return [line for line in output.splitlines() if line.strip()] or [
+        f"not read: {why}"
+    ]
 
 
 def check_folio_sync() -> list[str]:
     """The state of the folio-sync user unit."""
-    _, state = run_command(["systemctl", "--user", "is-active", FOLIO_SYNC_UNIT])
+    # is-active prints the state, and exits non-zero for any but active.
+    _, state, why = run_command(["systemctl", "--user", "is-active", FOLIO_SYNC_UNIT])
     state = state.strip()
+    if not state:
+        return [f"not read: {why}"]
     return ["ok, active"] if state == "active" else [f"{FOLIO_SYNC_UNIT} is {state}"]
 
 
 def check_user_services() -> list[str]:
     """Failed systemd user units but folio-sync (checked on its own), one line each."""
-    is_read, output = run_command(
+    is_read, output, why = run_command(
         ["systemctl", "--user", "list-units", "--failed", "--plain", "--no-legend"]
     )
     if not is_read:
-        return [f"not read: {output}"]
+        return [f"not read: {why}"]
     units = [line.split()[0] for line in output.splitlines() if line.strip()]
     return [f"{unit} failed" for unit in units if unit != FOLIO_SYNC_UNIT] or [
         "ok, none failed"

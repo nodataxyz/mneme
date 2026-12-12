@@ -119,6 +119,8 @@ def collect_pull_request_groups(
             except (RuntimeError, OSError, json.JSONDecodeError) as error:
                 lines.append(f"- not read: {error}")
                 continue
+            if len(pull_requests) >= SEARCH_LIMIT:
+                lines.append(f"- incomplete: the first {SEARCH_LIMIT} only")
             for pull_request in pull_requests:
                 if pull_request["url"] not in listed_urls:
                     listed_urls.add(pull_request["url"])
