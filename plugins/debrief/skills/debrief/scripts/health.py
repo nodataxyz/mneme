@@ -35,10 +35,12 @@ FOLIO_SYNC_UNIT = "folio-sync.service"
 SECONDS_PER_DAY = 24 * 60 * 60
 
 
-def run_command(command: list[str]) -> tuple[bool, str, str]:
+def run_command(command: list[str], cwd: Path | None = None) -> tuple[bool, str, str]:
     """Run <command>: (succeeded, its stdout, why it failed: its first error line)."""
     try:
-        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        result = subprocess.run(
+            command, cwd=cwd, capture_output=True, text=True, check=False
+        )
     except OSError as error:  # the tool is missing
         return False, "", str(error)
     lines = (result.stderr or result.stdout).strip().splitlines()

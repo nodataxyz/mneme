@@ -10,15 +10,9 @@ Usage: collect.py [machine|<repository>] [period] [--session <id>]
   period        today (default), yesterday, week (the last 7 days), YYYY-MM-DD,
                 or YYYY-MM-DD to YYYY-MM-DD (both days included)
 --session marks the calling session in Running.
-
-Separation: inside a clone the report shows that repository only, so one
-owner's session never sees another owner's work; the machine, all owners at
-once, is the user's own overview, from ~/ops or home.
-
-The period applies to Done only; the other sections are the state now. A
-repository's report holds Done, Running and Waiting on you limited to it; the
-machine's, all four. Waiting on you (waiting.py) and Health (health.py) have
-their sources in their own docstrings.
+A repository's report has no Health; the period applies to Done only. Scopes and
+the separation rule: ARCHITECTURE.md, debrief. Waiting on you (waiting.py) and
+Health (health.py) have their sources in their own docstrings.
 
 Sources of Done and Running, read-only:
   - Claude Code transcripts (~/.claude/projects): the user's prompts, the
@@ -58,8 +52,8 @@ from waiting import collect_waiting
 
 PROJECTS_DIR = Path.home() / ".claude/projects"
 MACHINE = "machine"
-PERIOD_WORD = re.compile(r"today|yesterday|week|\d{4}-\d{2}-\d{2}")
-# A clone, in either home layout: ~/src/<Host>/<owner>/<name> or ~/<Host>/<owner>/<name>.
+# A clone, in either home layout (memex's CLONE_ROOTS in log/scripts/common.sh):
+# ~/src/<Host>/<owner>/<name> or ~/<Host>/<owner>/<name>.
 CLONE_PATTERNS = ("src/*/{owner}/{name}", "*/{owner}/{name}")
 # Excerpt caps: enough to tell what a turn was about, small enough for a week.
 PROMPT_CHARS = 400
@@ -350,6 +344,7 @@ def group_by_repo(sessions: list[Session]) -> dict[Path | None, list[Session]]:
     return groups
 
 
+@cache
 def github_names(root: Path) -> set[str]:
     """owner/name, lowercased, of every GitHub remote of the repository."""
     urls = run(["git", "remote", "-v"], cwd=root).split()
@@ -485,6 +480,8 @@ def not_read(header: str, error: Exception) -> list[str]:
 
 def render_github(window: Window, names: set[str] | None) -> list[str]:
     """The user's GitHub events in the window; names limits the repos."""
+    if names is not None and not names:
+        return ["## GitHub", "- not set up: no GitHub remote"]
     try:
         # gh api, not gh config: a token-only login (GH_TOKEN) has no config.
         login = run(["gh", "api", "user", "--jq", ".login"]).strip()
@@ -633,8 +630,12 @@ def parse_args(argv: list[str]) -> tuple[str | None, list[str], str | None]:
             raise UsageError("--session needs an id")
         session_id = words[index + 1]
         del words[index : index + 2]
-    has_target = words and not PERIOD_WORD.fullmatch(words[0])
-    target = words.pop(0) if has_target else None
+    target = None
+    if words:
+        try:
+            parse_period(words[:1], date.today())
+        except UsageError:  # not a period: what to cover
+            target = words.pop(0)
     return target, words, session_id
 
 
@@ -657,6 +658,7 @@ def collect(argv: list[str]) -> str:
     root = select_root(target)
     window = parse_period(period_words, date.today())
     groups: dict[Path | None, list[Session]] = group_by_repo(read_sessions(window))
+    names = github_names(root) if root else None  # None: every repository
     if root:
         groups = {root: groups.get(root, [])}  # its sessions only, or none
     lines = [
@@ -665,24 +667,21 @@ def collect(argv: list[str]) -> str:
             f"{format_time(window.start)} → {format_time(window.end)}"
         )
     ]
-    names = set()
     for repo_root in sorted(repo_root for repo_root in groups if repo_root):
         try:
             repo_names = github_names(repo_root)
             lines += render_repo(repo_root, repo_names, window, groups[repo_root])
         except (subprocess.CalledProcessError, OSError) as error:
             lines += not_read(f"## {repo_root}", error)
-            continue
-        names |= repo_names
     if groups.get(None):
         lines.append("## Sessions outside repositories")
         for session in groups[None]:
             lines += render_session(session)
-    lines += render_github(window, names if root else None)
+    lines += render_github(window, names)
     # The sections of the state now: one that fails is a "not read" line, not the end.
     sections = [
         ("# Running", lambda: render_live_sessions(session_id, root)),
-        ("# Waiting on you", lambda: collect_waiting(root, names)),
+        ("# Waiting on you", lambda: collect_waiting(root, names or set())),
     ]
     if not root:  # dixie's own stores: the machine's report only
         sections.append(("# Health", collect_health))

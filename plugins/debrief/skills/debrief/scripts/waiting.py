@@ -39,6 +39,8 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from health import run_command
+
 # An owner's notebook stores, as folio finds them: ~/<host>/<owner>/notebooks beside
 # the clones, ~/notes/<owner>/notebooks in its layout by role; folio marks each one.
 STORE_PATTERN = "*/{owner}/notebooks"
@@ -52,12 +54,16 @@ TODO_MARKER = "<!-- managed by /todo -->"
 TODO_USER_SECTION = "## You"
 TODO_OPEN_ITEM = "- [ ] "
 TODO_DETAIL_INDENT = "  "
-TODO_GROUP = "## You items in the notebooks"
 
 
 def read_setting(name: str) -> list[str]:
     """The words of environment variable <name>; empty when unset."""
     return os.environ.get(name, "").split()
+
+
+def flag_each(flag: str, values: list[str]) -> list[str]:
+    """<flag> before each value: --owner a --owner b."""
+    return [argument for value in values for argument in (flag, value)]
 
 
 def search_pull_requests(*qualifiers: str) -> list[dict]:
@@ -171,9 +177,9 @@ def format_user_items(label: str, todo_file: Path) -> list[str]:
     return [f"### {label} · {todo_file}", *(f"- {item}" for item in items)]
 
 
-def collect_todo_group(owners: list[str]) -> list[str]:
+def collect_store_items(owners: list[str]) -> list[str]:
     """The You items of every managed TODO.md in the owners' notebook stores."""
-    lines = [TODO_GROUP]
+    lines = []
     for owner in owners:
         pattern = STORE_PATTERN.format(owner=owner)
         markers = sorted(Path.home().glob(f"{pattern}/{STORE_MARKER}"))
@@ -188,19 +194,15 @@ def collect_todo_group(owners: list[str]) -> list[str]:
     return lines
 
 
-def collect_repository_todo(root: Path) -> list[str]:
+def collect_repository_items(root: Path) -> list[str]:
     """The You items of the TODO.md in the notebook of root's clone."""
-    lines = [TODO_GROUP]
     if not shutil.which("folio"):
-        return [*lines, "- not set up: folio is not installed"]
-    result = subprocess.run(
-        ["folio", "--dir"], cwd=root, check=False, capture_output=True, text=True
-    )
-    if result.returncode != 0:
-        return [*lines, f"- not set up: no notebook for {root}"]
-    notebook = Path(result.stdout.strip())
+        return ["- not set up: folio is not installed"]
+    has_notebook, output, why = run_command(["folio", "--dir"], cwd=root)
+    if not has_notebook:
+        return [f"- not set up: {why}"]
     label = f"{root.parent.name}/{root.name}"
-    return [*lines, *format_user_items(label, notebook / "TODO.md")]
+    return format_user_items(label, Path(output.strip()) / "TODO.md")
 
 
 def collect_waiting(root: Path | None, names: set[str]) -> list[str]:
@@ -209,24 +211,18 @@ def collect_waiting(root: Path | None, names: set[str]) -> list[str]:
     login = os.environ.get("DEBRIEF_USER_LOGIN", "").strip()
     go_repositories = read_setting("DEBRIEF_GO_REPOSITORIES")
     if root:
-        if not names:
-            return [header, f"- not set up: {root} has no GitHub remote",
-                    *collect_repository_todo(root)]  # fmt: skip
-        qualifiers = [
-            argument for name in sorted(names) for argument in ("--repo", name)
-        ]
+        qualifiers = flag_each("--repo", sorted(names))
         go_repositories = [name for name in go_repositories if name.lower() in names]
-        return [
-            header,
-            *collect_pull_request_groups(qualifiers, login, go_repositories),
-            *collect_repository_todo(root),
-        ]
-    owners = read_setting("DEBRIEF_OWNERS")
-    if not owners:
-        return [header, "- not set up: DEBRIEF_OWNERS is not set"]
-    qualifiers = [argument for owner in owners for argument in ("--owner", owner)]
-    return [
-        header,
-        *collect_pull_request_groups(qualifiers, login, go_repositories),
-        *collect_todo_group(owners),
-    ]
+        todo_lines = collect_repository_items(root)
+    else:
+        owners = read_setting("DEBRIEF_OWNERS")
+        if not owners:
+            return [header, "- not set up: DEBRIEF_OWNERS is not set"]
+        qualifiers = flag_each("--owner", owners)
+        todo_lines = collect_store_items(owners)
+    pull_request_lines = (
+        collect_pull_request_groups(qualifiers, login, go_repositories)
+        if qualifiers
+        else ["- not set up: no GitHub remote"]
+    )
+    return [header, *pull_request_lines, "## You items in the notebooks", *todo_lines]

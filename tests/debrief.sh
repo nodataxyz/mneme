@@ -86,11 +86,21 @@ contains() { [[ $output == *"$1"* ]]; }
 # Outside Done, which holds the caller's real GitHub text.
 lacks() { [[ ${output#*$'\n# Running'} != *"$1"* ]]; }
 signed_out() { GH_CONFIG_DIR=$HOME/no-gh GH_TOKEN='' GITHUB_TOKEN='' "$@"; }
+# The report's section headings, without what follows their comma.
+sections() { grep -E '^# ' <<<"$output" | cut -d, -f1; }
+# No pull request group of the output says "not read".
+pull_requests_read() { ! sed -n '/^## Review requested/,/^## You items/p' <<<"$output" | grep -q -- '^- not read'; }
+# Check that <command...> exits with <code>, its output dropped.
+exits() {
+  local description=$1 expected=$2 code=0
+  shift 2
+  "$@" &>/dev/null || code=$?
+  check "$description ($expected)" test "$code" -eq "$expected"
+}
 
 output=$("$COLLECT" 2>&1) && code=0 || code=$?
 check "exit 0" test "$code" -eq 0
-check "four sections, in order" test "$(grep -E '^# ' <<<"$output" | cut -d, -f1)" \
-  = $'# Done\n# Running\n# Waiting on you\n# Health'
+check "four sections, in order" test "$(sections)" = $'# Done\n# Running\n# Waiting on you\n# Health'
 
 # Waiting on you
 check "managed notebook listed" contains "### nodataxyz/project · $store/project/TODO.md"
@@ -105,8 +115,7 @@ check "the fixture passes memo's own check" \
 check "review requested group" contains "## Review requested from dixie6502"
 check "approved group" contains "## Approved, waiting for your merge"
 check "go repository group" contains "## nodataxyz/mneme, waiting for your go"
-check "signed in: every pull request group read" \
-  test -z "$(sed -n '/^## Review requested/,/^## You items/p' <<<"$output" | grep -- '^- not read')"
+check "signed in: every pull request group read" pull_requests_read
 
 # Health
 check "stale backup" contains "- backup: last success 3 d ago, see ~/.cache/memex/log/run.log"
@@ -128,36 +137,28 @@ git init -q "$HOME/src/GitHub/dixie6502/local"
 
 output=$("$COLLECT" project 2>&1) && code=0 || code=$?
 check "repository by name: exit 0" test "$code" -eq 0
-check "repository: three sections, no Health" test \
-  "$(grep -E '^# ' <<<"$output" | cut -d, -f1)" = $'# Done\n# Running\n# Waiting on you'
+check "repository: three sections, no Health" test "$(sections)" = $'# Done\n# Running\n# Waiting on you'
 check "repository: Done covers the clone only" contains "# Done, $clone, "
 check "repository: its own notebook's items" \
   contains "### nodataxyz/project · $store/project/TODO.md"
 check "repository: other notebooks left out" lacks "$store/binary"
 check "repository: its go group" contains "## nodataxyz/mneme, waiting for your go"
-check "repository: every pull request group read" \
-  test -z "$(sed -n '/^## Review requested/,/^## You items/p' <<<"$output" | grep -- '^- not read')"
+check "repository: every pull request group read" pull_requests_read
 output=$(signed_out "$COLLECT" nodataxyz/project 2>&1) || true
 check "repository by owner/name" contains "# Done, $clone, "
 output=$(signed_out "$COLLECT" "$clone" 2>&1) || true
 check "repository by path" contains "# Done, $clone, "
 output=$(signed_out "$COLLECT" local 2>&1) || true
 check "repository without a GitHub remote: said, notebook still looked up" contains \
-  $'- not set up: '"$HOME/src/GitHub/dixie6502/local"$' has no GitHub remote\n## You items in the notebooks'
+  $'# Waiting on you\n- not set up: no GitHub remote\n## You items in the notebooks\n- not set up: folio: '
 output=$(cd "$clone" && signed_out "$COLLECT" week 2>&1) || true
 check "inside a clone: that repository by default" contains "# Done, $clone, "
 for target in machine local; do
-  code=0
-  (cd "$clone" && "$COLLECT" "$target" &>/dev/null) || code=$?
-  check "inside a clone: $target refused (1)" test "$code" -eq 1
+  exits "inside a clone: $target refused" 1 env -C "$clone" "$COLLECT" "$target"
 done
-code=0
-"$COLLECT" nowhere &>/dev/null || code=$?
-check "no such clone (1)" test "$code" -eq 1
+exits "no such clone" 1 "$COLLECT" nowhere
 git init -q "$HOME/src/GitHub/dixie6502/project"
-code=0
-"$COLLECT" project &>/dev/null || code=$?
-check "two clones of one name (1)" test "$code" -eq 1
+exits "two clones of one name" 1 "$COLLECT" project
 
 output=$(signed_out "$COLLECT" 2>&1) && code=0 || code=$?
 check "no gh login: exit 0" test "$code" -eq 0
@@ -193,9 +194,7 @@ output=$(PATH=/usr/bin:/bin signed_out python3 "$COLLECT" 2>&1) && code=0 || cod
 check "folio absent: exit 0, not set up" test "$code" -eq 0 -a \
   "$(grep -c '^- \(notebooks\|folio-sync\): not set up: folio is not installed' <<<"$output")" -eq 2
 
-code=0
-"$COLLECT" machine bad-period &>/dev/null || code=$?
-check "a bad period is a usage error (64)" test "$code" -eq 64
+exits "a bad period is a usage error" 64 "$COLLECT" machine bad-period
 
 if ((failures > 0)); then
   printf '%s check(s) failed; last output:\n%s\n' "$failures" "$output" >&2
