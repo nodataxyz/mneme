@@ -552,15 +552,7 @@ def render_live_session(
 
 def render_live_sessions(own_session_id: str | None) -> list[str]:
     """The Claude sessions running now, with their tmux pane and recap."""
-    header = "# Running"
-    try:
-        sessions = read_live_sessions()
-    except (
-        subprocess.CalledProcessError,
-        FileNotFoundError,
-        ValueError,
-    ) as error:
-        return not_read(header, error)
+    sessions = read_live_sessions()  # unreadable: collect() reports the section
     panes = list_tmux_panes()
     now = datetime.now().astimezone()
     lines = [
@@ -573,7 +565,7 @@ def render_live_sessions(own_session_id: str | None) -> list[str]:
             now,
         )
     ]
-    return [header, *(lines or ["- none"])]
+    return ["# Running", *(lines or ["- none"])]
 
 
 def parse_args(argv: list[str]) -> tuple[str | None, list[str], str | None]:

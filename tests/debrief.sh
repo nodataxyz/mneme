@@ -114,7 +114,8 @@ check "stashed knowledge write" \
 check "open and failed proposals" \
   contains "- knowledge proposals: 1 approved, not applied yet · 2 open (global 1, nodataxyz 1) · 1 failed to apply"
 for name in notebooks folio-sync "user services"; do
-  check "$name checked and read" grep -q "^- $name: \(ok\|[^n]\)" <<<"$output"
+  check "$name checked and read" grep -q "^- $name: " <<<"$output"
+  check "$name neither not set up nor not read" lacks "- $name: not "
 done
 
 output=$(signed_out "$COLLECT" 2>&1) && code=0 || code=$?

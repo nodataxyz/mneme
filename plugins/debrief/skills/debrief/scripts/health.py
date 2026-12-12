@@ -81,24 +81,23 @@ def check_knowledge_proposals() -> list[str]:
         proposals = json.loads(DREAM_PROPOSALS.read_text()).get("proposals", [])
     except (OSError, ValueError, AttributeError) as error:
         return [f"not read: {error}"]
+    by_status = Counter(proposal.get("status") for proposal in proposals)
     open_by_layer = Counter(
         proposal.get("layer")
         for proposal in proposals
         if proposal.get("status") == "open"
     )
-    failed = sum(1 for proposal in proposals if proposal.get("status") == "failed")
-    # Approved, not applied yet: the apply runs in the background, else the next sweep.
-    approved = sum(1 for proposal in proposals if proposal.get("status") == "approved")
     parts = []
-    if approved:
-        parts.append(f"{approved} approved, not applied yet")
+    # Approved, not applied yet: the apply runs in the background, else the next sweep.
+    if by_status["approved"]:
+        parts.append(f"{by_status['approved']} approved, not applied yet")
     if open_by_layer:
         layers = ", ".join(
             f"{layer} {count}" for layer, count in sorted(open_by_layer.items())
         )
         parts.append(f"{open_by_layer.total()} open ({layers})")
-    if failed:
-        parts.append(f"{failed} failed to apply")
+    if by_status["failed"]:
+        parts.append(f"{by_status['failed']} failed to apply")
     if not parts:
         return ["ok, none open"]
     return [" · ".join(parts) + ": `/knowledge dream [owner]`"]
@@ -117,21 +116,14 @@ def check_notebooks() -> list[str]:
 def check_folio_sync() -> list[str]:
     """The state of the folio-sync user unit."""
     is_read, output, why = run_command(
-        [
-            "systemctl",
-            "--user",
-            "show",
-            "-p",
-            "LoadState,ActiveState",
-            "--value",
-            FOLIO_SYNC_UNIT,
-        ]
+        ["systemctl", "--user", "show", "-p", "LoadState,ActiveState", FOLIO_SYNC_UNIT]
     )
     if not is_read:
         return [f"not read: {why}"]
-    load_state, active_state = (output.split() + ["", ""])[:2]
-    if load_state == "not-found":
+    states = dict(line.partition("=")[::2] for line in output.splitlines())
+    if states.get("LoadState") == "not-found":
         return [f"not set up: no {FOLIO_SYNC_UNIT}, the notebook stores do not sync"]
+    active_state = states.get("ActiveState", "unknown")
     return (
         ["ok, active"]
         if active_state == "active"
