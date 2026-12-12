@@ -71,7 +71,8 @@ derived, on the host that derived it.
 - **Two home layouts**: clones live at `~/<Host>/<owner>/<repo>`, or by role at
   `~/src/<Host>/<owner>/<repo>`. Both read alike: a clone is named
   `<Host>/<owner>/<repo>` (`home_key` in `common.sh`, `src/` dropped), and a path
-  written in one layout still scopes in the other.
+  written in one layout still scopes in the other. A notebook store moved to
+  `~/notes/<owner>/notebooks` is named `notes/<owner>/notebooks` in the log (accepted).
 - **Scope from the working directory**: for knowledge, the owner of a clone is the
   scope; scratch topics (`~/scratch/<topic>`) and home are global.
 - **Links**: `[[wikilinks]]` by basename, checked with `wkref`.
