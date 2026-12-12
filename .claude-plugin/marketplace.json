@@ -14,6 +14,11 @@
       "name": "memo",
       "source": "./plugins/memo",
       "description": "Authored notes: each folder's open items in a managed TODO.md, and working notes, kept in folio notebooks outside every repo."
+    },
+    {
+      "name": "debrief",
+      "source": "./plugins/debrief",
+      "description": "One read-only report: what was done, what runs now, what waits on the user, and the health of dixie's own stores."
     }
   ]
 }

@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+# Checks debrief's report: its four sections; Waiting on you (the open You items of
+# managed TODO.md files, folded onto one line, in stores of both home layouts; the pull
+# request groups; the settings it needs); and Health (backup, knowledge writes and
+# proposals, each from fixtures). Runs collect.py in a temporary $HOME; GitHub is read
+# for real through the caller's gh login (GH_CONFIG_DIR), and an unreadable GitHub must
+# show as "not read" in its group, not stop the rest.
+# Usage: tests/debrief.sh     Prints each check; exit 1 on a failure.
+set -euo pipefail
+
+REPO_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
+readonly COLLECT="$REPO_DIR/plugins/debrief/skills/debrief/scripts/collect.py"
+
+# Run as a git hook (pre-commit), git exports the outer repository's GIT_DIR and
+# GIT_INDEX_FILE: the knowledge fixture would read its index and commit into it.
+# shellcheck disable=SC2046 # one variable name per word
+unset $(git rev-parse --local-env-vars) GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+
+export GH_CONFIG_DIR=${GH_CONFIG_DIR:-$HOME/.config/gh}
+HOME=$(mktemp -d)
+export HOME
+trap 'rm -rf -- "$HOME"' EXIT
+export GIT_CONFIG_GLOBAL="$HOME/.gitconfig" GIT_CONFIG_NOSYSTEM=1
+git config --global user.name test
+git config --global user.email test@example.invalid
+cd "$HOME"  # outside any repository: the machine scope
+
+# Settings: one owner with a store, one without; names the public repo may hold.
+export DEBRIEF_OWNERS="nodataxyz dixie6502" DEBRIEF_USER_LOGIN=dixie6502
+export DEBRIEF_GO_REPOSITORIES=nodataxyz/mneme MEMEX_BACKUP_DIR=$HOME/backup
+
+store=$HOME/GitHub/nodataxyz/notebooks
+mkdir -p "$store/project" "$store/unmanaged" "$store/binary"
+touch "$store/.folio"
+cat >"$store/project/TODO.md" <<'TODO'
+<!-- managed by /todo -->
+# TODO
+
+## You
+- [ ] ! An action only the user can do.
+- [x] ! An action the user ticked.
+- [ ] ? A question for the user,
+  folded onto one line. Recommended: yes.
+
+## Now
+- [ ] The agent's own item.
+TODO
+printf '\377\376 not UTF-8\n' >"$store/binary/TODO.md"
+cat >"$store/unmanaged/TODO.md" <<'TODO'
+# TODO
+
+## You
+- [ ] ! An item of an unmanaged file.
+TODO
+
+# Health fixtures: a memex log with a 3-day-old backup, a knowledge store holding one
+# stashed write, and dream proposals open in two layers and failed in one.
+mkdir -p "$HOME/log" "$HOME/.cache/memex/log" "$HOME/knowledge/.dream"
+touch "$HOME/log/entries.jsonl"
+touch -d '3 days ago' "$HOME/.cache/memex/log/last-backup"
+cat >"$HOME/knowledge/.dream/proposals.json" <<'JSON'
+{"proposals": [
+  {"layer": "global", "status": "open"},
+  {"layer": "nodataxyz", "status": "open"},
+  {"layer": "nodataxyz", "status": "failed"},
+  {"layer": "nodataxyz", "status": "applied"}
+]}
+JSON
+git -C "$HOME/knowledge" init -q
+git -C "$HOME/knowledge" add .dream
+git -C "$HOME/knowledge" commit -q -m scaffold
+echo edit >"$HOME/knowledge/.dream/proposals.json"
+git -C "$HOME/knowledge" stash -q
+
+failures=0
+# Check <condition-command...> holds; print ok or FAIL with <description>.
+check() {
+  local description=$1
+  shift
+  if "$@"; then
+    echo "ok   $description"
+  else
+    echo "FAIL $description"
+    failures=$((failures + 1))
+  fi
+}
+contains() { [[ $output == *"$1"* ]]; }
+lacks() { [[ $output != *"$1"* ]]; }
+signed_out() { GH_CONFIG_DIR=$HOME/no-gh GH_TOKEN='' GITHUB_TOKEN='' "$@"; }
+
+output=$("$COLLECT" 2>&1) && code=0 || code=$?
+check "exit 0" test "$code" -eq 0
+check "four sections, in order" test "$(grep -E '^# ' <<<"$output" | cut -d, -f1)" \
+  = $'# Done\n# Running\n# Waiting on you\n# Health'
+
+# Waiting on you
+check "managed notebook listed" contains "### nodataxyz/project · $store/project/TODO.md"
+check "open item folded onto one line" \
+  contains "- ? A question for the user, folded onto one line. Recommended: yes."
+check "questions before actions" contains $'- ? A question for the user, folded onto one line. Recommended: yes.\n- ! An action only the user can do.'
+check "ticked item left out" lacks "ticked"
+check "other TODO sections left out" lacks "agent's own item"
+check "unmanaged TODO.md left out" lacks "An item of an unmanaged file"
+check "unreadable TODO.md reported, the rest still read" contains "- not read: $store/binary/TODO.md: "
+check "missing store reported" contains "- not read: no notebook store at ~/*/dixie6502/notebooks"
+check "review requested group" contains "## Review requested from dixie6502"
+check "approved group" contains "## Approved, waiting for your merge"
+check "go repository group" contains "## nodataxyz/mneme, waiting for your go"
+
+# Health
+check "stale backup" contains "- backup: last success 3 d ago, see ~/.cache/memex/log/run.log"
+check "stashed knowledge write" \
+  contains "- knowledge writes: 1 failed or interrupted, in \`git -C ~/knowledge stash list\`"
+check "open and failed proposals" \
+  contains "- knowledge proposals: 2 open (global 1, nodataxyz 1) · 1 failed to apply"
+for name in notebooks folio-sync "user services"; do
+  check "$name checked" grep -q "^- $name: " <<<"$output"
+done
+
+output=$(signed_out "$COLLECT" 2>&1) && code=0 || code=$?
+check "no gh login: exit 0" test "$code" -eq 0
+check "no gh login: the 3 pull request groups say not read, as the bad file and store do" \
+  test "$(sed -n '/^# Waiting on you/,/^# Health/p' <<<"$output" | grep -c '^- not read: ')" -eq 5
+check "no gh login: notebooks still read" contains "- ! An action only the user can do."
+
+# Mid-move, a store in each layout: both are read; a notebooks/ folio did not mark is not.
+mkdir -p "$HOME/notes/nodataxyz" "$HOME/Other/nodataxyz/notebooks/unmarked"
+cp -r "$store" "$HOME/notes/nodataxyz/notebooks"
+cp "$store/project/TODO.md" "$HOME/Other/nodataxyz/notebooks/unmarked/TODO.md"
+output=$(signed_out "$COLLECT" 2>&1) || true
+check "store by role read" contains "### nodataxyz/project · $HOME/notes/nodataxyz/notebooks/project/TODO.md"
+check "store beside the clones still read" contains "### nodataxyz/project · $store/project/TODO.md"
+check "unmarked notebooks/ left out" lacks "unmarked"
+
+# Settings missing
+output=$(DEBRIEF_USER_LOGIN='' signed_out "$COLLECT" 2>&1) || true
+check "no user login: said in its group" \
+  contains $'## Review requested\n- not read: DEBRIEF_USER_LOGIN is not set'
+output=$(DEBRIEF_OWNERS='' "$COLLECT" 2>&1) || true
+check "no owners: the section says so and reads nothing" \
+  contains $'# Waiting on you\n- not read: DEBRIEF_OWNERS is not set\n# Health'
+output=$(DEBRIEF_OWNERS='' MEMEX_BACKUP_DIR='' "$COLLECT" 2>&1) || true
+check "no backup setting: said" \
+  contains "- backup: not configured: transcripts exist only on this host"
+rm -r "$HOME/log" "$HOME/knowledge"
+output=$(DEBRIEF_OWNERS='' "$COLLECT" 2>&1) || true
+check "memex absent: not set up, not a failure" contains $'- backup: not set up: no memex log on this host\n- knowledge writes: not set up: no ~/knowledge store on this host\n- knowledge proposals: ok, none'
+
+code=0
+"$COLLECT" machine bad-period &>/dev/null || code=$?
+check "a bad period is a usage error (64)" test "$code" -eq 64
+
+if ((failures > 0)); then
+  printf '%s check(s) failed; last output:\n%s\n' "$failures" "$output" >&2
+  exit 1
+fi
+echo "all checks passed"

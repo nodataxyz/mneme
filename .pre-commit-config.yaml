@@ -33,4 +33,10 @@ repos:
         entry: tests/home-layouts.sh
         language: system
         pass_filenames: false
-        files: ^(plugins/memex/skills/.*\.sh|tests/.*)$
+        files: ^(plugins/memex/skills/.*\.sh|tests/home-layouts\.sh)$
+      - id: debrief
+        name: tests/debrief.sh
+        entry: tests/debrief.sh
+        language: system
+        pass_filenames: false
+        files: ^(plugins/debrief/.*|tests/debrief\.sh)$

@@ -1,0 +1,9 @@
+{
+  "name": "debrief",
+  "description": "One read-only report on dixie: what was done (git, GitHub events, transcripts), the sessions running now, what waits on the user (pull requests, TODO questions and actions), and the health of its own stores (backup, knowledge writes and proposals, notebooks and their sync, user services).",
+  "author": {
+    "name": "dixie6502"
+  },
+  "repository": "https://github.com/nodataxyz/mneme",
+  "license": "MIT"
+}
