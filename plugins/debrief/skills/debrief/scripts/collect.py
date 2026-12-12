@@ -21,8 +21,9 @@ Sources of Done and Running, read-only:
   - GitHub: the user's events (`gh api users/<me>/events`), private ones
     included, which GitHub keeps for 90 days, 300 events at most.
   - Running: `claude agents --json` (interactive and background), each
-    matched to its tmux pane through the process tree, and to its transcript for its title and latest recap. A pane's
-    screen is never read: it may hold secrets.
+    matched to its tmux pane through the process tree, and to its transcript
+    for its title and latest recap. A pane's screen is never read: it may
+    hold secrets.
 
 Prints a compact text dump, one `# ` heading per section, one line per
 item, Done grouped by repository. A source that cannot be read is printed
@@ -353,7 +354,7 @@ def render_repo(
     email = run(["git", "config", "user.email"], cwd=root).strip()
     status = run(["git", "status", "--short", "--branch"], cwd=root)
     lines = [
-        (f"## {root} (GitHub: {', '.join(sorted(names)) or 'none'}; author {email})"),
+        f"## {root} (GitHub: {', '.join(sorted(names)) or 'none'}; author {email})",
         "### Commits",
         *(read_commits(root, email, window) or ["- none"]),
         "### Status now",
@@ -409,7 +410,7 @@ def fetch_pull_title(repo: str, number: int) -> str | None:
 
 
 def add_pull_titles(events: list[dict]) -> None:
-    """Fill in the pull request titles the events feed leaves out."""
+    """Fill in the pull request titles the events feed leaves out, one call each."""
     untitled = [
         (event["repo"]["name"], pull)
         for event in events
@@ -417,12 +418,13 @@ def add_pull_titles(events: list[dict]) -> None:
         and (pull := event["payload"].get("pull_request"))
         and "title" not in pull
     ]
+    keys = list(dict.fromkeys((repo, pull["number"]) for repo, pull in untitled))
     with ThreadPoolExecutor(max_workers=8) as pool:
-        titles = pool.map(
-            lambda item: fetch_pull_title(item[0], item[1]["number"]), untitled
+        titles = dict(
+            zip(keys, pool.map(lambda key: fetch_pull_title(*key), keys), strict=True)
         )
-        for (_, pull), title in zip(untitled, titles, strict=True):
-            pull["title"] = title
+    for repo, pull in untitled:
+        pull["title"] = titles[(repo, pull["number"])]
 
 
 def not_read(header: str, error: Exception) -> list[str]:

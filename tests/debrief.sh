@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# Checks debrief's report: its four sections; Waiting on you (the open You items of
-# managed TODO.md files, folded onto one line, in stores of both home layouts; the pull
-# request groups; the settings it needs); and Health (backup, knowledge writes and
-# proposals, each from fixtures). Runs collect.py in a temporary $HOME; GitHub is read
-# for real through the caller's gh login (GH_CONFIG_DIR), and an unreadable GitHub must
-# show as "not read" in its group, not stop the rest.
+# Checks debrief's report from collect.py, run in a temporary $HOME holding fixture
+# stores; GitHub is read for real through the caller's gh login (GH_CONFIG_DIR).
 # Usage: tests/debrief.sh     Prints each check; exit 1 on a failure.
 set -euo pipefail
 
@@ -95,8 +91,6 @@ check "four sections, in order" test "$(grep -E '^# ' <<<"$output" | cut -d, -f1
 
 # Waiting on you
 check "managed notebook listed" contains "### nodataxyz/project · $store/project/TODO.md"
-check "open item folded onto one line" \
-  contains "- ? A question for the user, folded onto one line. Recommended: yes."
 check "questions before actions" contains $'- ? A question for the user, folded onto one line. Recommended: yes.\n- ! An action only the user can do.'
 check "ticked item left out" lacks "ticked"
 check "other TODO sections left out" lacks "agent's own item"
@@ -119,8 +113,10 @@ done
 
 output=$(signed_out "$COLLECT" 2>&1) && code=0 || code=$?
 check "no gh login: exit 0" test "$code" -eq 0
-check "no gh login: the 3 pull request groups say not read, as the bad file and store do" \
-  test "$(sed -n '/^# Waiting on you/,/^# Health/p' <<<"$output" | grep -c '^- not read: ')" -eq 5
+for group in "Review requested from dixie6502" "Approved, waiting for your merge" \
+  "nodataxyz/mneme, waiting for your go"; do
+  check "no gh login: $group says not read" contains $'## '"$group"$'\n- not read: '
+done
 check "no gh login: notebooks still read" contains "- ! An action only the user can do."
 
 # Mid-move, a store in each layout: both are read; a notebooks/ folio did not mark is not.
@@ -135,16 +131,19 @@ check "unmarked notebooks/ left out" lacks "unmarked"
 # Settings missing
 output=$(DEBRIEF_USER_LOGIN='' signed_out "$COLLECT" 2>&1) || true
 check "no user login: said in its group" \
-  contains $'## Review requested\n- not read: DEBRIEF_USER_LOGIN is not set'
-output=$(DEBRIEF_OWNERS='' "$COLLECT" 2>&1) || true
+  contains $'## Review requested from you\n- not read: DEBRIEF_USER_LOGIN is not set'
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
 check "no owners: the section says so and reads nothing" \
   contains $'# Waiting on you\n- not read: DEBRIEF_OWNERS is not set\n# Health'
-output=$(DEBRIEF_OWNERS='' MEMEX_BACKUP_DIR='' "$COLLECT" 2>&1) || true
-check "no backup setting: said" \
-  contains "- backup: not configured: transcripts exist only on this host"
+output=$(DEBRIEF_OWNERS='' MEMEX_BACKUP_DIR='' signed_out "$COLLECT" 2>&1) || true
+check "no backup setting: not set up" \
+  contains "- backup: not set up: no MEMEX_BACKUP_DIR, transcripts exist only on this host"
 rm -r "$HOME/log" "$HOME/knowledge"
-output=$(DEBRIEF_OWNERS='' "$COLLECT" 2>&1) || true
-check "memex absent: not set up, not a failure" contains $'- backup: not set up: no memex log on this host\n- knowledge writes: not set up: no ~/knowledge store on this host\n- knowledge proposals: ok, none'
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+check "memex absent: not set up, not a failure" contains $'- backup: not set up: no memex log on this host\n- knowledge writes: not set up: no ~/knowledge store\n- knowledge proposals: not set up: no ~/knowledge store'
+output=$(PATH=/usr/bin:/bin signed_out python3 "$COLLECT" 2>&1) && code=0 || code=$?
+check "folio absent: exit 0, not set up" test "$code" -eq 0 -a \
+  "$(grep -c '^- \(notebooks\|folio-sync\): not set up: folio is not installed' <<<"$output")" -eq 2
 
 code=0
 "$COLLECT" machine bad-period &>/dev/null || code=$?

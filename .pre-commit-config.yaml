@@ -39,4 +39,4 @@ repos:
         entry: tests/debrief.sh
         language: system
         pass_filenames: false
-        files: ^(plugins/debrief/.*|tests/debrief\.sh)$
+        files: ^(plugins/debrief/skills/debrief/scripts/.*\.py|plugins/memo/skills/todo/.*|tests/debrief\.sh)$

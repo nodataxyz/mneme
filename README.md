@@ -64,10 +64,9 @@ Tests: `tests/home-layouts.sh` and `tests/debrief.sh` (also run by `pre-commit`)
 
 Once per host, from the clone (details: `ARCHITECTURE.md` › Migration):
 
-- `memo@toolshed` and `debrief@toolshed` moved here: in the same change, disable
-  them and enable `memo@mneme` and `debrief@mneme` (never both copies at once:
-  same names, same skills), set the `DEBRIEF_*` variables, then uninstall the
-  toolshed ones. Same data; `/waiting` is now `/debrief`'s Waiting on you.
+- `memo@toolshed` and `debrief@toolshed` moved here: swap them for `memo@mneme`
+  and `debrief@mneme` in one settings change, with the `DEBRIEF_*` variables.
+  `/waiting` is now `/debrief`'s Waiting on you.
 - `migrate/memex.sh`, with no session writing: moves `~/memex` to `~/knowledge`
   and `~/.cache/recall` to `~/.cache/memex`, then prints the remaining steps
   (reinstall the plugin, rename the `RECALL_BACKUP_*` settings).

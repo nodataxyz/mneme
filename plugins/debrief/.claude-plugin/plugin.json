@@ -1,6 +1,6 @@
 {
   "name": "debrief",
-  "description": "One read-only report on dixie: what was done (git, GitHub events, transcripts), the sessions running now, what waits on the user (pull requests, TODO questions and actions), and the health of its own stores (backup, knowledge writes and proposals, notebooks and their sync, user services).",
+  "description": "One read-only report: what was done, what runs now, what waits on the user, and the health of dixie's own stores.",
   "author": {
     "name": "dixie6502"
   },

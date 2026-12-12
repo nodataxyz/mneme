@@ -6,7 +6,7 @@ repository names no one:
                            read, separated by spaces; no other is. Unset: the
                            section says so and reads nothing.
   DEBRIEF_USER_LOGIN       the user's GitHub login (gh runs as the agent's own
-                           login, so not @me). Unset: no review-requested group.
+                           login, so not @me). Unset: its group says so.
   DEBRIEF_GO_REPOSITORIES  repositories, separated by spaces, whose every open
                            pull request waits for the user's go. Optional.
 
@@ -77,45 +77,43 @@ def format_pull_request(pull_request: dict) -> str:
     )
 
 
-def collect_pull_request_groups(owners: list[str]) -> list[str]:
+def collect_pull_request_groups(
+    owners: list[str], login: str, go_repositories: list[str]
+) -> list[str]:
     """The pull request groups, each pull request in the first that holds it."""
     owner_qualifiers = [argument for owner in owners for argument in ("--owner", owner)]
-    groups: list[tuple[str, list[str]]] = []
-    if login := os.environ.get("DEBRIEF_USER_LOGIN"):
-        groups.append(
-            (
-                f"## Review requested from {login}",
-                [*owner_qualifiers, "--draft=false", "--review-requested", login],
-            )
-        )
-    groups.append(
+    approved = ["--draft=false", "--review", "approved", "--", "-base:staging"]
+    # (heading, gh search qualifiers, or None when a setting it needs is missing)
+    groups: list[tuple[str, list[str] | None]] = [
         (
-            "## Approved, waiting for your merge",
-            [
-                *owner_qualifiers,
-                "--draft=false",
-                "--review",
-                "approved",
-                "--",
-                "-base:staging",
-            ],
-        )
-    )
-    groups += [
-        (f"## {repository}, waiting for your go", ["--repo", repository])
-        for repository in read_setting("DEBRIEF_GO_REPOSITORIES")
+            f"## Review requested from {login or 'you'}",
+            [*owner_qualifiers, "--draft=false", "--review-requested", login]
+            if login
+            else None,
+        ),
+        ("## Approved, waiting for your merge", [*owner_qualifiers, *approved]),
+        *(
+            (f"## {repository}, waiting for your go", ["--repo", repository])
+            for repository in go_repositories
+        ),
     ]
     listed_urls: set[str] = set()
     lines: list[str] = []
-    if not login:
-        lines += ["## Review requested", "- not read: DEBRIEF_USER_LOGIN is not set"]
     with ThreadPoolExecutor(max_workers=len(groups)) as pool:
         searches = [
-            (heading, pool.submit(search_pull_requests, *qualifiers))
+            (
+                heading,
+                None
+                if qualifiers is None
+                else pool.submit(search_pull_requests, *qualifiers),
+            )
             for heading, qualifiers in groups
         ]
         for heading, search in searches:
             lines.append(heading)
+            if search is None:
+                lines.append("- not read: DEBRIEF_USER_LOGIN is not set")
+                continue
             try:
                 pull_requests = search.result()
             except (RuntimeError, OSError, json.JSONDecodeError) as error:
@@ -181,4 +179,10 @@ def collect_waiting() -> list[str]:
     owners = read_setting("DEBRIEF_OWNERS")
     if not owners:
         return [header, "- not read: DEBRIEF_OWNERS is not set"]
-    return [header, *collect_pull_request_groups(owners), *collect_todo_group(owners)]
+    login = os.environ.get("DEBRIEF_USER_LOGIN", "").strip()
+    go_repositories = read_setting("DEBRIEF_GO_REPOSITORIES")
+    return [
+        header,
+        *collect_pull_request_groups(owners, login, go_repositories),
+        *collect_todo_group(owners),
+    ]
