@@ -1,0 +1,173 @@
+"""The health of dixie's own stores and user services: the Health section of /debrief.
+
+Checks, read-only, one line each: `ok`, the problem, `not set up` (the store or
+tool is absent from this host, or unconfigured: memo and memex each work
+without the other, and the backup is optional) or `not read` (a failure):
+  - backup: memex's last pushed backup, stale past BACKUP_MAX_AGE_DAYS;
+  - knowledge writes: changes the writers moved to `git stash` in ~/knowledge
+    (a failed gate, no answer from the model, an interrupted run);
+  - knowledge proposals: dream proposals open (waiting for the user), approved
+    and not applied yet, or failed;
+  - notebooks: `folio check` (notebooks gone astray, stores that do not sync);
+  - folio-sync: the systemd user unit that syncs the notebook stores;
+  - user services: other systemd user units that failed.
+Infrastructure health is not checked here.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import time
+from collections import Counter
+from pathlib import Path
+
+# memex's paths, owned by its log/scripts/common.sh and knowledge/scripts/dream.sh.
+LOG_ENTRIES = Path.home() / "log/entries.jsonl"
+KNOWLEDGE_DIR = Path.home() / "knowledge"
+DREAM_PROPOSALS = KNOWLEDGE_DIR / ".dream/proposals.json"
+MEMEX_STATE = "~/.cache/memex/log"
+LAST_BACKUP_FILE = Path(MEMEX_STATE, "last-backup").expanduser()
+RUN_LOG = f"{MEMEX_STATE}/run.log"
+# The sweep backs up daily; one missed day is not news.
+BACKUP_MAX_AGE_DAYS = 2
+FOLIO_SYNC_UNIT = "folio-sync.service"
+SECONDS_PER_DAY = 24 * 60 * 60
+
+
+def run_command(command: list[str]) -> tuple[bool, str, str]:
+    """Run <command>: (succeeded, its stdout, why it failed: its first error line)."""
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+    except OSError as error:  # the tool is missing
+        return False, "", str(error)
+    lines = (result.stderr or result.stdout).strip().splitlines()
+    why = lines[0] if lines else f"exit {result.returncode}"
+    return result.returncode == 0, result.stdout, why
+
+
+def check_backup() -> list[str]:
+    """The age of memex's last pushed backup."""
+    if not LOG_ENTRIES.exists():
+        return ["not set up: no memex log on this host"]
+    if not os.environ.get("MEMEX_BACKUP_DIR"):
+        return ["not set up: no MEMEX_BACKUP_DIR, transcripts exist only on this host"]
+    if not LAST_BACKUP_FILE.exists():
+        return [f"no success yet, see {RUN_LOG}"]
+    age_days = int((time.time() - LAST_BACKUP_FILE.stat().st_mtime) // SECONDS_PER_DAY)
+    if age_days >= BACKUP_MAX_AGE_DAYS:
+        return [f"last success {age_days} d ago, see {RUN_LOG}"]
+    return [f"ok, last success {age_days} d ago"]
+
+
+def check_knowledge_writes() -> list[str]:
+    """Writes the knowledge writers kept aside in git stash."""
+    is_read, output, why = run_command(
+        ["git", "-C", str(KNOWLEDGE_DIR), "stash", "list"]
+    )
+    if not is_read:
+        return [f"not read: {why}"]
+    count = len(output.splitlines())
+    if count:
+        return [f"{count} failed or interrupted, in `git -C ~/knowledge stash list`"]
+    return ["ok"]
+
+
+def check_knowledge_proposals() -> list[str]:
+    """Dream proposals waiting for the user's decision, or failed to apply."""
+    if not DREAM_PROPOSALS.exists():
+        return ["ok, none"]
+    try:
+        proposals = json.loads(DREAM_PROPOSALS.read_text()).get("proposals", [])
+    except (OSError, ValueError, AttributeError) as error:
+        return [f"not read: {error}"]
+    by_status = Counter(proposal.get("status") for proposal in proposals)
+    # Approved before today: an apply cut short, which the next sweep finishes.
+    today = time.strftime("%Y-%m-%d")
+    stuck = sum(
+        1
+        for proposal in proposals
+        if proposal.get("status") == "approved" and proposal.get("updated", "") < today
+    )
+    open_by_layer = Counter(
+        proposal.get("layer")
+        for proposal in proposals
+        if proposal.get("status") == "open"
+    )
+    parts = []
+    if stuck:
+        parts.append(
+            f"{stuck} approved before today, not applied: the next sweep applies them"
+        )
+    if open_by_layer:
+        layers = ", ".join(
+            f"{layer} {count}" for layer, count in sorted(open_by_layer.items())
+        )
+        parts.append(f"{open_by_layer.total()} open ({layers})")
+    if by_status["failed"]:
+        parts.append(f"{by_status['failed']} failed to apply")
+    if open_by_layer or by_status["failed"]:
+        parts[-1] += ": `/knowledge dream [owner]`"  # the user's decision
+    return [" · ".join(parts)] if parts else ["ok, none open"]
+
+
+def check_notebooks() -> list[str]:
+    """folio check's findings, one line each."""
+    is_clean, output, why = run_command(["folio", "check"])
+    if is_clean:
+        return ["ok"]
+    return [line for line in output.splitlines() if line.strip()] or [
+        f"not read: {why}"
+    ]
+
+
+def check_folio_sync() -> list[str]:
+    """The state of the folio-sync user unit."""
+    is_read, output, why = run_command(
+        ["systemctl", "--user", "show", "-p", "LoadState,ActiveState", FOLIO_SYNC_UNIT]
+    )
+    if not is_read:
+        return [f"not read: {why}"]
+    states = dict(line.partition("=")[::2] for line in output.splitlines())
+    if states.get("LoadState") == "not-found":
+        return [f"not set up: no {FOLIO_SYNC_UNIT}, the notebook stores do not sync"]
+    active_state = states.get("ActiveState", "unknown")
+    return (
+        ["ok, active"]
+        if active_state == "active"
+        else [f"{FOLIO_SYNC_UNIT} is {active_state}"]
+    )
+
+
+def check_user_services() -> list[str]:
+    """Failed systemd user units but folio-sync (checked on its own), one line each."""
+    is_read, output, why = run_command(
+        ["systemctl", "--user", "list-units", "--failed", "--plain", "--no-legend"]
+    )
+    if not is_read:
+        return [f"not read: {why}"]
+    units = [line.split()[0] for line in output.splitlines() if line.strip()]
+    return [f"{unit} failed" for unit in units if unit != FOLIO_SYNC_UNIT] or [
+        "ok, none failed"
+    ]
+
+
+def collect_health() -> list[str]:
+    """The Health section: one `- <check>: <state>` line per finding."""
+    # Why the store or tool a check needs is absent; None when it is there.
+    no_knowledge = None if (KNOWLEDGE_DIR / ".git").exists() else "no ~/knowledge store"
+    no_folio = None if shutil.which("folio") else "folio is not installed"
+    no_systemd = None if shutil.which("systemctl") else "no systemctl on this host"
+    checks = [
+        ("backup", check_backup, None),
+        ("knowledge writes", check_knowledge_writes, no_knowledge),
+        ("knowledge proposals", check_knowledge_proposals, no_knowledge),
+        ("notebooks", check_notebooks, no_folio),
+        ("folio-sync", check_folio_sync, no_folio or no_systemd),
+        ("user services", check_user_services, no_systemd),
+    ]
+    lines = ["# Health"]
+    for name, check, missing in checks:
+        states = [f"not set up: {missing}"] if missing else check()
+        lines += [f"- {name}: {state}" for state in states]
+    return lines

@@ -1,0 +1,9 @@
+{
+  "name": "debrief",
+  "description": "One read-only report: what was done, what runs now, what waits on the user, and the health of dixie's own stores.",
+  "author": {
+    "name": "dixie6502"
+  },
+  "repository": "https://github.com/nodataxyz/mneme",
+  "license": "MIT"
+}

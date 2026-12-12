@@ -3,12 +3,22 @@
   "owner": {
     "name": "dixie6502"
   },
-  "description": "An agent's memory: log and knowledge, derived from transcripts.",
+  "description": "An agent's information system: memory derived from transcripts (memex), authored open items and notes (memo), and one report over all of it (debrief).",
   "plugins": [
     {
       "name": "memex",
       "source": "./plugins/memex",
       "description": "Memory that writes itself: a session log from transcripts, linked knowledge filed from it, and an encrypted backup."
+    },
+    {
+      "name": "memo",
+      "source": "./plugins/memo",
+      "description": "Authored notes: each folder's open items in a managed TODO.md, and working notes, kept in folio notebooks outside every repo."
+    },
+    {
+      "name": "debrief",
+      "source": "./plugins/debrief",
+      "description": "One read-only report: what was done, what runs now, what waits on the user, and the health of dixie's own stores."
     }
   ]
 }

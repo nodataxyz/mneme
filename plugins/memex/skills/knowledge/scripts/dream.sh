@@ -355,6 +355,9 @@ record_results() {
 
 # Applies every approved proposal, one confined model run per layer.
 apply() {
+  [[ -d $KNOWLEDGE_DIR/global ]] || return 0
+  # Nothing approved (the sweep's daily call, mostly): no lock, no stash check.
+  read_proposals | jq -e 'any(.proposals[]; .status == "approved")' >/dev/null || return 0
   lock_store
   stash_leftovers "dream apply"
   local layer batch ids input output results absorbed into retired file
