@@ -169,6 +169,9 @@ exits "two clones of one name" 1 "$COLLECT" project
 exits "inside a clone, its own name despite a namesake" 0 env -C "$clone" "$COLLECT" project
 git init -q "$store"
 exits "a notebook store is not a clone" 1 "$COLLECT" notebooks
+git init -q "$HOME/src/GitHub/nodataxyz/.github"
+exits "a dot-named repository by name" 0 signed_out "$COLLECT" .github
+exits "a dot-named repository by owner/name" 0 signed_out "$COLLECT" nodataxyz/.github
 for word in repo session; do
   exits "the old $word scope is a usage error" 64 "$COLLECT" "$word"
 done

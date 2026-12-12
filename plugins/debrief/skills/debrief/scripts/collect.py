@@ -294,6 +294,8 @@ def find_transcript(session_id: str) -> Path | None:
 @cache
 def find_repo_root(folder: str) -> Path | None:
     """The main checkout of the repository holding folder (worktrees too)."""
+    if not folder:  # Path("") is the current folder: it would claim another's session
+        return None
     try:
         common = run(
             ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -307,7 +309,7 @@ def find_repo_root(folder: str) -> Path | None:
 
 def find_clones(argument: str) -> list[Path]:
     """The clones <argument> names: a path, `<owner>/<name>` or `<name>`."""
-    if argument.startswith(("/", "~", ".")):
+    if argument in (".", "..") or argument.startswith(("/", "~", "./", "../")):
         root = find_repo_root(str(Path(argument).expanduser()))
         return [root] if root else []
     owner, _, name = argument.rpartition("/")
@@ -324,10 +326,12 @@ def find_clones(argument: str) -> list[Path]:
 
 
 def is_clone(path: Path) -> bool:
-    """A main checkout (not a folder or worktree inside one), outside hidden
-    folders, and not a folio notebook store."""
+    """A main checkout (not a folder or worktree inside one), not inside a hidden
+    folder, and not a folio notebook store."""
     home = Path.home().resolve()
-    hidden = any(part.startswith(".") for part in path.relative_to(home).parts)
+    # Its folders, not its own name: a .github repository is a clone like any other.
+    folders = path.relative_to(home).parts[:-1]
+    hidden = any(part.startswith(".") for part in folders)
     is_store = (path / STORE_MARKER).exists()  # a notebook store is a git clone too
     return not hidden and not is_store and find_repo_root(str(path)) == path
 
