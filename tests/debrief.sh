@@ -144,13 +144,20 @@ check "repository: its own notebook's items" \
 check "repository: other notebooks left out" lacks "$store/binary"
 check "repository: its go group" contains "## nodataxyz/mneme, waiting for your go"
 check "repository: every pull request group read" pull_requests_read
+check "repository: a fork's upstream of another owner left out" python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from waiting import owned_repositories
+names = {"nodataxyz/project", "example/upstream"}
+assert owned_repositories(names, ["NodataXYZ"]) == ["nodataxyz/project"]
+' "$(dirname "$COLLECT")"
 output=$(signed_out "$COLLECT" nodataxyz/project 2>&1) || true
 check "repository by owner/name" contains "# Done, $clone, "
 output=$(signed_out "$COLLECT" "$clone" 2>&1) || true
 check "repository by path" contains "# Done, $clone, "
 output=$(signed_out "$COLLECT" local 2>&1) || true
 check "repository without a GitHub remote: said, notebook still looked up" contains \
-  $'# Waiting on you\n- not set up: no GitHub remote\n## You items in the notebooks\n- not set up: folio: '
+  $'# Waiting on you\n- not set up: no GitHub remote of DEBRIEF_OWNERS\n## You items in the notebooks\n- not set up: folio: '
 output=$(cd "$clone" && signed_out "$COLLECT" week 2>&1) || true
 check "inside a clone: that repository by default" contains "# Done, $clone, "
 for target in machine local; do
@@ -159,6 +166,12 @@ done
 exits "no such clone" 1 "$COLLECT" nowhere
 git init -q "$HOME/src/GitHub/dixie6502/project"
 exits "two clones of one name" 1 "$COLLECT" project
+exits "inside a clone, its own name despite a namesake" 0 env -C "$clone" "$COLLECT" project
+git init -q "$store"
+exits "a notebook store is not a clone" 1 "$COLLECT" notebooks
+for word in repo session; do
+  exits "the old $word scope is a usage error" 64 "$COLLECT" "$word"
+done
 
 output=$(signed_out "$COLLECT" 2>&1) && code=0 || code=$?
 check "no gh login: exit 0" test "$code" -eq 0

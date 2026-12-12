@@ -1,7 +1,7 @@
 """What waits on the user: the Waiting on you section of /debrief.
 
 Covers the machine (the owners below) or one repository: its GitHub
-repositories (the clone's remotes) and its own notebook only.
+repositories (the clone's remotes of those owners) and its own notebook only.
 
 Configured by the environment (Claude Code's `env` settings), so this public
 repository names no one:
@@ -199,10 +199,21 @@ def collect_repository_items(root: Path) -> list[str]:
     if not shutil.which("folio"):
         return ["- not set up: folio is not installed"]
     has_notebook, output, why = run_command(["folio", "--dir"], cwd=root)
-    if not has_notebook:
-        return [f"- not set up: {why}"]
-    label = f"{root.parent.name}/{root.name}"
-    return format_user_items(label, Path(output.strip()) / "TODO.md")
+    notebook = Path(output.strip())
+    if not has_notebook or not notebook.is_absolute():
+        return [
+            f"- not set up: {why if not has_notebook else 'folio --dir printed no folder'}"
+        ]
+    # Labelled as the machine's report labels it: <owner>/<notebook>.
+    return format_user_items(
+        f"{root.parent.name}/{notebook.name}", notebook / "TODO.md"
+    )
+
+
+def owned_repositories(names: set[str], owners: list[str]) -> list[str]:
+    """The names (lowercased owner/name) of the owners: a fork's upstream is a stranger's."""
+    owner_names = {owner.lower() for owner in owners}
+    return sorted(name for name in names if name.split("/")[0] in owner_names)
 
 
 def collect_waiting(root: Path | None, names: set[str]) -> list[str]:
@@ -210,19 +221,20 @@ def collect_waiting(root: Path | None, names: set[str]) -> list[str]:
     header = "# Waiting on you"
     login = os.environ.get("DEBRIEF_USER_LOGIN", "").strip()
     go_repositories = read_setting("DEBRIEF_GO_REPOSITORIES")
+    owners = read_setting("DEBRIEF_OWNERS")
+    if not owners:
+        return [header, "- not set up: DEBRIEF_OWNERS is not set"]
     if root:
-        qualifiers = flag_each("--repo", sorted(names))
-        go_repositories = [name for name in go_repositories if name.lower() in names]
+        owned = owned_repositories(names, owners)
+        qualifiers = flag_each("--repo", owned)
+        go_repositories = [name for name in go_repositories if name.lower() in owned]
         todo_lines = collect_repository_items(root)
     else:
-        owners = read_setting("DEBRIEF_OWNERS")
-        if not owners:
-            return [header, "- not set up: DEBRIEF_OWNERS is not set"]
         qualifiers = flag_each("--owner", owners)
         todo_lines = collect_store_items(owners)
     pull_request_lines = (
         collect_pull_request_groups(qualifiers, login, go_repositories)
         if qualifiers
-        else ["- not set up: no GitHub remote"]
+        else ["- not set up: no GitHub remote of DEBRIEF_OWNERS"]
     )
     return [header, *pull_request_lines, "## You items in the notebooks", *todo_lines]

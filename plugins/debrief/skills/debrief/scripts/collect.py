@@ -6,7 +6,8 @@ Usage: collect.py [machine|<repository>] [period] [--session <id>]
   machine       every repository and session of this machine, outside clones only
   <repository>  one clone, named `<name>`, `<owner>/<name>` or by a path
                 (~/src/<Host>/<owner>/<name> or ~/<Host>/<owner>/<name>);
-                inside a clone, only that clone
+                inside a clone, only that clone. A name that reads as a
+                period (week, a date) needs its <owner>/ or path
   period        today (default), yesterday, week (the last 7 days), YYYY-MM-DD,
                 or YYYY-MM-DD to YYYY-MM-DD (both days included)
 --session marks the calling session in Running.
@@ -48,10 +49,12 @@ from functools import cache
 from pathlib import Path
 
 from health import collect_health
-from waiting import collect_waiting
+from waiting import STORE_MARKER, collect_waiting
 
 PROJECTS_DIR = Path.home() / ".claude/projects"
 MACHINE = "machine"
+# The scopes before repositories: a usage error that names the new form.
+OLD_SCOPES = ("repo", "session")
 # A clone, in either home layout (memex's CLONE_ROOTS in log/scripts/common.sh):
 # ~/src/<Host>/<owner>/<name> or ~/<Host>/<owner>/<name>.
 CLONE_PATTERNS = ("src/*/{owner}/{name}", "*/{owner}/{name}")
@@ -317,8 +320,16 @@ def find_clones(argument: str) -> list[Path]:
         for pattern in CLONE_PATTERNS
         for path in Path.home().glob(pattern.format(owner=owner or "*", name=name))
     }
-    # A main checkout only: its own root (a folder or worktree inside one is not).
-    return sorted(path for path in candidates if find_repo_root(str(path)) == path)
+    return sorted(path for path in candidates if is_clone(path))
+
+
+def is_clone(path: Path) -> bool:
+    """A main checkout (not a folder or worktree inside one), outside hidden
+    folders, and not a folio notebook store."""
+    home = Path.home().resolve()
+    hidden = any(part.startswith(".") for part in path.relative_to(home).parts)
+    is_store = (path / STORE_MARKER).exists()  # a notebook store is a git clone too
+    return not hidden and not is_store and find_repo_root(str(path)) == path
 
 
 def resolve_repository(argument: str) -> Path:
@@ -631,6 +642,11 @@ def parse_args(argv: list[str]) -> tuple[str | None, list[str], str | None]:
         session_id = words[index + 1]
         del words[index : index + 2]
     target = None
+    if words and words[0] in OLD_SCOPES:
+        raise UsageError(
+            f"no {words[0]} scope any more: none for the current clone,"
+            " machine, or a repository's name"
+        )
     if words:
         try:
             parse_period(words[:1], date.today())
@@ -642,15 +658,27 @@ def parse_args(argv: list[str]) -> tuple[str | None, list[str], str | None]:
 def select_root(target: str | None) -> Path | None:
     """The repository the report covers, or None for the machine."""
     current_root = find_repo_root(str(Path.cwd()))
-    if target is None:
-        return current_root
-    root = None if target == MACHINE else resolve_repository(target)
-    if current_root and root != current_root:
+    if current_root:  # separation: this clone only, whatever else shares its name
+        if target is None or (
+            target != MACHINE and current_root in find_clones(target)
+        ):
+            return current_root
         raise ScopeError(
             f"inside a clone, /debrief covers {current_root} only;"
-            f" run /debrief {target} from ~/ops or home"
+            f" run /debrief {target} outside clones (~/ops, home)"
         )
-    return root
+    return None if target in (None, MACHINE) else resolve_repository(target)
+
+
+def read_github_names(root: Path | None) -> set[str] | None:
+    """root's GitHub names, None for the machine; ScopeError if unreadable."""
+    try:
+        return github_names(root) if root else None
+    except (subprocess.CalledProcessError, OSError) as error:
+        detail = getattr(error, "stderr", None) or str(error)
+        raise ScopeError(
+            f"cannot read the remotes of {root}: {detail.strip()}"
+        ) from None
 
 
 def collect(argv: list[str]) -> str:
@@ -658,7 +686,7 @@ def collect(argv: list[str]) -> str:
     root = select_root(target)
     window = parse_period(period_words, date.today())
     groups: dict[Path | None, list[Session]] = group_by_repo(read_sessions(window))
-    names = github_names(root) if root else None  # None: every repository
+    names = read_github_names(root)  # None: every repository
     if root:
         groups = {root: groups.get(root, [])}  # its sessions only, or none
     lines = [

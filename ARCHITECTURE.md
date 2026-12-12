@@ -94,7 +94,7 @@ notebooks and no memory enables `memo` only.
 - **One writer per store per host**, under a lock. Readers are unlimited.
 - **Separation**: one owner's content never reaches another owner's session.
   One exception: `/debrief`'s machine report, the user's overview, run outside
-  clones (see debrief).
+  clones (`~/ops`, home, scratch; see debrief).
 
 
 ## log
@@ -448,8 +448,9 @@ skills/debrief/
 - **Separation**: inside a clone, `/debrief` covers that clone only; the
   machine or another repository is refused there, so one owner's session never
   sees another owner's work. The machine's report shows every owner at once:
-  it is the user's own overview, from `~/ops` or home, the one exception to the
-  separation rule.
+  it is the user's own overview, outside clones (`~/ops`, home, scratch), the
+  one exception to the separation rule. A repository's pull requests are those
+  of its remotes owned by `DEBRIEF_OWNERS`: a fork's upstream is left out.
 - **Names come from settings**: the repository is public, so the owners read,
   the user's GitHub login and the repositories waiting for the user's go are
   `DEBRIEF_*` variables in Claude Code's `env` settings (`waiting.py`).
