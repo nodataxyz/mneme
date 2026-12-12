@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Catch-up sweep: log transcripts that no SessionEnd / PreCompact hook logged
 # (crashed sessions, sessions left open; only those idle for an hour or more),
-# then file the log's new facts into knowledge, propose consolidations (dream), then
-# back up. Started by hook.sh at session start, at most once a day.
+# then file the log's new facts into knowledge, apply the dream proposals an earlier
+# apply left approved (a run cut short), propose consolidations (dream), then back up.
+# Started by hook.sh at session start, at most once a day.
 set -uo pipefail
 
 readonly IDLE_MINUTES=60
@@ -17,5 +18,6 @@ find "$TRANSCRIPTS_DIR" -mindepth 2 -maxdepth 2 -name '*.jsonl' \
   done
 
 "$SCRIPT_DIR/../../knowledge/scripts/file.sh" || echo "knowledge: filing failed" >&2
+"$SCRIPT_DIR/../../knowledge/scripts/dream.sh" apply || echo "knowledge: dream apply failed" >&2
 "$SCRIPT_DIR/../../knowledge/scripts/dream.sh" propose || echo "knowledge: dream failed" >&2
 "$SCRIPT_DIR/backup.sh" || echo "backup: failed" >&2
