@@ -431,8 +431,13 @@ def add_pull_titles(events: list[dict]) -> None:
 
 def not_read(header: str, error: Exception) -> list[str]:
     """A section that says why its source could not be read."""
-    detail = getattr(error, "stderr", None) or str(error)
-    return [header, f"- not read: {detail.strip()}"]
+    detail = (
+        getattr(error, "stderr", None) or str(error) or type(error).__name__
+    ).strip()
+    return [
+        header,
+        f"- not read: {detail.splitlines()[0] if detail else type(error).__name__}",
+    ]
 
 
 def render_github(window: Window, names: set[str] | None) -> list[str]:
@@ -528,7 +533,11 @@ def render_live_session(
 ) -> list[str]:
     """One line for the session, plus its latest recap when it has one."""
     transcript = find_transcript(session.id)
-    written = read_session(transcript, None) if transcript else None
+    try:
+        written = read_session(transcript, None) if transcript else None
+        last_write = transcript.stat().st_mtime if transcript else None
+    except FileNotFoundError:  # cleaned up since: the session without its details
+        written = last_write = None
     parts = [
         session.cwd,
         session.name,
@@ -538,9 +547,9 @@ def render_live_session(
         f"tmux {pane}" if pane else "no tmux",
         f"up {format_age(now - session.started)}" if session.started else "",
     ]
-    if transcript and written:
-        last_write = datetime.fromtimestamp(transcript.stat().st_mtime)
-        parts.append(f"active {format_age(now - last_write.astimezone())} ago")
+    if written and last_write:
+        active = now - datetime.fromtimestamp(last_write).astimezone()
+        parts.append(f"active {format_age(active)} ago")
         parts.append(f'"{written.title}"' if written.title else "")
     lines = ["- " + " · ".join(part for part in parts if part)]
     if written and written.last_recap:
@@ -649,7 +658,7 @@ def collect(argv: list[str]) -> str:
     for header, render in sections:
         try:
             lines += render()
-        except (OSError, ValueError, subprocess.SubprocessError) as error:
+        except Exception as error:  # noqa: BLE001 - any failure stays in its section
             lines += not_read(header, error)
     return "\n".join(lines)
 

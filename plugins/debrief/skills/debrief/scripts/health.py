@@ -82,15 +82,23 @@ def check_knowledge_proposals() -> list[str]:
     except (OSError, ValueError, AttributeError) as error:
         return [f"not read: {error}"]
     by_status = Counter(proposal.get("status") for proposal in proposals)
+    # Approved before today: an apply cut short, which the next sweep finishes.
+    today = time.strftime("%Y-%m-%d")
+    stuck = sum(
+        1
+        for proposal in proposals
+        if proposal.get("status") == "approved" and proposal.get("updated", "") < today
+    )
     open_by_layer = Counter(
         proposal.get("layer")
         for proposal in proposals
         if proposal.get("status") == "open"
     )
     parts = []
-    # Approved, not applied yet: the apply runs in the background, else the next sweep.
-    if by_status["approved"]:
-        parts.append(f"{by_status['approved']} approved, not applied yet")
+    if stuck:
+        parts.append(
+            f"{stuck} approved before today, not applied: the next sweep applies them"
+        )
     if open_by_layer:
         layers = ", ".join(
             f"{layer} {count}" for layer, count in sorted(open_by_layer.items())
@@ -98,9 +106,9 @@ def check_knowledge_proposals() -> list[str]:
         parts.append(f"{open_by_layer.total()} open ({layers})")
     if by_status["failed"]:
         parts.append(f"{by_status['failed']} failed to apply")
-    if not parts:
-        return ["ok, none open"]
-    return [" · ".join(parts) + ": `/knowledge dream [owner]`"]
+    if open_by_layer or by_status["failed"]:
+        parts[-1] += ": `/knowledge dream [owner]`"  # the user's decision
+    return [" · ".join(parts)] if parts else ["ok, none open"]
 
 
 def check_notebooks() -> list[str]:

@@ -60,7 +60,8 @@ cat >"$HOME/knowledge/.dream/proposals.json" <<'JSON'
   {"layer": "nodataxyz", "status": "open"},
   {"layer": "nodataxyz", "status": "failed"},
   {"layer": "nodataxyz", "status": "applied"},
-  {"layer": "global", "status": "approved"}
+  {"layer": "global", "status": "approved", "updated": "2026-01-01"},
+  {"layer": "global", "status": "approved", "updated": "2999-01-01"}
 ]}
 JSON
 git -C "$HOME/knowledge" init -q
@@ -112,7 +113,7 @@ check "stale backup" contains "- backup: last success 3 d ago, see ~/.cache/meme
 check "stashed knowledge write" \
   contains "- knowledge writes: 1 failed or interrupted, in \`git -C ~/knowledge stash list\`"
 check "open and failed proposals" \
-  contains "- knowledge proposals: 1 approved, not applied yet · 2 open (global 1, nodataxyz 1) · 1 failed to apply"
+  contains "- knowledge proposals: 1 approved before today, not applied: the next sweep applies them · 2 open (global 1, nodataxyz 1) · 1 failed to apply"
 for name in notebooks folio-sync "user services"; do
   check "$name checked and read" grep -q "^- $name: " <<<"$output"
   check "$name neither not set up nor not read" lacks "- $name: not "
