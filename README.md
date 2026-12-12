@@ -52,6 +52,8 @@ section needs, in the `env` of your Claude Code settings:
 - `DEBRIEF_OWNERS`: the owners whose pull requests and notebook stores it reads,
   separated by spaces; unset, the section says so and reads nothing.
 - `DEBRIEF_USER_LOGIN`: your GitHub login, for the reviews requested from you.
+  Approved pull requests are listed unless they go into `staging`, where agents
+  merge their own.
 - `DEBRIEF_GO_REPOSITORIES` (optional): repositories whose every open pull
   request waits for your go.
 

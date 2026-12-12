@@ -3,7 +3,7 @@
   "owner": {
     "name": "dixie6502"
   },
-  "description": "An agent's memory: log and knowledge, derived from transcripts.",
+  "description": "An agent's information system: memory derived from transcripts (memex), authored open items and notes (memo), and one report over all of it (debrief).",
   "plugins": [
     {
       "name": "memex",

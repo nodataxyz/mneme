@@ -1,4 +1,4 @@
-"""The health of dixie's own stores: the Health section of /debrief.
+"""The health of dixie's own stores and user services: the Health section of /debrief.
 
 Checks, read-only, one line each: `ok`, the problem, `not set up` (the store or
 tool is absent from this host, or unconfigured: memo and memex each work
@@ -6,7 +6,8 @@ without the other, and the backup is optional) or `not read` (a failure):
   - backup: memex's last pushed backup, stale past BACKUP_MAX_AGE_DAYS;
   - knowledge writes: changes the writers moved to `git stash` in ~/knowledge
     (a failed gate, no answer from the model, an interrupted run);
-  - knowledge proposals: dream proposals open (waiting for the user) or failed;
+  - knowledge proposals: dream proposals open (waiting for the user), approved
+    and not applied yet, or failed;
   - notebooks: `folio check` (notebooks gone astray, stores that do not sync);
   - folio-sync: the systemd user unit that syncs the notebook stores;
   - user services: other systemd user units that failed.
@@ -86,7 +87,11 @@ def check_knowledge_proposals() -> list[str]:
         if proposal.get("status") == "open"
     )
     failed = sum(1 for proposal in proposals if proposal.get("status") == "failed")
+    # Approved, not applied yet: the apply runs in the background, else the next sweep.
+    approved = sum(1 for proposal in proposals if proposal.get("status") == "approved")
     parts = []
+    if approved:
+        parts.append(f"{approved} approved, not applied yet")
     if open_by_layer:
         layers = ", ".join(
             f"{layer} {count}" for layer, count in sorted(open_by_layer.items())
@@ -111,12 +116,27 @@ def check_notebooks() -> list[str]:
 
 def check_folio_sync() -> list[str]:
     """The state of the folio-sync user unit."""
-    # is-active prints the state, and exits non-zero for any but active.
-    _, state, why = run_command(["systemctl", "--user", "is-active", FOLIO_SYNC_UNIT])
-    state = state.strip()
-    if not state:
+    is_read, output, why = run_command(
+        [
+            "systemctl",
+            "--user",
+            "show",
+            "-p",
+            "LoadState,ActiveState",
+            "--value",
+            FOLIO_SYNC_UNIT,
+        ]
+    )
+    if not is_read:
         return [f"not read: {why}"]
-    return ["ok, active"] if state == "active" else [f"{FOLIO_SYNC_UNIT} is {state}"]
+    load_state, active_state = (output.split() + ["", ""])[:2]
+    if load_state == "not-found":
+        return [f"not set up: no {FOLIO_SYNC_UNIT}, the notebook stores do not sync"]
+    return (
+        ["ok, active"]
+        if active_state == "active"
+        else [f"{FOLIO_SYNC_UNIT} is {active_state}"]
+    )
 
 
 def check_user_services() -> list[str]:
@@ -137,13 +157,14 @@ def collect_health() -> list[str]:
     # Why the store or tool a check needs is absent; None when it is there.
     no_knowledge = None if (KNOWLEDGE_DIR / ".git").exists() else "no ~/knowledge store"
     no_folio = None if shutil.which("folio") else "folio is not installed"
+    no_systemd = None if shutil.which("systemctl") else "no systemctl on this host"
     checks = [
         ("backup", check_backup, None),
         ("knowledge writes", check_knowledge_writes, no_knowledge),
         ("knowledge proposals", check_knowledge_proposals, no_knowledge),
         ("notebooks", check_notebooks, no_folio),
-        ("folio-sync", check_folio_sync, no_folio),
-        ("user services", check_user_services, None),
+        ("folio-sync", check_folio_sync, no_folio or no_systemd),
+        ("user services", check_user_services, no_systemd),
     ]
     lines = ["# Health"]
     for name, check, missing in checks:

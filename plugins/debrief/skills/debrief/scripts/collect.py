@@ -264,11 +264,13 @@ def read_session(path: Path, window: Window | None) -> Session:
 
 def read_sessions(window: Window) -> list[Session]:
     """Every interactive transcript with activity in the window, by start."""
-    sessions = [
-        read_session(path, window)
-        for path in PROJECTS_DIR.glob("*/*.jsonl")
-        if path.stat().st_mtime >= window.start.timestamp()
-    ]
+    sessions = []
+    for path in PROJECTS_DIR.glob("*/*.jsonl"):
+        try:
+            if path.stat().st_mtime >= window.start.timestamp():
+                sessions.append(read_session(path, window))
+        except FileNotFoundError:
+            continue  # deleted since the glob (Claude Code's cleanup)
     active = [
         session
         for session in sessions
@@ -436,12 +438,10 @@ def not_read(header: str, error: Exception) -> list[str]:
 def render_github(window: Window, names: set[str] | None) -> list[str]:
     """The user's GitHub events in the window; names limits the repos."""
     try:
-        login = run(["gh", "config", "get", "-h", "github.com", "user"])
-        login = login.strip()
-        if not login:
-            return ["## GitHub", "- not read: gh is not logged in"]
+        # gh api, not gh config: a token-only login (GH_TOKEN) has no config.
+        login = run(["gh", "api", "user", "--jq", ".login"]).strip()
         events = fetch_events(login, window.start)
-    except (subprocess.CalledProcessError, FileNotFoundError) as error:
+    except (subprocess.CalledProcessError, OSError, ValueError) as error:
         return not_read("## GitHub", error)
     kept = [
         event
@@ -648,9 +648,17 @@ def collect(argv: list[str]) -> str:
         for session in groups[None]:
             lines += render_session(session)
     lines += render_github(window, None if scope == "machine" else names)
-    lines += render_live_sessions(session_id)
-    lines += collect_waiting()
-    lines += collect_health()
+    # The sections of the state now: one that fails is a "not read" line, not the end.
+    sections = [
+        ("# Running", lambda: render_live_sessions(session_id)),
+        ("# Waiting on you", collect_waiting),
+        ("# Health", collect_health),
+    ]
+    for header, render in sections:
+        try:
+            lines += render()
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            lines += not_read(header, error)
     return "\n".join(lines)
 
 

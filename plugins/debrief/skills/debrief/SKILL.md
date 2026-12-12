@@ -86,9 +86,9 @@ to home (`~/…`); mark this session. Shorten each recap to its next step.
 
 **Health**: the problems only, one line each, grouping the `folio check`
 findings of one kind (e.g. "3 orphan notebooks: <owner>/<notebook>, …; `folio mv` or
-`folio forget`"). Checks `not set up` on this host: one line naming them. All
-`ok`: `All healthy.`
+`folio forget`"). All `ok`: `All healthy.`
 
-- A source marked `not read` (or GitHub `incomplete`): say so in one line at the
-  end of its section.
+- `not set up` (a setting, store or tool absent from this host): one line per
+  section naming them. `not read` (a failure) or `incomplete`: say so in one line
+  at the end of its section.
 - Change nothing: no commits, edits, reviews, merges or comments.

@@ -59,7 +59,8 @@ cat >"$HOME/knowledge/.dream/proposals.json" <<'JSON'
   {"layer": "global", "status": "open"},
   {"layer": "nodataxyz", "status": "open"},
   {"layer": "nodataxyz", "status": "failed"},
-  {"layer": "nodataxyz", "status": "applied"}
+  {"layer": "nodataxyz", "status": "applied"},
+  {"layer": "global", "status": "approved"}
 ]}
 JSON
 git -C "$HOME/knowledge" init -q
@@ -97,19 +98,23 @@ check "ticked item left out" lacks "ticked"
 check "other TODO sections left out" lacks "agent's own item"
 check "unmanaged TODO.md left out" lacks "An item of an unmanaged file"
 check "unreadable TODO.md reported, the rest still read" contains "- not read: $store/binary/TODO.md: "
-check "missing store reported" contains "- not read: no notebook store at ~/*/dixie6502/notebooks"
+check "missing store: not set up" contains "- not set up: no notebook store at ~/*/dixie6502/notebooks"
+check "the fixture passes memo's own check" \
+  "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" check "$store/project/TODO.md"
 check "review requested group" contains "## Review requested from dixie6502"
 check "approved group" contains "## Approved, waiting for your merge"
 check "go repository group" contains "## nodataxyz/mneme, waiting for your go"
+check "signed in: every pull request group read" \
+  test -z "$(sed -n '/^## Review requested/,/^## You items/p' <<<"$output" | grep -- '^- not read')"
 
 # Health
 check "stale backup" contains "- backup: last success 3 d ago, see ~/.cache/memex/log/run.log"
 check "stashed knowledge write" \
   contains "- knowledge writes: 1 failed or interrupted, in \`git -C ~/knowledge stash list\`"
 check "open and failed proposals" \
-  contains "- knowledge proposals: 2 open (global 1, nodataxyz 1) · 1 failed to apply"
+  contains "- knowledge proposals: 1 approved, not applied yet · 2 open (global 1, nodataxyz 1) · 1 failed to apply"
 for name in notebooks folio-sync "user services"; do
-  check "$name checked" grep -q "^- $name: " <<<"$output"
+  check "$name checked and read" grep -q "^- $name: \(ok\|[^n]\)" <<<"$output"
 done
 
 output=$(signed_out "$COLLECT" 2>&1) && code=0 || code=$?
@@ -132,10 +137,10 @@ check "unmarked notebooks/ left out" lacks "unmarked"
 # Settings missing
 output=$(DEBRIEF_USER_LOGIN='' signed_out "$COLLECT" 2>&1) || true
 check "no user login: said in its group" \
-  contains $'## Review requested from you\n- not read: DEBRIEF_USER_LOGIN is not set'
+  contains $'## Review requested from you\n- not set up: DEBRIEF_USER_LOGIN is not set'
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
 check "no owners: the section says so and reads nothing" \
-  contains $'# Waiting on you\n- not read: DEBRIEF_OWNERS is not set\n# Health'
+  contains $'# Waiting on you\n- not set up: DEBRIEF_OWNERS is not set\n# Health'
 output=$(DEBRIEF_OWNERS='' MEMEX_BACKUP_DIR='' signed_out "$COLLECT" 2>&1) || true
 check "no backup setting: not set up" \
   contains "- backup: not set up: no MEMEX_BACKUP_DIR, transcripts exist only on this host"

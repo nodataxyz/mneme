@@ -22,7 +22,8 @@ Sources, read-only:
     marked by folio's .folio), questions first; ticked items are left out: the
     user has answered them.
 
-A source that cannot be read is reported in its group, not raised.
+A setting or store missing is a `not set up` line in its group; a source that
+cannot be read, a `not read` line: neither is raised.
 """
 
 import json
@@ -112,7 +113,7 @@ def collect_pull_request_groups(
         for heading, search in searches:
             lines.append(heading)
             if search is None:
-                lines.append("- not read: DEBRIEF_USER_LOGIN is not set")
+                lines.append("- not set up: DEBRIEF_USER_LOGIN is not set")
                 continue
             try:
                 pull_requests = search.result()
@@ -157,7 +158,7 @@ def collect_todo_group(owners: list[str]) -> list[str]:
         pattern = STORE_PATTERN.format(owner=owner)
         markers = sorted(Path.home().glob(f"{pattern}/{STORE_MARKER}"))
         if not markers:
-            lines.append(f"- not read: no notebook store at ~/{pattern}")
+            lines.append(f"- not set up: no notebook store at ~/{pattern}")
             continue
         stores = [marker.parent for marker in markers]
         todo_files = [
@@ -180,7 +181,7 @@ def collect_waiting() -> list[str]:
     header = "# Waiting on you"
     owners = read_setting("DEBRIEF_OWNERS")
     if not owners:
-        return [header, "- not read: DEBRIEF_OWNERS is not set"]
+        return [header, "- not set up: DEBRIEF_OWNERS is not set"]
     login = os.environ.get("DEBRIEF_USER_LOGIN", "").strip()
     go_repositories = read_setting("DEBRIEF_GO_REPOSITORIES")
     return [
