@@ -59,7 +59,7 @@ notebooks and no memory enables `memo` only.
 | `knowledge` | what is known | `~/knowledge` (sweep only) | log | user only: `find`, `remember`, `check`, `dream`, `apply`, `reject`, `retire` |
 | `todo` | what is left to do | `TODO.md` in the folder's notebook | it | `/todo`; when work leaves something open |
 | `note` | what is being worked out | notes in the folder's notebook | them | user only: `/note` |
-| `debrief` | where things stand | nothing | all of the above, git, GitHub, live sessions | `/debrief [scope] [period]` |
+| `debrief` | where things stand | nothing | all of the above, git, GitHub, live sessions | `/debrief [machine\|<repository>] [period]` |
 
 ### Interactions
 
@@ -93,6 +93,8 @@ notebooks and no memory enables `memo` only.
 - **Provenance**: dated entries carry `YYYY-MM-DD · host`.
 - **One writer per store per host**, under a lock. Readers are unlimited.
 - **Separation**: one owner's content never reaches another owner's session.
+  One exception: `/debrief`'s machine report, the user's overview, run outside
+  clones (see debrief).
 
 
 ## log
@@ -422,7 +424,7 @@ turns it into the report.
 
 ```
 skills/debrief/
-  SKILL.md            /debrief [session|repo|machine] [period]: collect, then report
+  SKILL.md            /debrief [machine|<repository>] [period]: collect, then report
   scripts/collect.py  entry point: Done and Running, then the two modules below
   scripts/waiting.py  Waiting on you
   scripts/health.py   Health
@@ -435,16 +437,27 @@ skills/debrief/
 | Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the `You` items of the owners' `TODO.md` files | `gh search prs`, the notebook stores |
 | Health | backup age, stashed knowledge writes, open or failed dream proposals, approved ones an apply left, `folio check`, `folio-sync`, failed user units | memex's state, `~/knowledge`, folio, `systemctl --user` |
 
-- **Scope and period apply to Done** (default: the repository inside one, else
-  the machine; today). Running, Waiting on you and Health are the state now, in
-  every scope.
+- **Two scopes: the machine or one repository.** A repository is named
+  (`<name>`, `<owner>/<name>` or a path, looked up in both home layouts) or is
+  the clone of the current folder, the default inside one; elsewhere the
+  machine is. A repository's report limits Done, Running (sessions in its clone)
+  and Waiting on you (its GitHub repositories, its notebook) to it, and has no
+  Health: dixie's stores are the machine's. The period (default today) applies
+  to Done; the rest is the state now. No session scope: Claude Code's recap
+  covers one session.
+- **Separation**: inside a clone, `/debrief` covers that clone only; the
+  machine or another repository is refused there, so one owner's session never
+  sees another owner's work. The machine's report shows every owner at once:
+  it is the user's own overview, from `~/ops` or home, the one exception to the
+  separation rule.
 - **Names come from settings**: the repository is public, so the owners read,
   the user's GitHub login and the repositories waiting for the user's go are
   `DEBRIEF_*` variables in Claude Code's `env` settings (`waiting.py`).
 - **Three states besides ok**: a setting, store or tool absent from the host is
   `not set up`, a failure `not read`, anything else a problem to show.
-- **Notebook stores** are those of `DEBRIEF_OWNERS` only, in either layout
-  (`~/*/<owner>/notebooks`, marked by folio's `.folio`).
+- **Notebook stores** on the machine are those of `DEBRIEF_OWNERS` only, in
+  either layout (`~/*/<owner>/notebooks`, marked by folio's `.folio`); a
+  repository's notebook is folio's for its clone (`folio --dir`).
 - **Failures stay local**: a source that cannot be read (GitHub, a `TODO.md`, a
   unit, a whole section) is a `not read` line; the rest of the report still comes.
 - **Health covers dixie's own stores and user services.** Infrastructure health

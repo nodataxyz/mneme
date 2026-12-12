@@ -12,7 +12,7 @@ Design: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 |---|---|---|
 | `memex` | `log`, `knowledge` | Memory that writes itself: a session log from transcripts, linked knowledge filed from it, an encrypted backup |
 | `memo` | `todo`, `note` | Each folder's open items in a managed `TODO.md` (`You`, `Now`, `Next`, `Later`), checked after every edit by a hook; working notes, written only on request, until turned into docs |
-| `debrief` | `debrief` | `/debrief [session\|repo\|machine] [period]`: one read-only report: Done (git, GitHub events, transcripts), Running (live sessions), Waiting on you (pull requests, `You` items), Health (backup, knowledge, notebooks, user services) |
+| `debrief` | `debrief` | `/debrief [machine\|<repository>] [period]`: one read-only report: Done (git, GitHub events, transcripts), Running (live sessions), Waiting on you (pull requests, `You` items), and on the machine Health (backup, knowledge, notebooks, user services). Inside a clone, that repository only |
 
 Each works alone; enable the ones you want.
 

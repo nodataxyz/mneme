@@ -1,17 +1,22 @@
 """What waits on the user: the Waiting on you section of /debrief.
 
+Covers the machine (the owners below) or one repository: its GitHub
+repositories (the clone's remotes) and its own notebook only.
+
 Configured by the environment (Claude Code's `env` settings), so this public
 repository names no one:
-  DEBRIEF_OWNERS           owners whose repositories and notebook stores are
-                           read, separated by spaces; no other is. Unset: the
-                           section says so and reads nothing.
+  DEBRIEF_OWNERS           owners whose repositories and notebook stores the
+                           machine's report reads, separated by spaces; no
+                           other is. Unset: the section says so and reads
+                           nothing.
   DEBRIEF_USER_LOGIN       the user's GitHub login (gh runs as the agent's own
                            login, so not @me). Unset: its group says so.
   DEBRIEF_GO_REPOSITORIES  repositories, separated by spaces, whose every open
                            pull request waits for the user's go. Optional.
 
 Sources, read-only:
-  - GitHub, through `gh`, in the repositories of the owners only:
+  - GitHub, through `gh`, in the repositories of the owners (or the one
+    repository) only:
       - open pull requests, not drafts, with the user's review requested;
       - open pull requests, not drafts, approved and not into `staging`: the
         agents merge their own there, so the rest wait for the user's merge;
@@ -19,8 +24,9 @@ Sources, read-only:
     A pull request is listed once, in the first of these groups it falls in.
   - The `You` items of each TODO.md managed by memo's `todo`, in the owners'
     notebook stores (~/*/<owner>/notebooks/<notebook>/TODO.md, a store being
-    marked by folio's .folio), questions first; ticked items are left out: the
-    user has answered them.
+    marked by folio's .folio), or the repository's own notebook (`folio
+    --dir` in its clone); questions first; ticked items are left out: the user
+    has answered them.
 
 A setting or store missing is a `not set up` line in its group; a source that
 cannot be read, a `not read` line: neither is raised.
@@ -28,6 +34,7 @@ cannot be read, a `not read` line: neither is raised.
 
 import json
 import os
+import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -45,6 +52,7 @@ TODO_MARKER = "<!-- managed by /todo -->"
 TODO_USER_SECTION = "## You"
 TODO_OPEN_ITEM = "- [ ] "
 TODO_DETAIL_INDENT = "  "
+TODO_GROUP = "## You items in the notebooks"
 
 
 def read_setting(name: str) -> list[str]:
@@ -79,20 +87,19 @@ def format_pull_request(pull_request: dict) -> str:
 
 
 def collect_pull_request_groups(
-    owners: list[str], login: str, go_repositories: list[str]
+    scope_qualifiers: list[str], login: str, go_repositories: list[str]
 ) -> list[str]:
     """The pull request groups, each pull request in the first that holds it."""
-    owner_qualifiers = [argument for owner in owners for argument in ("--owner", owner)]
     approved = ["--draft=false", "--review", "approved", "--", "-base:staging"]
     # (heading, gh search qualifiers, or None when a setting it needs is missing)
     groups: list[tuple[str, list[str] | None]] = [
         (
             f"## Review requested from {login or 'you'}",
-            [*owner_qualifiers, "--draft=false", "--review-requested", login]
+            [*scope_qualifiers, "--draft=false", "--review-requested", login]
             if login
             else None,
         ),
-        ("## Approved, waiting for your merge", [*owner_qualifiers, *approved]),
+        ("## Approved, waiting for your merge", [*scope_qualifiers, *approved]),
         *(
             (f"## {repository}, waiting for your go", ["--repo", repository])
             for repository in go_repositories
@@ -151,41 +158,75 @@ def read_user_items(todo_file: Path) -> list[str]:
     return sorted(items, key=lambda item: not item.startswith("?"))
 
 
+def format_user_items(label: str, todo_file: Path) -> list[str]:
+    """The You items of one TODO.md under a `### <label>` heading; none: no lines."""
+    try:
+        items = read_user_items(todo_file)
+    except FileNotFoundError:
+        return []  # a notebook without a TODO.md
+    except (OSError, UnicodeDecodeError) as error:
+        return [f"- not read: {todo_file}: {error}"]
+    if not items:
+        return []
+    return [f"### {label} · {todo_file}", *(f"- {item}" for item in items)]
+
+
 def collect_todo_group(owners: list[str]) -> list[str]:
     """The You items of every managed TODO.md in the owners' notebook stores."""
-    lines = ["## You items in the notebooks"]
+    lines = [TODO_GROUP]
     for owner in owners:
         pattern = STORE_PATTERN.format(owner=owner)
         markers = sorted(Path.home().glob(f"{pattern}/{STORE_MARKER}"))
         if not markers:
             lines.append(f"- not set up: no notebook store at ~/{pattern}")
             continue
-        stores = [marker.parent for marker in markers]
-        todo_files = [
-            path for store in stores for path in sorted(store.glob("*/TODO.md"))
-        ]
-        for todo_file in todo_files:
-            try:
-                items = read_user_items(todo_file)
-            except (OSError, UnicodeDecodeError) as error:
-                lines.append(f"- not read: {todo_file}: {error}")
-                continue
-            if items:
-                lines.append(f"### {owner}/{todo_file.parent.name} · {todo_file}")
-                lines.extend(f"- {item}" for item in items)
+        for store in (marker.parent for marker in markers):
+            for todo_file in sorted(store.glob("*/TODO.md")):
+                lines += format_user_items(
+                    f"{owner}/{todo_file.parent.name}", todo_file
+                )
     return lines
 
 
-def collect_waiting() -> list[str]:
-    """The Waiting on you section: pull request groups, then the notebooks' You items."""
+def collect_repository_todo(root: Path) -> list[str]:
+    """The You items of the TODO.md in the notebook of root's clone."""
+    lines = [TODO_GROUP]
+    if not shutil.which("folio"):
+        return [*lines, "- not set up: folio is not installed"]
+    result = subprocess.run(
+        ["folio", "--dir"], cwd=root, check=False, capture_output=True, text=True
+    )
+    if result.returncode != 0:
+        return [*lines, f"- not set up: no notebook for {root}"]
+    notebook = Path(result.stdout.strip())
+    label = f"{root.parent.name}/{root.name}"
+    return [*lines, *format_user_items(label, notebook / "TODO.md")]
+
+
+def collect_waiting(root: Path | None, names: set[str]) -> list[str]:
+    """The Waiting on you section, of the machine or of root's repository (names)."""
     header = "# Waiting on you"
+    login = os.environ.get("DEBRIEF_USER_LOGIN", "").strip()
+    go_repositories = read_setting("DEBRIEF_GO_REPOSITORIES")
+    if root:
+        if not names:
+            return [header, f"- not set up: {root} has no GitHub remote",
+                    *collect_repository_todo(root)]  # fmt: skip
+        qualifiers = [
+            argument for name in sorted(names) for argument in ("--repo", name)
+        ]
+        go_repositories = [name for name in go_repositories if name.lower() in names]
+        return [
+            header,
+            *collect_pull_request_groups(qualifiers, login, go_repositories),
+            *collect_repository_todo(root),
+        ]
     owners = read_setting("DEBRIEF_OWNERS")
     if not owners:
         return [header, "- not set up: DEBRIEF_OWNERS is not set"]
-    login = os.environ.get("DEBRIEF_USER_LOGIN", "").strip()
-    go_repositories = read_setting("DEBRIEF_GO_REPOSITORIES")
+    qualifiers = [argument for owner in owners for argument in ("--owner", owner)]
     return [
         header,
-        *collect_pull_request_groups(owners, login, go_repositories),
+        *collect_pull_request_groups(qualifiers, login, go_repositories),
         *collect_todo_group(owners),
     ]

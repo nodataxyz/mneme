@@ -27,7 +27,7 @@ export DEBRIEF_GO_REPOSITORIES=nodataxyz/mneme MEMEX_BACKUP_DIR=$HOME/backup
 
 store=$HOME/GitHub/nodataxyz/notebooks
 mkdir -p "$store/project" "$store/unmanaged" "$store/binary"
-touch "$store/.folio"
+touch "$store/.folio" "$store/project/.notebook"
 cat >"$store/project/TODO.md" <<'TODO'
 <!-- managed by /todo -->
 # TODO
@@ -118,6 +118,46 @@ for name in notebooks folio-sync "user services"; do
   check "$name checked and read" grep -q "^- $name: " <<<"$output"
   check "$name neither not set up nor not read" lacks "- $name: not "
 done
+
+# One repository: a clone of nodataxyz/mneme (a go repository) named project, whose
+# notebook is the store's project/; another clone in the other layout, without a remote.
+clone=$HOME/GitHub/nodataxyz/project
+git init -q "$clone"
+git -C "$clone" remote add origin https://github.com/nodataxyz/mneme.git
+git init -q "$HOME/src/GitHub/dixie6502/local"
+
+output=$("$COLLECT" project 2>&1) && code=0 || code=$?
+check "repository by name: exit 0" test "$code" -eq 0
+check "repository: three sections, no Health" test \
+  "$(grep -E '^# ' <<<"$output" | cut -d, -f1)" = $'# Done\n# Running\n# Waiting on you'
+check "repository: Done covers the clone only" contains "# Done, $clone, "
+check "repository: its own notebook's items" \
+  contains "### nodataxyz/project · $store/project/TODO.md"
+check "repository: other notebooks left out" lacks "$store/binary"
+check "repository: its go group" contains "## nodataxyz/mneme, waiting for your go"
+check "repository: every pull request group read" \
+  test -z "$(sed -n '/^## Review requested/,/^## You items/p' <<<"$output" | grep -- '^- not read')"
+output=$(signed_out "$COLLECT" nodataxyz/project 2>&1) || true
+check "repository by owner/name" contains "# Done, $clone, "
+output=$(signed_out "$COLLECT" "$clone" 2>&1) || true
+check "repository by path" contains "# Done, $clone, "
+output=$(signed_out "$COLLECT" local 2>&1) || true
+check "repository without a GitHub remote: said, notebook still looked up" contains \
+  $'- not set up: '"$HOME/src/GitHub/dixie6502/local"$' has no GitHub remote\n## You items in the notebooks'
+output=$(cd "$clone" && signed_out "$COLLECT" week 2>&1) || true
+check "inside a clone: that repository by default" contains "# Done, $clone, "
+for target in machine local; do
+  code=0
+  (cd "$clone" && "$COLLECT" "$target" &>/dev/null) || code=$?
+  check "inside a clone: $target refused (1)" test "$code" -eq 1
+done
+code=0
+"$COLLECT" nowhere &>/dev/null || code=$?
+check "no such clone (1)" test "$code" -eq 1
+git init -q "$HOME/src/GitHub/dixie6502/project"
+code=0
+"$COLLECT" project &>/dev/null || code=$?
+check "two clones of one name (1)" test "$code" -eq 1
 
 output=$(signed_out "$COLLECT" 2>&1) && code=0 || code=$?
 check "no gh login: exit 0" test "$code" -eq 0

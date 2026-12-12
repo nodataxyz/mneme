@@ -1,14 +1,23 @@
 #!/usr/bin/env python3
 """Collect the /debrief report: Done, Running, Waiting on you, Health.
 
-Usage: collect.py [session|repo|machine] [period] [--session <id>]
-  session  the session given by --session (default period: its whole span)
-  repo     the git repository of the current folder (default inside one)
-  machine  every repository and session of this machine (default elsewhere)
-  period   today (default), yesterday, week (the last 7 days), YYYY-MM-DD,
-           or YYYY-MM-DD to YYYY-MM-DD (both days included)
-Scope and period apply to Done only; the other sections are the state now,
-in every scope: Waiting on you (waiting.py) and Health (health.py) have
+Usage: collect.py [machine|<repository>] [period] [--session <id>]
+  (none)        inside a clone, that clone's repository; elsewhere, machine
+  machine       every repository and session of this machine, outside clones only
+  <repository>  one clone, named `<name>`, `<owner>/<name>` or by a path
+                (~/src/<Host>/<owner>/<name> or ~/<Host>/<owner>/<name>);
+                inside a clone, only that clone
+  period        today (default), yesterday, week (the last 7 days), YYYY-MM-DD,
+                or YYYY-MM-DD to YYYY-MM-DD (both days included)
+--session marks the calling session in Running.
+
+Separation: inside a clone the report shows that repository only, so one
+owner's session never sees another owner's work; the machine, all owners at
+once, is the user's own overview, from ~/ops or home.
+
+The period applies to Done only; the other sections are the state now. A
+repository's report holds Done, Running and Waiting on you limited to it; the
+machine's, all four. Waiting on you (waiting.py) and Health (health.py) have
 their sources in their own docstrings.
 
 Sources of Done and Running, read-only:
@@ -16,7 +25,7 @@ Sources of Done and Running, read-only:
     final reply of each turn, recaps (away summaries) and session titles.
     Sessions without a typed prompt (`claude -p`, SDK runs) are left out.
   - git: the user's commits (their user.email) on all branches, plus the
-    current `git status` of each repository. In the machine scope, the
+    current `git status` of each repository. On the machine, the
     repositories are those the sessions of the period worked in.
   - GitHub: the user's events (`gh api users/<me>/events`), private ones
     included, which GitHub keeps for 90 days, 300 events at most.
@@ -28,7 +37,8 @@ Sources of Done and Running, read-only:
 Prints a compact text dump, one `# ` heading per section, one line per
 item, Done grouped by repository. A source that cannot be read is printed
 in its section instead of stopping the rest.
-Exit codes: 0 done, 1 bad scope (no repository, unknown session), 64 usage.
+Exit codes: 0 done, 1 bad scope (no such clone, several, or one refused
+inside another clone), 64 usage.
 """
 
 import json
@@ -47,7 +57,10 @@ from health import collect_health
 from waiting import collect_waiting
 
 PROJECTS_DIR = Path.home() / ".claude/projects"
-SCOPES = ("session", "repo", "machine")
+MACHINE = "machine"
+PERIOD_WORD = re.compile(r"today|yesterday|week|\d{4}-\d{2}-\d{2}")
+# A clone, in either home layout: ~/src/<Host>/<owner>/<name> or ~/<Host>/<owner>/<name>.
+CLONE_PATTERNS = ("src/*/{owner}/{name}", "*/{owner}/{name}")
 # Excerpt caps: enough to tell what a turn was about, small enough for a week.
 PROMPT_CHARS = 400
 REPLY_CHARS = 400
@@ -109,10 +122,6 @@ class Session:
 
     def has_activity(self) -> bool:
         return self.start is not None
-
-    def span(self) -> Window:
-        assert self.start and self.end
-        return Window(self.start, self.end + timedelta(seconds=1))
 
 
 @dataclass(frozen=True)
@@ -297,6 +306,40 @@ def find_repo_root(folder: str) -> Path | None:
         return None  # not a repository, or the folder is gone
     common_dir = Path(common)
     return common_dir.parent if common_dir.name == ".git" else common_dir
+
+
+def find_clones(argument: str) -> list[Path]:
+    """The clones <argument> names: a path, `<owner>/<name>` or `<name>`."""
+    if argument.startswith(("/", "~", ".")):
+        root = find_repo_root(str(Path(argument).expanduser()))
+        return [root] if root else []
+    owner, _, name = argument.rpartition("/")
+    if not name or "/" in owner:
+        raise UsageError(
+            f"not a repository name (<name> or <owner>/<name>): {argument}"
+        )
+    candidates = {
+        path.resolve()
+        for pattern in CLONE_PATTERNS
+        for path in Path.home().glob(pattern.format(owner=owner or "*", name=name))
+    }
+    # A main checkout only: its own root (a folder or worktree inside one is not).
+    return sorted(path for path in candidates if find_repo_root(str(path)) == path)
+
+
+def resolve_repository(argument: str) -> Path:
+    """The one clone <argument> names; ScopeError for none or several."""
+    clones = find_clones(argument)
+    if not clones:
+        raise ScopeError(
+            f"no clone {argument} under ~/src/<Host>/<owner> or ~/<Host>/<owner>"
+        )
+    if len(clones) > 1:
+        listed = ", ".join(str(clone) for clone in clones)
+        raise ScopeError(
+            f"several clones match {argument}: {listed}; name one by its path"
+        )
+    return clones[0]
 
 
 def group_by_repo(sessions: list[Session]) -> dict[Path | None, list[Session]]:
@@ -559,9 +602,13 @@ def render_live_session(
     return lines
 
 
-def render_live_sessions(own_session_id: str | None) -> list[str]:
-    """The Claude sessions running now, with their tmux pane and recap."""
-    sessions = read_live_sessions()  # unreadable: collect() reports the section
+def render_live_sessions(own_session_id: str | None, root: Path | None) -> list[str]:
+    """The Claude sessions running now (in root's clone only, if given)."""
+    sessions = [  # unreadable: collect() reports the section
+        session
+        for session in read_live_sessions()
+        if root is None or (session.cwd and find_repo_root(session.cwd) == root)
+    ]
     panes = list_tmux_panes()
     now = datetime.now().astimezone()
     lines = [
@@ -578,7 +625,7 @@ def render_live_sessions(own_session_id: str | None) -> list[str]:
 
 
 def parse_args(argv: list[str]) -> tuple[str | None, list[str], str | None]:
-    """Split argv into (scope, period words, session id)."""
+    """Split argv into (machine or a repository, period words, session id)."""
     words, session_id = list(argv), None
     if "--session" in words:
         index = words.index("--session")
@@ -586,75 +633,59 @@ def parse_args(argv: list[str]) -> tuple[str | None, list[str], str | None]:
             raise UsageError("--session needs an id")
         session_id = words[index + 1]
         del words[index : index + 2]
-    scope = words.pop(0) if words and words[0] in SCOPES else None
-    return scope, words, session_id
+    has_target = words and not PERIOD_WORD.fullmatch(words[0])
+    target = words.pop(0) if has_target else None
+    return target, words, session_id
 
 
-def select(
-    scope: str | None, period_words: list[str], session_id: str | None
-) -> tuple[str, Window, dict[Path | None, list[Session]]]:
-    """The scope, its window, and its sessions grouped by repository."""
-    today = date.today()
+def select_root(target: str | None) -> Path | None:
+    """The repository the report covers, or None for the machine."""
     current_root = find_repo_root(str(Path.cwd()))
-    scope = scope or ("repo" if current_root else "machine")
-    if scope == "session":
-        if not session_id:
-            raise UsageError("session scope needs --session <id>")
-        transcript = find_transcript(session_id)
-        if not transcript:
-            raise ScopeError(f"no transcript for session {session_id}")
-        session = read_session(transcript, None)
-        if not session.has_activity():
-            raise ScopeError(f"session {session_id} has no activity")
-        root = find_repo_root(
-            session.cwd
-        )  # from the whole session: a period may hold none
-        window = session.span()
-        if period_words:
-            window = parse_period(period_words, today)
-            session = read_session(transcript, window)
-        sessions = [session] if session.has_activity() else []
-        return scope, window, {root: sessions}
-    window = parse_period(period_words, today)
-    groups = group_by_repo(read_sessions(window))
-    if scope == "repo":
-        if not current_root:
-            raise ScopeError(f"not in a git repository: {Path.cwd()}")
-        return scope, window, {current_root: groups.get(current_root, [])}
-    if current_root:
-        groups.setdefault(current_root, [])
-    return scope, window, groups
+    if target is None:
+        return current_root
+    root = None if target == MACHINE else resolve_repository(target)
+    if current_root and root != current_root:
+        raise ScopeError(
+            f"inside a clone, /debrief covers {current_root} only;"
+            f" run /debrief {target} from ~/ops or home"
+        )
+    return root
 
 
 def collect(argv: list[str]) -> str:
-    scope, period_words, session_id = parse_args(argv)
-    scope, window, groups = select(scope, period_words, session_id)
+    target, period_words, session_id = parse_args(argv)
+    root = select_root(target)
+    window = parse_period(period_words, date.today())
+    groups: dict[Path | None, list[Session]] = group_by_repo(read_sessions(window))
+    if root:
+        groups = {root: groups.get(root, [])}  # its sessions only, or none
     lines = [
         (
-            f"# Done, {scope} scope, "
+            f"# Done, {root or MACHINE}, "
             f"{format_time(window.start)} → {format_time(window.end)}"
         )
     ]
     names = set()
-    for root in sorted(root for root in groups if root):
+    for repo_root in sorted(repo_root for repo_root in groups if repo_root):
         try:
-            root_names = github_names(root)
-            lines += render_repo(root, root_names, window, groups[root])
+            repo_names = github_names(repo_root)
+            lines += render_repo(repo_root, repo_names, window, groups[repo_root])
         except (subprocess.CalledProcessError, OSError) as error:
-            lines += not_read(f"## {root}", error)
+            lines += not_read(f"## {repo_root}", error)
             continue
-        names |= root_names
+        names |= repo_names
     if groups.get(None):
         lines.append("## Sessions outside repositories")
         for session in groups[None]:
             lines += render_session(session)
-    lines += render_github(window, None if scope == "machine" else names)
+    lines += render_github(window, names if root else None)
     # The sections of the state now: one that fails is a "not read" line, not the end.
     sections = [
-        ("# Running", lambda: render_live_sessions(session_id)),
-        ("# Waiting on you", collect_waiting),
-        ("# Health", collect_health),
+        ("# Running", lambda: render_live_sessions(session_id, root)),
+        ("# Waiting on you", lambda: collect_waiting(root, names)),
     ]
+    if not root:  # dixie's own stores: the machine's report only
+        sections.append(("# Health", collect_health))
     for header, render in sections:
         try:
             lines += render()
