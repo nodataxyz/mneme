@@ -1,43 +1,73 @@
 # mneme
 
-A Claude Code marketplace for an agent's memory: what happened (log) and what
-is known (knowledge). Open items and notes (`todo`, `note`) and the debrief are
-the `memo` and `debrief` plugins of the toolshed marketplace.
+A Claude Code marketplace for an agent's information system: what happened (log),
+what is known (knowledge), what is authored (open items and notes), and one report
+over all of it (debrief).
 
 Design: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
-## Plugin
+## Plugins
 
-`memex`: memory, a log and linked knowledge written from transcripts (skills
-`log` and `knowledge`), with an encrypted backup.
+| Plugin | Skills | Use |
+|---|---|---|
+| `memex` | `log`, `knowledge` | Memory that writes itself: a session log from transcripts, linked knowledge filed from it, an encrypted backup |
+| `memo` | `todo`, `note` | Each folder's open items in a managed `TODO.md` (`You`, `Now`, `Next`, `Later`), checked after every edit by a hook; working notes, written only on request, until turned into docs |
+| `debrief` | `debrief` | `/debrief [session\|repo\|machine] [period]`: one read-only report: Done (git, GitHub events, transcripts), Running (live sessions), Waiting on you (pull requests, `You` items), Health (backup, knowledge, notebooks, user services) |
+
+Each works alone; enable the ones you want.
 
 ## Install
 
 ```
 claude plugin marketplace add nodataxyz/mneme
 claude plugin install memex@mneme     # memory: log, knowledge, backup
+claude plugin install memo@mneme      # open items and notes
+claude plugin install debrief@mneme   # the report
 ```
+
+Or in `~/.claude/settings.json`: the marketplace under `extraKnownMarketplaces`
+(`{"source": {"source": "github", "repo": "nodataxyz/mneme"}}`) and the plugins
+under `enabledPlugins` (`"memo@mneme": true`, …).
 
 `memex` writes its log to `~/log` and its state to `~/.cache/memex/`. It expects
 clones at `~/<Host>/<owner>/<repo>`, or `~/src/<Host>/<owner>/<repo>` (code and
 notes apart); both layouts give the same scopes and log entries.
-
-Tests: `tests/home-layouts.sh` (also run by `pre-commit`).
 
 Backup (optional, needs `age` and `zstd`): set `MEMEX_BACKUP_DIR` (a git clone to
 push encrypted archives to) and `MEMEX_BACKUP_RECIPIENTS` (an age recipients file
 holding public keys only) in the `env` of your Claude Code settings. Design and
 restore: `ARCHITECTURE.md` › Backup.
 
-## Migrate from the previous layout
+`memo` needs [folio](https://github.com/dixie6502/folio) on `PATH`, and `note`
+needs `wkref` for its links. Every `TODO.md` and note lives in the current
+folder's folio notebook, outside the clones: the owner's store
+(`~/notes/<owner>/notebooks`, or `~/<Host>/<owner>/notebooks` beside the clones),
+or a local `notes/` folder elsewhere. folio's `folio-sync` service syncs the
+stores; `memo` never commits. Do not enable it next to another plugin that ships
+a `todo` skill: both would manage open items.
+
+`debrief` reads GitHub through `gh` when it is logged in. Its Waiting on you
+section needs, in the `env` of your Claude Code settings:
+
+- `DEBRIEF_OWNERS`: the owners whose pull requests and notebook stores it reads,
+  separated by spaces; unset, the section says so and reads nothing.
+- `DEBRIEF_USER_LOGIN`: your GitHub login, for the reviews requested from you.
+- `DEBRIEF_GO_REPOSITORIES` (optional): repositories whose every open pull
+  request waits for your go.
+
+Its Health section reads what is there (memex's state, `folio`, systemd user
+units) and says what is not set up.
+
+Tests: `tests/home-layouts.sh` and `tests/debrief.sh` (also run by `pre-commit`).
+
+## Migrate
 
 Once per host, from the clone (details: `ARCHITECTURE.md` › Migration):
 
-- `memo@mneme` moved to toolshed: enable `memo@toolshed` instead (same skills,
-  same data), then uninstall `memo@mneme`.
-- `debrief@mneme` is replaced by `debrief@toolshed` (what was done, and the live
-  sessions; no log, open items or alerts): enable it, then uninstall
-  `debrief@mneme` and delete `~/.cache/debrief/`.
+- `memo@toolshed` and `debrief@toolshed` moved here: in the same change, disable
+  them and enable `memo@mneme` and `debrief@mneme` (never both copies at once:
+  same names, same skills), set the `DEBRIEF_*` variables, then uninstall the
+  toolshed ones. Same data; `/waiting` is now `/debrief`'s Waiting on you.
 - `migrate/memex.sh`, with no session writing: moves `~/memex` to `~/knowledge`
   and `~/.cache/recall` to `~/.cache/memex`, then prints the remaining steps
   (reinstall the plugin, rename the `RECALL_BACKUP_*` settings).
@@ -47,7 +77,7 @@ Once per host, from the clone (details: `ARCHITECTURE.md` › Migration):
 Load a plugin from the clone for one session, without installing it:
 
 ```
-claude --plugin-dir ./plugins/memex
+claude --plugin-dir ./plugins/<plugin>
 ```
 
 Check the manifests with `claude plugin validate .`.

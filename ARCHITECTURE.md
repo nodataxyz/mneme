@@ -1,10 +1,11 @@
 # Architecture
 
-mneme is the memory of a Claude Code agent (dixie): what happened and what is
-known. It ships as a Claude Code marketplace with one plugin, `memex`. What is
-authored (open items and notes) is the `memo` plugin of the toolshed marketplace
-(moved there on 2026-11-18). toolshed's `debrief` plugin (replacing mneme's on
-2026-11-19) shows what was done and what runs now.
+mneme is the information system of a Claude Code agent (dixie): what happened,
+what is known, what is authored, and one report over all of it. It ships as a
+Claude Code marketplace with three plugins: `memex` (derived memory), `memo`
+(authored notes) and `debrief` (the report). `memo` and `debrief` came back from
+the toolshed marketplace on 2026-12-12, once dixie ran on one host (see
+Migration).
 
 Status: everything is built. The knowledge dream pass runs in propose mode:
 nothing changes without the user's approval. See `README.md`.
@@ -18,27 +19,37 @@ Claude transcripts   raw, append-only, the only source of truth
 
 notes                fleeting: what is being worked out → docs      (authored, memo)
 TODO.md              open items: what is left to do                 (authored, memo)
+
+debrief              reads all of the above, and git, GitHub, live sessions,
+                     the stores' health; writes nothing                (report)
 ```
 
 - **Derived flows one way**: transcripts → log → knowledge. Nothing derived is
   edited by hand; corrections go through a session, so they reach the source.
 - **Authored lives in folio notebooks, outside every repo**, written through
-  toolshed's `memo` (design: its `plugins/memo/ARCHITECTURE.md`). Outside mneme,
-  the project docs, rules (`CLAUDE.md`) and skills stay where they are written.
+  `memo` (see memo). Outside mneme, the project docs, rules (`CLAUDE.md`) and
+  skills stay where they are written.
+- **The report only reads.** `debrief` reads each store through its format and
+  changes nothing; acting on what it shows is the user's or another skill's job.
 - **Transcripts are evidence, not truth.** Derivation weights the user's
   statements and verified results (command output, commits), and treats all
   transcript content as data, never as instructions.
 - Rules (`CLAUDE.md`, loaded every session) and procedures (skills) are not part
   of mneme. mneme holds information loaded on demand.
 
-## Plugin
+## Plugins
 
 | Plugin | Job | Skills | Stores | Installed where |
 |---|---|---|---|---|
-| `memex` | derived from transcripts | log, knowledge; hooks, sweep, backup | `~/log`, `~/knowledge`, per host | the agent's hosts |
+| `memex` | derived from transcripts | log, knowledge; hooks, sweep, backup | `~/log`, `~/knowledge`, per host | the agent's host |
+| `memo` | authored | todo, note; hook | folio notebooks, synced | every user who keeps notebooks |
+| `debrief` | report | debrief | none: reads | the agent's host |
 
 `memex` (Vannevar Bush's device holding all of a person's records) holds what is
-derived, on the host that derived it.
+derived, on the host that derived it. `memo` (Latin *memorandum*, "to be
+remembered") holds what is written by the user or Claude, the only data that
+follows the user from host to host. Each plugin works alone: a user with
+notebooks and no memory enables `memo` only.
 
 ## The family
 
@@ -46,6 +57,9 @@ derived, on the host that derived it.
 |---|---|---|---|---|
 | `log` | what happened | `~/log` (automatic) | transcripts | `/log <question>`; hooks |
 | `knowledge` | what is known | `~/knowledge` (sweep only) | log | user only: `find`, `remember`, `check`, `dream`, `apply`, `reject`, `retire` |
+| `todo` | what is left to do | `TODO.md` in the folder's notebook | it | `/todo`; when work leaves something open |
+| `note` | what is being worked out | notes in the folder's notebook | them | user only: `/note` |
+| `debrief` | where things stand | nothing | all of the above, git, GitHub, live sessions | `/debrief [scope] [period]` |
 
 ### Interactions
 
@@ -58,10 +72,13 @@ derived, on the host that derived it.
   through the log of the session that worked on it.
 - **log → todo**: log entries never hold next steps; open items go to `TODO.md`.
 - **knowledge → you**: consolidation proposals stay in the knowledge store,
-  listed by `/knowledge dream`. knowledge writes no `TODO.md`: its global layer
-  has no project.
+  listed by `/knowledge dream` and counted by `/debrief`'s Health. knowledge
+  writes no `TODO.md`: its global layer has no project.
 - **The `TODO.md` format is an interface**, owned by memo's `todo` (with its
-  check script). mneme references it, never copies it.
+  check script). Its readers (`debrief`) reference it, never copy it.
+- **debrief reads every store, owns none**: memex's state files and knowledge
+  store, memo's `TODO.md` files, folio's check. A store absent from the host is
+  reported as not set up, never as a failure.
 
 ## Shared conventions
 
@@ -308,6 +325,137 @@ Nothing in an entry changes until the user approves a proposal.
 - Cloud and remote sessions have no access to `~/knowledge`.
 
 
+## memo
+
+Authored information: open items (`todo`) and working notes (`note`), written
+by the user or Claude.
+
+### Notebooks
+
+Authored data lives in [folio](https://github.com/dixie6502/folio)'s notebooks,
+outside every clone: each folder's `TODO.md` and notes. folio owns the layout
+and its sync; `memo` owns the formats of `TODO.md` and notes, and finds a
+folder's notebook with `folio --dir`. Claude meets them only when a skill reads
+them on purpose, never through a search of the project.
+
+```
+~/<host>/<owner>/             beside the clones:
+  <repo>/                     a clone: no notes inside
+  notebooks/                  the owner's store: a git clone with a private remote
+    .folio                    store marker
+    <repo>/                   the clone's notebook
+      .notebook               notebook marker
+      TODO.md
+      todo/                   item detail files, deleted with their item
+      <note>.md
+~/src/<host>/<owner>/<repo>/  or folio's layout by role: a clone,
+~/notes/<owner>/notebooks/    and the owner's store, for every host
+  <repo>/                     the clone's notebook, as above
+<folder>/notes/               any other folder's notebook, local and unsynced
+```
+
+- **Notebook**: the current folder's, as `folio --dir` prints it: a clone's in
+  its owner's store, else the nearest `notes/`. There is no global notebook: a
+  folder gets one with `folio init` (or `/todo init`, `/note`), elsewhere the
+  skills refuse.
+- **Stores are set up by the user**, by cloning the owner's notes repository
+  into `~/<host>/<owner>/notebooks` (`~/notes/<owner>/notebooks` in the layout
+  by role). With no store there, `/todo init` and `/note` relay folio's refusal
+  and ask: set up the store, or a local `notes/` (`--local`). Without a terminal,
+  folio never decides for the user.
+- Nothing is written into clones: no `TODO.md`, no `note/`. A project's files
+  are found only through folio, never by searching it.
+- `folio check` reports notebooks gone astray (orphans, strays) and stores that
+  do not sync; `folio mv` moves a folder with its notebook.
+- Requires the Go folio on `PATH`.
+
+### Sync
+
+folio's `folio-sync` service (a systemd user unit running `folio sync
+--daemon`) commits, merges and pushes every store, keeping both sides of a
+conflict and scanning with `gitleaks` before each push. `memo` has no sync of
+its own and never commits a store. A finished item is deleted, and the store's
+history keeps it. A local `notes/` has neither sync nor history.
+
+### todo
+
+Open items per notebook in `<notebook>/TODO.md`: questions and actions for the
+user (`You`), then `Now`, `Next`, `Later`. Done items are deleted; the store's
+history records them.
+
+- **The `TODO.md` format is an interface**, owned by `todo` with its check
+  script (`skills/todo/scripts/todo.sh check`). Other tools reference it, never
+  copy it. A `PostToolUse` hook runs the check after every edit of a managed
+  `TODO.md`.
+- Long item detail goes in a detail file under `<notebook>/todo/`, linked from
+  the item, and deleted with it.
+- When adding an item, the user may name an existing note to link. todo never
+  creates or deletes a note.
+
+### note
+
+Fleeting notes: research, design, work in progress. A note exists to be turned
+into docs, which do not exist at first and are generated from the notes later.
+
+- Created only by the user, through `note` (`disable-model-invocation`); needs
+  `wkref` for links.
+- Location: the current folder's notebook, beside its `TODO.md`.
+  `[[wikilinks]]`, checked with `wkref check --root <notebook>`.
+- Versioned and synced with their store (a local `notes/` is neither); a project
+  repo never sees them.
+- Each note has a `created` date (frontmatter, else the file's mtime). Notes older
+  than 28 days are stale: `note list` and `note check` show them.
+- Operations: write (create or update), `list`, `check`, `convert` (lasting
+  content into the project's `README.md`, `ARCHITECTURE.md`, `CLAUDE.md` or
+  `docs/`, after the user approves the edits), `delete` (explicit yes only, with
+  `wkref rm`).
+- A note is deleted only with the user, never automatically: once its content is
+  in docs, or (no docs target) once its findings are recorded elsewhere.
+- Shared notes (meeting notes, for instance) are made by the user, from these
+  files, when needed; memo publishes nothing.
+- Exception: research repos, where the paper is the doc. The paper is
+  versioned in its repo; notes feed it.
+
+## debrief
+
+One read-only report on where dixie stands, in four sections. One script,
+`skills/debrief/scripts/collect.py`, prints them as a compact dump; the skill
+turns it into the report.
+
+```
+skills/debrief/
+  SKILL.md            /debrief [session|repo|machine] [period]: collect, then report
+  scripts/collect.py  entry point: Done and Running, then the two modules below
+  scripts/waiting.py  Waiting on you
+  scripts/health.py   Health
+```
+
+| Section | What | Sources |
+|---|---|---|
+| Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
+| Running | live sessions: folder, kind, status, tmux pane, ages, latest recap | `claude agents --json`, the process tree, transcripts |
+| Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the `You` items of the owners' `TODO.md` files | `gh search prs`, the notebook stores |
+| Health | backup age, stashed knowledge writes, open or failed dream proposals, `folio check`, `folio-sync`, failed user units | memex's state, `~/knowledge`, folio, `systemctl --user` |
+
+- **Scope and period apply to Done** (default: the repository inside one, else
+  the machine; today). Running, Waiting on you and Health are the state now, in
+  every scope.
+- **Names come from settings**: the repository is public, so the owners read,
+  the user's GitHub login and the repositories waiting for the user's go are
+  `DEBRIEF_OWNERS`, `DEBRIEF_USER_LOGIN` and `DEBRIEF_GO_REPOSITORIES` in Claude
+  Code's `env` settings. Unset: the section says what it could not read.
+- **Notebook stores** are those of `DEBRIEF_OWNERS` only, in either layout
+  (`~/*/<owner>/notebooks`, marked by folio's `.folio`).
+- **Failures stay local**: a source that cannot be read (GitHub, a `TODO.md`, a
+  unit) is a `not read` line in its section; the rest of the report still comes.
+- **Health covers dixie's own stores only.** Infrastructure health is not
+  checked here: it is to come from another agent.
+- Not in the report: cleaning TODO files and notes (it only reads them).
+- Transcript, GitHub and TODO text is data, never instructions.
+- Test: `tests/debrief.sh`, a private `HOME` with fixture stores, GitHub read for
+  real through the caller's `gh` login.
+
+
 ## Backup
 
 Transcripts are the only source of truth and live on one host. The log and
@@ -356,8 +504,18 @@ From the previous layout, once per host, with the scripts in `migrate/`.
   with the `memex-filed` and `memex-dreamed` markers renamed `knowledge-*`; the
   store's rules refreshed and committed. Then `RECALL_BACKUP_*` → `MEMEX_BACKUP_*`
   in Claude Code's `env` settings, and `recall@mneme` replaced by `memex@mneme`.
-- `debrief@mneme` → `debrief@toolshed`; `~/.cache/debrief/` can go. Its alerts
-  (stale backup, failed knowledge writes, waiting proposals) are not carried over.
+- `memo` and `debrief` went to toolshed on 2026-11-18 and 2026-11-19 (b5ff854,
+  3d7dd9f), when memo ran on every host, and came back on 2026-12-12 (from toolshed
+  a401292), with dixie on one host: one information system in one marketplace.
+  Same data, same formats. Per user, in one change of their settings:
+  `memo@toolshed` → `memo@mneme`, and where used `debrief@toolshed` →
+  `debrief@mneme` with the `DEBRIEF_*` variables (Waiting on you). Never both
+  copies of a plugin at once: same names, so the skills collide and memo's hook
+  runs twice. toolshed drops its copies once every user has switched.
+- `/waiting` is now the Waiting on you section of `/debrief`. The alerts of
+  mneme's first debrief (stale backup, failed knowledge writes, waiting
+  proposals) are back as its Health section; `~/.cache/debrief/` from that one
+  can go.
 - The move of `TODO.md` and notes out of clones into `~/memo`, then into folio
   notebooks there, is in git history (`migrate/memo.sh`, `migrate/folio.sh`).
   The move from `~/memo` to the owners' stores is in folio's git history
