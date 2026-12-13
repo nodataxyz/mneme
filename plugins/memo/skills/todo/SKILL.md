@@ -1,6 +1,6 @@
 ---
 name: todo
-description: Track the current project's open items in its TODO.md, kept in the folder's folio notebook, outside the repo - init, convert, add, answer, finish, reorder, check and fix - and an owner's projects in order of priority, with their goals and deadlines, in its notebook store's PROJECTS.md (projects init, add, reorder, pause, finish, check). Use whenever work leaves something open (a todo, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends, when the user asks "what's next", or when they set, reorder, pause or finish a project or a deadline. Acts only on files managed by /todo. Argument, if any, is an optional `@path/TODO.md` (or `@path/PROJECTS.md`) then what to do (e.g. "init", "convert", "add ...", "check", "projects check").
+description: Track the current project's open items in its TODO.md, kept in the folder's folio notebook, outside the repo - init, convert, add, answer, finish, reorder, check and fix - and an owner's projects in order of priority, with their goals, dated deliverables and deadlines, in its notebook store's PROJECTS.md (projects init, add, reorder, pause, finish, check; deliverable add, finish). Use whenever work leaves something open (a todo, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends, when the user asks "what's next", or when they set, reorder, pause or finish a project, a deliverable or a deadline. Acts only on files managed by /todo. Argument, if any, is an optional `@path/TODO.md` (or `@path/PROJECTS.md`) then what to do (e.g. "init", "convert", "add ...", "check", "projects check").
 argument-hint: "[@path/TODO.md] [init|convert|check|fix|add ...|projects ...]"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/todo.sh *), Bash(folio --dir), Read(~/*/*/notebooks/**), Edit(~/*/*/notebooks/**), Write(~/*/*/notebooks/**), Read(~/**/notes/**), Edit(~/**/notes/**), Write(~/**/notes/**)
 ---
@@ -67,7 +67,13 @@ exit 2, relay its message and stop: it names the command to run (`/todo init`,
 - `Now` holds one item at most.
 - A deadline: `due YYYY-MM-DD` at the end of the item's line, before an optional
   final period (`- [ ] Ship v1. due 2026-12-20`); elsewhere on the line it is plain
-  text. `check` lists past-due items; it does not fail on them.
+  text. A day not known yet: `due YYYY-MM`, counted from the month's first day.
+- A task for a deliverable (see Projects) starts with its tag: `- [ ] [client-a] Group
+  the carousel by theme.`, after `? ` or `! ` under `You`. Untagged items are the
+  project's ongoing work. Any `TODO.md` of the store may work for any of its
+  deliverables.
+- `check` lists, without failing: past-due items, month-only dates, and tags naming no
+  deliverable in the store's `PROJECTS.md`.
 - No `Done` section: a finished item is deleted; the store's git history records it
   (a local `notes/` keeps no history).
 
@@ -82,8 +88,10 @@ notebook; a local `notes/` has none). One file per owner: owners stay separate.
 # Projects
 
 ## Active
-1. alpha: Ship alpha v1. due 2026-12-20
-2. beta: Make beta's report fit one screen.
+1. alpha: Tools for participatory workshops.
+   - client-a: Client A's workshop, the carousel grouped by theme. due 2027-01
+   - client-b: Client B's follow-up. due 2027-02-15
+2. beta: Make beta's report fit one screen. due 2026-12-20
 
 ## Paused
 - gamma: waiting for alpha's release.
@@ -93,16 +101,21 @@ notebook; a local `notes/` has none). One file per owner: owners stay separate.
 ```
 
 - A project is named after its notebook: `<name>` is a notebook folder in the store.
-- One line per project: its goal, what "done" means. No detail lines.
+- One line per project: its goal, what "done" means.
+- **Deliverables**: an outcome for someone, by a date, with its own tasks; indented
+  under its project (`- <tag>: <outcome>`, the tag in lowercase letters, digits and
+  `-`, unique in the file), with an optional due date. A finished deliverable is
+  deleted, with its tasks; the store's history keeps them.
 - Priority is the order of `Active`, numbered `1.`, `2.`, … in sequence: rank 1 first.
   No other priority marks.
-- Optional `due YYYY-MM-DD` at the end of an active project's line (past due:
-  listed by `check`).
+- Optional `due YYYY-MM-DD` (or `YYYY-MM`) at the end of a project's or deliverable's
+  line.
 - State is the section: `Active`, `Paused` (the line says what it waits for), `Done`
   (the line ends with the finishing date).
-- `todo.sh projects check` fails on format errors (sections, ranks, duplicate names)
-  and lists, without failing: past-due active projects, projects with no notebook in
-  the store, and notebooks the file does not list. Report those to the user; never
+- `todo.sh projects check` fails on format errors (sections, ranks, duplicate names
+  or tags, deliverables away from their project) and lists, without failing: past-due
+  active projects and deliverables, month-only dates, projects with no notebook in the
+  store, and notebooks the file does not list. Report those to the user; never
   create a notebook or add a project to clear them.
 
 Operations, each on the user's request only (priorities are theirs):
@@ -113,6 +126,8 @@ Operations, each on the user's request only (priorities are theirs):
 - **projects pause / resume**: move the line between `Active` and `Paused`, renumbering.
 - **projects finish**: move the line to `Done`, its due date replaced by today's date
   in parentheses.
+- **deliverable add / finish**: add the indented line under its project; finish deletes
+  it once its tagged tasks are done or moved (ask the user about the open ones).
 
 Run `projects check` after every edit.
 

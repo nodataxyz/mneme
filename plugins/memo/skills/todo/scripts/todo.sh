@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Create or check the files managed by the todo skill: a notebook's TODO.md and a
-# notebook store's PROJECTS.md.
+# notebook store's PROJECTS.md (projects, ranked, and their deliverables).
 #
 # Usage: todo.sh init  [--local|file]     create a TODO.md from the template
-#        todo.sh check [file]             check its format, list ticked and past-due items
+#        todo.sh check [file]             check its format; list ticked and past-due
+#                                         items, month-only dates and tags naming no
+#                                         deliverable in its store's PROJECTS.md
 #        todo.sh projects init  [file]    create a PROJECTS.md from the template
-#        todo.sh projects check [file]    check its format, list past-due projects and
-#                                         the projects and notebooks without each other
+#        todo.sh projects check [file]    check its format; list past-due projects and
+#                                         deliverables, month-only dates, and the
+#                                         projects and notebooks without each other
 #
 # A TODO.md [file] defaults to TODO.md in the current folder's folio notebook. init
 # creates the notebook when the folder has none: in the owner's notebooks/ store
@@ -14,7 +17,8 @@
 # Without --local and without a store, folio refuses and says so.
 # A PROJECTS.md [file] defaults to PROJECTS.md in the store holding that notebook;
 # a local notes/ folder has none.
-# Past due dates and the projects-notebooks mismatches are listed, not errors.
+# Dates and mismatches between the files are listed, never errors: the hook runs the
+# check after every edit, and a date going by is no format error.
 # Exit codes: 0 ok, 1 format errors, 2 file missing / not managed / already exists
 # / no store, 64 usage error.
 set -euo pipefail
@@ -26,11 +30,17 @@ readonly PROJECTS_TITLE="# Projects"
 readonly PROJECTS_SECTIONS=(Active Paused Done)
 readonly STORE_MARKER=.folio      # folio's marker of a notebook store
 readonly NOTEBOOK_MARKER=.notebook  # and of a notebook
-# A deadline ends an item's or project's line: "due YYYY-MM-DD", an optional period.
-# Checked with GNU date.
-readonly DUE_PATTERN='(^|[[:space:]])due[[:space:]]+([0-9]{4}-[0-9]{2}-[0-9]{2})\.?[[:space:]]*$'
+# A deadline ends an item's, project's or deliverable's line: "due YYYY-MM-DD", or
+# "due YYYY-MM" (day not set yet: counted from the month's first day), then an optional
+# period. Checked with GNU date.
+readonly DUE_PATTERN='(^|[[:space:]])due[[:space:]]+([0-9]{4}-[0-9]{2})(-[0-9]{2})?\.?[[:space:]]*$'
 # A project's name: its notebook's folder name.
 readonly NAME='[A-Za-z0-9._-]+'
+# A deliverable: indented under its project's line, "- <tag>: <outcome>", its tag
+# unique in the file. Its tasks, in any TODO.md of the store (another project may work
+# for it), start with "[<tag>] " (after "? " or "! " under You).
+readonly TAG='[a-z0-9-]+'
+readonly DELIVERABLE_PATTERN="^[[:space:]]+-[[:space:]]($TAG):[[:space:]](.+)\$"
 printf -v TODAY '%(%F)T' -1
 readonly TODAY
 
@@ -103,8 +113,10 @@ require_managed() {
   fi
 }
 
-# State shared by the checks below: the file, its errors, the current section.
+# State shared by the checks below: the file, its errors, the current section, the
+# lines whose date has no day yet.
 checked_file="" error_count=0 section="" last_rank=-1
+month_only_dates=()
 
 report_error() { echo "$checked_file:$1: $2"; error_count=$((error_count + 1)); }
 
@@ -133,17 +145,35 @@ enter_section() {
   fi
 }
 
-# True when text $2 has a "due YYYY-MM-DD" date before today; a date that is not on
-# the calendar is an error at line $1.
+# True when text $2 has a due date before today; a date that is not on the calendar is
+# an error at line $1, a month without its day is listed in month_only_dates.
 is_past_due() {
   local due_date
   [[ $2 =~ $DUE_PATTERN ]] || return 1
-  due_date=${BASH_REMATCH[2]}
+  due_date=${BASH_REMATCH[2]}${BASH_REMATCH[3]:--01}
+  [[ -n ${BASH_REMATCH[3]} ]] || month_only_dates+=("$1: $2")
   if [[ $(date -d "$due_date" +%F 2>/dev/null) != "$due_date" ]]; then
-    report_error "$1" "not a date: due $due_date"
+    report_error "$1" "not a date: due ${due_date%-01}"
     return 1
   fi
   [[ $due_date < $TODAY ]]
+}
+
+# Prints "<line>: [<tag>]" for each "<line>:<tag>" of $2… whose tag is no deliverable in
+# the PROJECTS.md of the store holding TODO.md $1 (its notebook's parent).
+find_unknown_tags() {
+  local projects_file line tagged
+  local -A known=()
+  projects_file=$(dirname "$(dirname "$1")")/PROJECTS.md
+  shift
+  if [[ -f $projects_file ]]; then
+    while IFS= read -r line || [[ -n $line ]]; do
+      [[ ! $line =~ $DELIVERABLE_PATTERN ]] || known[${BASH_REMATCH[1]}]=1
+    done <"$projects_file"
+  fi
+  for tagged in "$@"; do
+    [[ -n ${known[${tagged#*:}]:-} ]] || echo "${tagged%%:*}: [${tagged#*:}]"
+  done
 }
 
 # Prints <heading> then each further argument indented, when there is any.
@@ -170,8 +200,8 @@ check_todo() {
   checked_file="$1"
   require_managed "$checked_file" "/todo init"
   check_title "$TODO_TITLE"
-  local now_item_count=0 line_number=0 is_after_item=false line text
-  local ticked_items=() past_due_items=()
+  local now_item_count=0 line_number=0 is_after_item=false line text body
+  local ticked_items=() past_due_items=() tagged_items=() unknown_tags=()
 
   while IFS= read -r line || [[ -n $line ]]; do
     line_number=$((line_number + 1))
@@ -187,8 +217,10 @@ check_todo() {
         text=${line:6}
         if [[ $line == "- [x] "* ]]; then
           ticked_items+=("$line_number: $text")
-        elif is_past_due "$line_number" "$text"; then
-          past_due_items+=("$line_number: $text")
+        else
+          ! is_past_due "$line_number" "$text" || past_due_items+=("$line_number: $text")
+          body=${text#[?!] }
+          [[ ! $body =~ ^\[($TAG)\]\  ]] || tagged_items+=("$line_number:${BASH_REMATCH[1]}")
         fi
         if [[ $section == You && $text != "? "* && $text != "! "* ]]; then
           report_error "$line_number" 'item under You must start with "? " (question) or "! " (action)'
@@ -208,20 +240,25 @@ check_todo() {
     esac
   done <"$checked_file"
 
+  if ((${#tagged_items[@]} > 0)); then
+    mapfile -t unknown_tags < <(find_unknown_tags "$checked_file" "${tagged_items[@]}")
+  fi
   print_list "Ticked, to act on and delete:" "${ticked_items[@]}"
   print_list "Past due:" "${past_due_items[@]}"
+  print_list "Month only, the day to set:" "${month_only_dates[@]}"
+  print_list "Tags naming no deliverable in PROJECTS.md:" "${unknown_tags[@]}"
   finish_check
 }
 
 # Checks a PROJECTS.md; prints each error with its line number, then the past-due
-# active projects, the projects without a notebook in its store, and the store's
-# notebooks it does not list.
+# active projects and deliverables, the month-only dates, the projects without a
+# notebook in its store, and the store's notebooks it does not list.
 check_projects() {
   checked_file="$1"
   require_managed "$checked_file" "/todo projects init"
   check_title "$PROJECTS_TITLE"
-  local store line_number=0 active_count=0 line name notebook
-  local -A listed=()
+  local store line_number=0 active_count=0 line name notebook project="" tag
+  local -A listed=() deliverables=()
   local past_due_projects=() without_notebook=() unlisted_notebooks=()
   store=$(dirname "$checked_file")
 
@@ -229,8 +266,25 @@ check_projects() {
     line_number=$((line_number + 1))
     ((line_number <= 2)) && continue # the marker and the title, checked above
     name=""
+    [[ $line == [[:space:]]* ]] || project=""  # deliverables follow their project
     case $line in
       "") ;;
+      [[:space:]]*)
+        if [[ -z $project ]]; then
+          report_error "$line_number" "deliverable without its project's line above it"
+        elif [[ ! $line =~ $DELIVERABLE_PATTERN ]]; then
+          report_error "$line_number" 'expected an indented "- <deliverable>: <outcome>"'
+        else
+          tag=${BASH_REMATCH[1]}
+          if [[ -n ${deliverables[$tag]:-} ]]; then
+            report_error "$line_number" "$tag already listed on line ${deliverables[$tag]}"
+          fi
+          deliverables[$tag]=$line_number
+          if is_past_due "$line_number" "${BASH_REMATCH[2]}" && [[ $section == Active ]]; then
+            past_due_projects+=("$line_number: $project/$tag")
+          fi
+        fi
+        ;;
       "## "*) enter_section "$line_number" "${line#"## "}" "${PROJECTS_SECTIONS[@]}" ;;
       [0-9]* | "- "*)
         [[ -n $section ]] || report_error "$line_number" "project before any section" ;;&
@@ -261,10 +315,11 @@ check_projects() {
         fi
         ;;
       *)
-        report_error "$line_number" 'expected "## <Section>", a project on one line or a blank line'
+        report_error "$line_number" 'expected "## <Section>", a project, its deliverables or a blank line'
         ;;
     esac
     [[ -n $name ]] || continue
+    project=$name
     if [[ -n ${listed[$name]:-} ]]; then
       report_error "$line_number" "$name already listed on line ${listed[$name]}"
     else
@@ -280,6 +335,7 @@ check_projects() {
     [[ -n ${listed[$name]:-} ]] || unlisted_notebooks+=("$name")
   done
   print_list "Past due:" "${past_due_projects[@]}"
+  print_list "Month only, the day to set:" "${month_only_dates[@]}"
   print_list "No notebook in $store:" "${without_notebook[@]}"
   print_list "Notebooks not listed:" "${unlisted_notebooks[@]}"
   finish_check

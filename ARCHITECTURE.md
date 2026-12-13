@@ -396,12 +396,15 @@ history records them.
   `TODO.md`.
 - Long item detail goes in a detail file under `<notebook>/todo/`, linked from
   the item, and deleted with it.
-- **Deadlines**: an optional `due YYYY-MM-DD` on an item's line. A date going by
-  is listed by `check`, never a format error.
-- **Projects**: one `PROJECTS.md` per owner, at the root of its store (owners stay
-  separate), also owned by `todo` (format in its `SKILL.md`): the order of
-  `Active` is the priority, a project is named after its notebook. Projects
-  change only on the user's request: priorities are theirs.
+- **Deadlines**: an optional `due YYYY-MM-DD` (or `YYYY-MM`) on an item's line. A
+  date going by is listed by `check`, never a format error.
+- **Projects and deliverables**: one `PROJECTS.md` per owner, at the root of its
+  store (owners stay separate), also owned by `todo` (format in its `SKILL.md`).
+  Three levels: a project (a notebook, ranked by the order of `Active`), its
+  deliverables (dated outcomes, each with a tag), and tasks (`TODO.md` items: tagged
+  with a deliverable, or the project's ongoing work). A task may work for another
+  project's deliverable in the same store. Projects and deliverables change only on
+  the user's request: priorities are theirs.
 - When adding an item, the user may name an existing note to link. todo never
   creates or deletes a note.
 

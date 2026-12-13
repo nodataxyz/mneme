@@ -126,6 +126,71 @@ check "projects: duplicate name" contains ":17: alpha already listed on line 6" 
 check "projects: no detail lines" contains ":18: expected" "$output"
 check "projects: item before any section" contains ":3: project before any section" "$output"
 
+# Deliverables under their project; tasks tagged with them; month-only dates.
+cat >"$store/PROJECTS.md" <<'PROJECTS'
+<!-- managed by /todo -->
+# Projects
+
+## Active
+1. alpha: Tools for workshops.
+   - client-a: Client A's workshop. due 2020-01
+   - client-b: Client B's follow-up. due 2099-02-15
+   - client-a: listed twice.
+     a detail line
+2. beta: Ongoing work only.
+  - Not a deliverable line
+
+   - orphan: after a blank line.
+
+## Paused
+- gamma: waiting.
+  - later: a paused deliverable. due 2020-01-01
+PROJECTS
+run_todo projects check "$store/PROJECTS.md"
+check "deliverables: errors exit 1" exits 1 "$status"
+check "deliverables: duplicate tag" contains ":8: client-a already listed on line 6" "$output"
+check "deliverables: malformed line" contains ':9: expected an indented "- <deliverable>: <outcome>"' "$output"
+check "deliverables: bad tag" contains ":11: expected an indented" "$output"
+check "deliverables: not after a blank line" contains ":13: deliverable without its project's line above it" "$output"
+check "deliverables: past due in Active" contains $'Past due:\n  6: alpha/client-a' "$output"
+check "deliverables: paused not past due" lacks "gamma/later" "$output"
+check "deliverables: month only listed" contains $'Month only, the day to set:\n  6: Client A' "$output"
+
+sed -i '8,13d' "$store/PROJECTS.md"
+run_todo projects check "$store/PROJECTS.md"
+check "deliverables: valid file passes" exits 0 "$status"
+
+cat >"$store/alpha/TODO.md" <<'TODO'
+<!-- managed by /todo -->
+# TODO
+
+## You
+- [ ] ? [client-a] Which day in January?
+
+## Next
+- [ ] [client-a] Group the carousel by theme. due 2027-01
+- [ ] [client-c] A task for no deliverable.
+- [ ] [later] A task for another project's deliverable.
+- [ ] Ongoing work, no tag.
+- [ ] [link](todo/x.md) is not a tag.
+- [x] [client-z] Ticked: not checked.
+TODO
+run_todo check "$store/alpha/TODO.md"
+check "tags: passes" exits 0 "$status"
+check "tags: unknown tag listed" contains \
+  $'Tags naming no deliverable in PROJECTS.md:\n  9: [client-c]' "$output"
+check "tags: another project's deliverable is known" lacks "[later]" "$output"
+check "tags: known tags, links and ticked items not listed" lacks "client-a]"$'\n' "${output#*PROJECTS.md:}"
+check "tags: ticked item's tag not listed" lacks "client-z" "${output#*PROJECTS.md:}"
+check "tags: month-only date listed" contains $'Month only, the day to set:\n  8: [client-a] Group' "$output"
+check "tags: month counts from its first day" contains $'Past due:\n  8: [client-a]' \
+  "$(sed -i 's/due 2027-01/due 2020-01/' "$store/alpha/TODO.md"; "$TODO_SCRIPT" check "$store/alpha/TODO.md")"
+
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Bad month. due 2026-13' \
+  >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "todo: impossible month is an error" contains "5: not a date: due 2026-13" "$output"
+
 run_todo projects check "$work/none/PROJECTS.md"
 check "projects: missing file exits 2" exits 2 "$status"
 run_todo projects list
@@ -139,6 +204,7 @@ hook() {
   output=$(jq -n --arg file "$1" '{tool_input: {file_path: $file}}' \
     | CLAUDE_PLUGIN_ROOT="$REPO_DIR/plugins/memo" "$HOOK" 2>&1) || status=$?
 }
+echo '- gamma: listed twice.' >>"$store/PROJECTS.md"
 hook "$store/PROJECTS.md"
 check "hook: PROJECTS.md errors exit 2" exits 2 "$status"
 check "hook: PROJECTS.md errors shown" contains "already listed" "$output"
