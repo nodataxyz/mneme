@@ -166,7 +166,9 @@ done
 exits "no such clone" 1 "$COLLECT" nowhere
 git init -q "$HOME/src/GitHub/dixie6502/project"
 exits "two clones of one name" 1 "$COLLECT" project
-exits "inside a clone, its own name despite a namesake" 0 env -C "$clone" "$COLLECT" project
+# Signed out: GitHub allows 30 searches a minute, and pre-commit may run this twice.
+in_clone() { (cd "$clone" && "$@"); }
+exits "inside a clone, its own name despite a namesake" 0 in_clone signed_out "$COLLECT" project
 git init -q "$store"
 exits "a notebook store is not a clone" 1 "$COLLECT" notebooks
 for repository in src/GitHub/nodataxyz/.github .cache/nodataxyz/project; do
