@@ -13,7 +13,8 @@
 #
 # A note is stale once older than STALE_DAYS; its created date comes from the
 # frontmatter, else the file's mtime. Exit codes: 0 ok, 1 broken or ambiguous links,
-# 2 no notebook here, folio missing or not a store's note, 64 usage.
+# 2 no notebook here, folio or wkref missing or failing, or not a store's note,
+# 64 usage.
 set -euo pipefail
 
 readonly STALE_DAYS=28
@@ -72,11 +73,10 @@ require_folio() {
 }
 
 main() {
-  local command="${1:-}"
-  case "$command $#" in
-    "init "[12]) require_folio; init_notes "${2:-}" ;;
-    "list 1") require_folio; list_notes ;;
-    "links 2") check_reference_links "$2" ;;
+  case "$#:$*" in
+    "1:init" | "2:init --local") require_folio; init_notes "${2:-}" ;;
+    "1:list") require_folio; list_notes ;;
+    "2:links "*) check_reference_links "$2" ;;
     *)
       echo "usage: notes.sh init [--local] | list | links <store>/<note>.md" >&2
       exit 64

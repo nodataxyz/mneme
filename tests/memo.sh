@@ -253,12 +253,17 @@ status=0; output=$("$NOTES_SCRIPT" links "$store/ref.md" 2>&1) || status=$?
 check "links: all resolved pass" exits 0 "$status"
 status=0; output=$("$NOTES_SCRIPT" links "$store/alpha/note-a.md" 2>&1) || status=$?
 check "links: a note inside a notebook is refused" contains "not a note at a store's root" "$output"
+check "links: refused with exit 2" exits 2 "$status"
 status=0; output=$("$NOTES_SCRIPT" links "$work/no/such/ref.md" 2>&1) || status=$?
 check "links: a missing path is refused, not broken links" exits 2 "$status"
 status=0; "$NOTES_SCRIPT" links >/dev/null 2>&1 || status=$?
 check "links: no argument is a usage error" exits 64 "$status"
-status=0; output=$(PATH=/usr/bin:/bin "$NOTES_SCRIPT" links "$store/ref.md" 2>&1) || status=$?
-check "links: no wkref, no false ok" lacks "links ok" "$output"
+mkdir -p "$work/bin" && ln -sf "$(command -v bash)" "$work/bin/bash"  # bash, no wkref
+status=0; output=$(PATH=$work/bin bash "$NOTES_SCRIPT" links "$store/ref.md" 2>&1) || status=$?
+check "links: no wkref, exit 2" exits 2 "$status"
+check "links: no wkref, said so" contains "wkref is not installed" "$output"
+status=0; "$NOTES_SCRIPT" init --locl >/dev/null 2>&1 || status=$?
+check "notes: a mistyped init option is a usage error" exits 64 "$status"
 rm "$store/ref.md" "$store/alpha/note-a.md"
 
 # The hook: PROJECTS.md errors go back to Claude, other files are ignored.

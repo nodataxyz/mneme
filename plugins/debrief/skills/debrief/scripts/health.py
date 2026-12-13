@@ -179,7 +179,7 @@ def collect_health() -> list[str]:
     """The Health section: one `- <check>: <state>` line per finding."""
     # Why the store or tool a check needs is absent; None when it is there.
     no_knowledge = (
-        None if (KNOWLEDGE_DIR / ".git").exists() else f"no {KNOWLEDGE} store"
+        None if (KNOWLEDGE_DIR / ".git").is_dir() else f"no {KNOWLEDGE} store"
     )
     no_folio = None if shutil.which("folio") else "folio is not installed"
     no_systemd = None if shutil.which("systemctl") else "no systemctl on this host"
