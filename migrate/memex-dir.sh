@@ -32,8 +32,9 @@ require_unlocked() {
   exec 9<&-
 }
 
-# ~/memex as the knowledge store itself is the layout before memex.sh.
-[[ -d $BASE/.git ]] && fail "$BASE is a knowledge store: run migrate/memex.sh first"
+# ~/memex as the knowledge store itself is the recall layout: migrate/memex.sh
+# (removed, in git history before b9dacd7) first.
+[[ -d $BASE/.git ]] && fail "$BASE is a knowledge store: run migrate/memex.sh from git history first"
 for store in log knowledge; do
   require_unlocked "$HOME/$store/.lock"
   require_unlocked "$BASE/$store/.lock"
