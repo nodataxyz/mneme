@@ -309,7 +309,8 @@ def find_repo_root(folder: str) -> Path | None:
 
 def find_clones(argument: str) -> list[Path]:
     """The clones <argument> names: a path, `<owner>/<name>` or `<name>`."""
-    if argument in (".", "..") or argument.startswith(("/", "~", "./", "../")):
+    # A path starts with ~, /, . or ..; a name like .github does not.
+    if argument.startswith("~") or argument.partition("/")[0] in ("", ".", ".."):
         root = find_repo_root(str(Path(argument).expanduser()))
         return [root] if root else []
     owner, _, name = argument.rpartition("/")
@@ -328,9 +329,8 @@ def find_clones(argument: str) -> list[Path]:
 def is_clone(path: Path) -> bool:
     """A main checkout (not a folder or worktree inside one), not inside a hidden
     folder, and not a folio notebook store."""
-    home = Path.home().resolve()
     # Its folders, not its own name: a .github repository is a clone like any other.
-    folders = path.relative_to(home).parts[:-1]
+    folders = path.parent.relative_to(Path.home().resolve()).parts
     hidden = any(part.startswith(".") for part in folders)
     is_store = (path / STORE_MARKER).exists()  # a notebook store is a git clone too
     return not hidden and not is_store and find_repo_root(str(path)) == path
@@ -619,7 +619,7 @@ def render_live_sessions(own_session_id: str | None, root: Path | None) -> list[
     sessions = [  # unreadable: collect() reports the section
         session
         for session in read_live_sessions()
-        if root is None or (session.cwd and find_repo_root(session.cwd) == root)
+        if root is None or find_repo_root(session.cwd) == root
     ]
     panes = list_tmux_panes()
     now = datetime.now().astimezone()

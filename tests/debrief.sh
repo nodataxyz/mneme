@@ -170,8 +170,14 @@ exits "inside a clone, its own name despite a namesake" 0 env -C "$clone" "$COLL
 git init -q "$store"
 exits "a notebook store is not a clone" 1 "$COLLECT" notebooks
 git init -q "$HOME/src/GitHub/nodataxyz/.github"
-exits "a dot-named repository by name" 0 signed_out "$COLLECT" .github
-exits "a dot-named repository by owner/name" 0 signed_out "$COLLECT" nodataxyz/.github
+check "a dot-named repository by name and owner/name" python3 -I -c '
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from collect import find_clones
+clone = Path.home() / "src/GitHub/nodataxyz/.github"
+assert find_clones(".github") == find_clones("nodataxyz/.github") == [clone.resolve()]
+' "$(dirname "$COLLECT")"
 for word in repo session; do
   exits "the old $word scope is a usage error" 64 "$COLLECT" "$word"
 done
