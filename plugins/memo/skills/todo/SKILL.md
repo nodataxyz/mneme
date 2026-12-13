@@ -100,7 +100,10 @@ notebook; a local `notes/` has none). One file per owner: owners stay separate.
 - delta: Rulesets on every repository (2026-12-02).
 ```
 
-- A project is named after its notebook: `<name>` is a notebook folder in the store.
+- A project is named after its home in the store: a notebook folder `<name>/` (a
+  repository, a tool), or a single project note `<name>.md` at the store's root, beside
+  `PROJECTS.md`, for a project with no folder (a client, a research project: what it
+  is, what is known, links; written with `/note project <name>`).
 - One line per project: its goal, what "done" means.
 - **Deliverables**: an outcome for someone, by a date, with its own tasks; indented
   under its project (`- <tag>: <outcome>`, the tag in lowercase letters, digits and
@@ -114,8 +117,8 @@ notebook; a local `notes/` has none). One file per owner: owners stay separate.
   (the line ends with the finishing date).
 - `todo.sh projects check` fails on format errors (sections, ranks, duplicate names
   or tags, deliverables away from their project) and lists, without failing: past-due
-  active projects and deliverables, month-only dates, projects with no notebook in the
-  store, and notebooks the file does not list. Report those to the user; never
+  active projects and deliverables, month-only dates, projects with neither a notebook
+  nor a project note in the store, and notebooks and notes the file does not list. Report those to the user; never
   create a notebook or add a project to clear them.
 
 Operations, each on the user's request only (priorities are theirs):

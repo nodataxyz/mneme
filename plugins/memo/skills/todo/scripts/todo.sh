@@ -9,7 +9,8 @@
 #        todo.sh projects init  [file]    create a PROJECTS.md from the template
 #        todo.sh projects check [file]    check its format; list past-due projects and
 #                                         deliverables, month-only dates, and the
-#                                         projects and notebooks without each other
+#                                         projects and notebooks or notes without
+#                                         each other
 #
 # A TODO.md [file] defaults to TODO.md in the current folder's folio notebook. init
 # creates the notebook when the folder has none: in the owner's notebooks/ store
@@ -34,7 +35,8 @@ readonly NOTEBOOK_MARKER=.notebook  # and of a notebook
 # "due YYYY-MM" (day not set yet: counted from the month's first day), then an optional
 # period. Checked with GNU date.
 readonly DUE_PATTERN='(^|[[:space:]])due[[:space:]]+([0-9]{4}-[0-9]{2})(-[0-9]{2})?\.?[[:space:]]*$'
-# A project's name: its notebook's folder name.
+# A project's name: its notebook's folder name, or the name of its note at the store's
+# root (<name>.md: a project with no folder, a client's or a research project).
 readonly NAME='[A-Za-z0-9._-]+'
 # A deliverable: indented under its project's line, "- <tag>: <outcome>", its tag
 # unique in the file. Its tasks, in any TODO.md of the store (another project may work
@@ -251,15 +253,16 @@ check_todo() {
 }
 
 # Checks a PROJECTS.md; prints each error with its line number, then the past-due
-# active projects and deliverables, the month-only dates, the projects without a
-# notebook in its store, and the store's notebooks it does not list.
+# active projects and deliverables, the month-only dates, the projects with neither a
+# notebook nor a note in its store, and the store's notebooks and notes it does not
+# list.
 check_projects() {
   checked_file="$1"
   require_managed "$checked_file" "/todo projects init"
   check_title "$PROJECTS_TITLE"
   local store line_number=0 active_count=0 line name notebook project="" tag
   local -A listed=() deliverables=()
-  local past_due_projects=() without_notebook=() unlisted_notebooks=()
+  local past_due_projects=() without_home=() unlisted=() home
   store=$(dirname "$checked_file")
 
   while IFS= read -r line || [[ -n $line ]]; do
@@ -324,20 +327,22 @@ check_projects() {
       report_error "$line_number" "$name already listed on line ${listed[$name]}"
     else
       listed[$name]=$line_number
-      [[ -e $store/$name/$NOTEBOOK_MARKER ]] || without_notebook+=("$line_number: $name")
+      [[ -e $store/$name/$NOTEBOOK_MARKER || -f $store/$name.md ]] \
+        || without_home+=("$line_number: $name")
     fi
   done <"$checked_file"
 
-  for notebook in "$store"/*/"$NOTEBOOK_MARKER"; do
-    [[ -e $notebook ]] || continue
-    name=${notebook%/*}
+  for home in "$store"/*/"$NOTEBOOK_MARKER" "$store"/*.md; do
+    [[ -e $home && $home != "$checked_file" ]] || continue
+    name=${home%/"$NOTEBOOK_MARKER"}
     name=${name##*/}
-    [[ -n ${listed[$name]:-} ]] || unlisted_notebooks+=("$name")
+    name=${name%.md}
+    [[ -n ${listed[$name]:-} ]] || unlisted+=("$name")
   done
   print_list "Past due:" "${past_due_projects[@]}"
   print_list "Month only, the day to set:" "${month_only_dates[@]}"
-  print_list "No notebook in $store:" "${without_notebook[@]}"
-  print_list "Notebooks not listed:" "${unlisted_notebooks[@]}"
+  print_list "Neither a notebook nor a note in $store:" "${without_home[@]}"
+  print_list "Notebooks and notes not listed:" "${unlisted[@]}"
   finish_check
 }
 
