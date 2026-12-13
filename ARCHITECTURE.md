@@ -21,8 +21,8 @@ notes                fleeting: what is being worked out → docs      (authored,
 TODO.md              open items: what is left to do                 (authored, memo)
 PROJECTS.md          priorities: an owner's projects, ranked          (authored, memo)
 
-debrief              reads TODO.md, and git, GitHub, live sessions, the
-                     stores' health; writes nothing                    (report)
+debrief              reads transcripts and TODO.md, and git, GitHub, live
+                     sessions, the stores' health; writes nothing      (report)
 retro                reads transcripts (a script: redacted friction records)
                      and the log; writes a report per run to
                      ~/memex/retro/<YYYY-Www>.md; every fix is a proposal (report)
@@ -64,7 +64,7 @@ notebooks and no memory enables `memo` only.
 | `knowledge` | what is known | `~/memex/knowledge` (sweep only) | log | user only: `find`, `remember`, `check`, `dream`, `apply`, `reject`, `retire` |
 | `todo` | what is left to do, and in which order | `TODO.md` in the folder's notebook; `PROJECTS.md` in the owner's store | them | `/todo`; when work leaves something open |
 | `note` | what is being worked out | notes in the folder's notebook | them | user only: `/note` |
-| `debrief` | where things stand | nothing | `TODO.md`, memex's state, git, GitHub, live sessions | `/debrief [machine\|<repository>] [period]` |
+| `debrief` | where things stand | nothing | transcripts, `TODO.md`, the stores' health, git, GitHub, live sessions | `/debrief [machine\|<repository>] [period]` |
 | `retro` | what slowed the week down | `~/memex/retro` (its reports) | transcripts, log | user only: `/retro [YYYY-Www] [--subagents]` |
 
 ### Interactions

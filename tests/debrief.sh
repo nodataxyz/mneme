@@ -230,7 +230,13 @@ mkdir -p "$HOME/log" && touch "$HOME/log/entries.jsonl"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
 check "memex in an older layout: a problem, not not set up" \
   contains "- memex layout: ~/log/entries.jsonl in an older layout: memex writes nothing"
+check "memex in an older layout: its other checks left out" lacks "- backup:"
 rm -r "$HOME/log"
+mkdir -p "$HOME/memex/.git"
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+check "memex as the knowledge store (recall layout): a problem" \
+  contains "- memex layout: ~/memex/.git in an older layout"
+rm -r "$HOME/memex/.git"
 output=$(PATH=/usr/bin:/bin signed_out python3 "$COLLECT" 2>&1) && code=0 || code=$?
 check "folio absent: exit 0, not set up" test "$code" -eq 0 -a \
   "$(grep -c '^- \(notebooks\|folio-sync\): not set up: folio is not installed' <<<"$output")" -eq 2

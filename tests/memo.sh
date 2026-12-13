@@ -212,8 +212,12 @@ run_todo check "$work/TODO.md"
 check "todo: impossible month is an error" contains "5: not a date: due 2026-13" "$output"
 
 # Done projects: no deliverables, no home needed; a name both a notebook and a note.
-printf '# Alpha\n\n#project\n' >"$store/alpha.md"
-cat >"$store/PROJECTS.md" <<'PROJECTS'
+# In a store of their own: the hook's checks below reuse the first store's file.
+done_store=$work/done-store
+mkdir -p "$done_store/alpha"
+touch "$done_store/.folio" "$done_store/alpha/.notebook"
+printf '# Alpha\n\n#project\n' >"$done_store/alpha.md"
+cat >"$done_store/PROJECTS.md" <<'PROJECTS'
 <!-- managed by /todo -->
 # Projects
 
@@ -221,12 +225,11 @@ cat >"$store/PROJECTS.md" <<'PROJECTS'
 - gone: shipped, its notebook removed (2026-12-01).
   - leftover: a deliverable kept by mistake.
 PROJECTS
-run_todo projects check "$store/PROJECTS.md"
+run_todo projects check "$done_store/PROJECTS.md"
 check "done: a deliverable under Done is an error" contains ":6: a done project has no deliverables" "$output"
-check "done: no home needed" lacks "gone" "${output#*format error}"
+check "done: no home needed" lacks "5: gone" "$output"
 check "done: notebook and note of one name listed once" exits 1 \
   "$(printf '%s\n' "$output" | sed -n '/not listed:/,$p' | grep -c '^  alpha$')"
-rm "$store/alpha.md"
 
 run_todo projects check "$work/none/PROJECTS.md"
 check "projects: missing file exits 2" exits 2 "$status"
@@ -261,7 +264,7 @@ hook() {
 echo '- gamma: listed twice.' >>"$store/PROJECTS.md"
 hook "$store/PROJECTS.md"
 check "hook: PROJECTS.md errors exit 2" exits 2 "$status"
-check "hook: PROJECTS.md errors shown" contains "format error" "$output"
+check "hook: PROJECTS.md errors shown" contains "already listed" "$output"
 hook "$work/TODO.md"
 check "hook: TODO.md errors exit 2" exits 2 "$status"
 hook "$work/README.md"

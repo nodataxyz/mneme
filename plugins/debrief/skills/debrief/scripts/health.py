@@ -178,11 +178,20 @@ def collect_health() -> list[str]:
     )
     no_folio = None if shutil.which("folio") else "folio is not installed"
     no_systemd = None if shutil.which("systemctl") else "no systemctl on this host"
+    layout = check_memex_layout()
+    # memex's stores in an older layout: its other checks would only say "not set up".
+    memex_checks = (
+        [
+            ("backup", check_backup, None),
+            ("knowledge writes", check_knowledge_writes, no_knowledge),
+            ("knowledge proposals", check_knowledge_proposals, no_knowledge),
+        ]
+        if layout == ["ok"]
+        else []
+    )
     checks = [
-        ("memex layout", check_memex_layout, None),
-        ("backup", check_backup, None),
-        ("knowledge writes", check_knowledge_writes, no_knowledge),
-        ("knowledge proposals", check_knowledge_proposals, no_knowledge),
+        ("memex layout", lambda: layout, None),
+        *memex_checks,
         ("notebooks", check_notebooks, no_folio),
         ("folio-sync", check_folio_sync, no_folio or no_systemd),
         ("user services", check_user_services, no_systemd),
