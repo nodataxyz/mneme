@@ -13,7 +13,8 @@ trap 'rm -rf -- "$work"' EXIT
 store=$work/store
 mkdir -p "$store"/{alpha,beta,gamma,unlisted}
 touch "$store/.folio" "$store"/{alpha,beta,gamma,unlisted}/.notebook
-printf '# Client X\n' >"$store/client-x.md"  # a project with no folder: its note
+printf '# Client X\n\n#project #client\n' >"$store/client-x.md"  # a project, no folder
+printf '# A method\n\n#method\n' >"$store/a-method.md"  # reference, not a project
 
 failures=0
 check() {  # check <description> contains|lacks|exits <expected> <actual>
@@ -71,7 +72,8 @@ check "projects: init creates" contains "created" "$output"
 run_todo projects check "$store/PROJECTS.md"
 check "projects: template passes" exits 0 "$status"
 check "projects: template lists every notebook as unlisted" contains \
-  $'Notebooks and notes not listed:\n  alpha\n  beta\n  gamma\n  unlisted\n  client-x' "$output"
+  $'Notebooks and #project notes not listed:\n  alpha\n  beta\n  gamma\n  unlisted\n  client-x' "$output"
+check "projects: a reference note without #project is no project" lacks "a-method" "$output"
 run_todo projects init "$store/PROJECTS.md"
 check "projects: init refuses an existing file" exits 2 "$status"
 
@@ -95,7 +97,7 @@ check "projects: valid file passes" exits 0 "$status"
 check "projects: past due listed" contains $'Past due:\n  6: 2. beta' "$output"
 check "projects: project without notebook" contains $'Neither a notebook nor a note in '"$store"$':\n  7: ghost' "$output"
 check "projects: a note is a project's home" lacks "client-x" "$output"
-check "projects: unlisted notebook" contains $'Notebooks and notes not listed:\n  unlisted' "$output"
+check "projects: unlisted notebook" contains $'Notebooks and #project notes not listed:\n  unlisted' "$output"
 
 cat >"$store/PROJECTS.md" <<'PROJECTS'
 <!-- managed by /todo -->

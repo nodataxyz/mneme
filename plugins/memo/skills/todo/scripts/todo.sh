@@ -9,8 +9,8 @@
 #        todo.sh projects init  [file]    create a PROJECTS.md from the template
 #        todo.sh projects check [file]    check its format; list past-due projects and
 #                                         deliverables, month-only dates, and the
-#                                         projects and notebooks or notes without
-#                                         each other
+#                                         projects and notebooks or #project
+#                                         notes without each other
 #
 # A TODO.md [file] defaults to TODO.md in the current folder's folio notebook. init
 # creates the notebook when the folder has none: in the owner's notebooks/ store
@@ -35,8 +35,10 @@ readonly NOTEBOOK_MARKER=.notebook  # and of a notebook
 # "due YYYY-MM" (day not set yet: counted from the month's first day), then an optional
 # period. Checked with GNU date.
 readonly DUE_PATTERN='(^|[[:space:]])due[[:space:]]+([0-9]{4}-[0-9]{2})(-[0-9]{2})?\.?[[:space:]]*$'
-# A project's name: its notebook's folder name, or the name of its note at the store's
-# root (<name>.md: a project with no folder, a client's or a research project).
+# A project's name: its notebook's folder name, or the name of its reference note at
+# the store's root (<name>.md: a project with no folder, a client's or a research
+# project). A reference note tagged #project is one; other reference notes are not.
+readonly PROJECT_TAG='(^|[[:space:]])#project([[:space:]]|$)'
 readonly NAME='[A-Za-z0-9._-]+'
 # A deliverable: indented under its project's line, "- <tag>: <outcome>", its tag
 # unique in the file. Its tasks, in any TODO.md of the store (another project may work
@@ -161,6 +163,15 @@ is_past_due() {
   [[ $due_date < $TODAY ]]
 }
 
+# True when reference note $1 is tagged #project.
+is_project_note() {
+  local line
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ ! $line =~ $PROJECT_TAG ]] || return 0
+  done <"$1"
+  return 1
+}
+
 # Prints "<line>: [<tag>]" for each "<line>:<tag>" of $2… whose tag is no deliverable in
 # the PROJECTS.md of the store holding TODO.md $1 (its notebook's parent).
 find_unknown_tags() {
@@ -254,8 +265,8 @@ check_todo() {
 
 # Checks a PROJECTS.md; prints each error with its line number, then the past-due
 # active projects and deliverables, the month-only dates, the projects with neither a
-# notebook nor a note in its store, and the store's notebooks and notes it does not
-# list.
+# notebook nor a reference note in its store, and the store's notebooks and #project
+# notes it does not list.
 check_projects() {
   checked_file="$1"
   require_managed "$checked_file" "/todo projects init"
@@ -334,6 +345,7 @@ check_projects() {
 
   for home in "$store"/*/"$NOTEBOOK_MARKER" "$store"/*.md; do
     [[ -e $home && $home != "$checked_file" ]] || continue
+    [[ $home == *"/$NOTEBOOK_MARKER" ]] || is_project_note "$home" || continue
     name=${home%/"$NOTEBOOK_MARKER"}
     name=${name##*/}
     name=${name%.md}
@@ -342,7 +354,7 @@ check_projects() {
   print_list "Past due:" "${past_due_projects[@]}"
   print_list "Month only, the day to set:" "${month_only_dates[@]}"
   print_list "Neither a notebook nor a note in $store:" "${without_home[@]}"
-  print_list "Notebooks and notes not listed:" "${unlisted[@]}"
+  print_list "Notebooks and #project notes not listed:" "${unlisted[@]}"
   finish_check
 }
 

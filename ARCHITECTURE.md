@@ -350,7 +350,7 @@ them on purpose, never through a search of the project.
   notebooks/                  the owner's store: a git clone with a private remote
     .folio                    store marker
     PROJECTS.md               the owner's projects, ranked
-    <project>.md              a project note: a project with no folder (a client's)
+    <name>.md                 a reference note: a client, a research project, a tool…
     <repo>/                   the clone's notebook
       .notebook               notebook marker
       TODO.md
@@ -401,9 +401,8 @@ history records them.
   date going by is listed by `check`, never a format error.
 - **Projects and deliverables**: one `PROJECTS.md` per owner, at the root of its
   store (owners stay separate), also owned by `todo` (format in its `SKILL.md`).
-  Three levels: a project (a notebook, or a project note `<name>.md` at the store's
-  root for a project with no folder, such as a client's; ranked by the order of
-  `Active`), its
+  Three levels: a project (a notebook, or a reference note tagged `#project` for a
+  project with no folder, such as a client's; ranked by the order of `Active`), its
   deliverables (dated outcomes, each with a tag), and tasks (`TODO.md` items: tagged
   with a deliverable, or the project's ongoing work). A task may work for another
   project's deliverable in the same store. Projects and deliverables change only on
@@ -415,6 +414,13 @@ history records them.
 
 Fleeting notes: research, design, work in progress. A note exists to be turned
 into docs, which do not exist at first and are generated from the notes later.
+
+Reference notes are the other kind: the owner's knowledge base, for the user and
+the agents (the team's material stays in its own tools, linked). One lasting note
+per thing with no folder (a client, a research project, a tool, a method), flat at
+the store's root, its kind in tags (`#project`, `#client`, …), never its state.
+They are authored and checked; memex's knowledge is derived from sessions. Notes
+at the root pass `folio check`, which flags only folders there.
 
 - Created only by the user, through `note` (`disable-model-invocation`); needs
   `wkref` for links.
