@@ -179,7 +179,7 @@ cat >"$store/alpha/TODO.md" <<'TODO'
 - [ ] ? [client-a] Which day in January?
 
 ## Next
-- [ ] [client-a] Group the carousel by theme. due 2027-01
+- [ ] [client-a] Export the report as PDF. due 2027-01
 - [ ] [client-c] A task for no deliverable.
 - [ ] [later] A task for another project's deliverable.
 - [ ] Ongoing work, no tag.

@@ -68,8 +68,8 @@ exit 2, relay its message and stop: it names the command to run (`/todo init`,
 - A deadline: `due YYYY-MM-DD` at the end of the item's line, before an optional
   final period (`- [ ] Ship v1. due 2026-12-20`); elsewhere on the line it is plain
   text. A day not known yet: `due YYYY-MM`, counted from the month's first day.
-- A task for a deliverable (see Projects) starts with its tag: `- [ ] [client-a] Group
-  the carousel by theme.`, after `? ` or `! ` under `You`. Untagged items are the
+- A task for a deliverable (see Projects) starts with its tag: `- [ ] [client-a] Export
+  the report as PDF.`, after `? ` or `! ` under `You`. Untagged items are the
   project's ongoing work. Any `TODO.md` of the store may work for any of its
   deliverables.
 - `check` lists, without failing: past-due items, and tags naming no deliverable in
@@ -89,7 +89,7 @@ notebook; a local `notes/` has none). One file per owner: owners stay separate.
 
 ## Active
 1. alpha: Tools for participatory workshops.
-   - client-a: Client A's workshop, the carousel grouped by theme. due 2027-01
+   - client-a: Client A's workshop, the report exported as PDF. due 2027-01
    - client-b: Client B's follow-up. due 2027-02-15
 2. beta: Make beta's report fit one screen. due 2026-12-20
 
