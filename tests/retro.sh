@@ -54,6 +54,22 @@ cat >"$projects/-tmp-probe/session-c.jsonl" <<'JSONL'
 {"type":"user","uuid":"c1","timestamp":"2026-12-10T10:00:00Z","cwd":"/tmp/probe","message":{"content":"a test prompt"}}
 JSONL
 
+# Session d: a call left unanswered mid-week, then a clean end: no crash.
+cat >"$main_dir/session-d.jsonl" <<'JSONL'
+{"type":"user","uuid":"d1","timestamp":"2026-12-10T09:00:00Z","message":{"content":"start"}}
+{"type":"assistant","uuid":"d2","timestamp":"2026-12-10T09:00:05Z","message":{"content":[{"type":"tool_use","id":"d3","name":"Bash","input":{"command":"sleep 1"}}]}}
+{"type":"user","uuid":"d4","timestamp":"2026-12-10T09:05:00Z","message":{"content":"carry on"}}
+{"type":"assistant","uuid":"d5","timestamp":"2026-12-10T09:05:05Z","message":{"content":[{"type":"text","text":"done"}]}}
+JSONL
+touch -d 2026-12-10T10:00:00Z "$main_dir/session-d.jsonl"
+
+# Session e: before the week and after it, nothing in it: not one of its sessions.
+cat >"$main_dir/session-e.jsonl" <<'JSONL'
+{"type":"user","uuid":"e1","timestamp":"2026-12-01T09:00:00Z","message":{"content":"before"}}
+{"type":"user","uuid":"e2","timestamp":"2026-12-15T09:00:00Z","message":{"content":"after"}}
+JSONL
+touch -d 2026-12-15T10:00:00Z "$main_dir/session-e.jsonl"
+
 failures=0
 check() {  # check <description> <expected> <actual>
   if [[ $2 == "$3" ]]; then
@@ -77,6 +93,10 @@ check "old layout after the move" 1 "$(count "$out" '.category == "exit:stale_la
 check "peers: local and remote" "bridge:Remote sender,uds:Local sender" \
   "$(jq -r 'select(.kind == "peer") | "\(.category):\(.target)"' "$out/records.jsonl" | sort | paste -sd,)"
 check "no subagents by default" 0 "$(count "$out" '.agent == "sub"')"
+check "unanswered mid-session, clean end: no crash" 0 "$(count "$out" '.kind == "possible_crash" and .session == "session-d"')"
+check "unanswered mid-session still recorded" 1 "$(count "$out" '.kind == "unanswered_call" and .session == "session-d"')"
+check "idle in the week: no session" 0 "$(jq -c 'select(.session == "session-e")' "$out/sessions.jsonl" | wc -l | tr -d ' ')"
+check "a home under /tmp is not a /tmp test" null "$(jq -r 'select(.session == "session-a") | .test' "$out/sessions.jsonl")"
 check "old file not opened" 0 "$(jq -c 'select(.session == "session-b")' "$out/sessions.jsonl" | wc -l | tr -d ' ')"
 check "/tmp session is a test" cwd-under-/tmp \
   "$(jq -r 'select(.session == "session-c") | .test' "$out/sessions.jsonl")"
@@ -89,6 +109,8 @@ check "harness block has its category" 1 "$(count "$out" '.category == "harness_
 check "here-string keeps later commands" 1 "$(count "$out" '.kind == "call" and .sig == "grep | git push"')"
 
 summary=$(HOME=$REAL_HOME "$SCRIPTS/summarize.py" "$out")
+check "summary counts the week's main sessions" 1 \
+  "$(grep -c '^In the period: real main sessions: 2, .*human prompts: 3, tool calls: 7' <<<"$summary")"
 check "summary has the counts table" 1 "$(grep -c '^### Counts by kind and signature' <<<"$summary")"
 check "summary lists the flagged spots" 1 "$(grep -c '^### Flagged spots' <<<"$summary")"
 

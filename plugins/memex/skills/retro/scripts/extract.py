@@ -361,7 +361,7 @@ def repo_key(cwd: str | None) -> str | None:
     if not cwd:
         return None
     p = Path(cwd)
-    if str(p).startswith("/tmp"):
+    if str(p).startswith("/tmp") and not p.is_relative_to(HOME):  # a home may be in /tmp
         return "/tmp"
     for root in CLONE_ROOTS:
         try:
@@ -387,7 +387,7 @@ def test_reason(cwd: str | None) -> str | None:
     c = cwd or ""
     if c == f"{HOME}/tmp" or c.startswith(f"{HOME}/tmp/"):
         return "cwd-under-~/tmp"
-    if c.startswith("/tmp"):
+    if c.startswith("/tmp") and not Path(c).is_relative_to(HOME):
         return "cwd-under-/tmp"
     if re.search(r"/tmp(/|$)", c.replace(HOME, "")):
         return "legacy-tmp-subfolder"
@@ -672,11 +672,15 @@ def extract_file(
                     ):  # a file tool that took >15 s most likely waited on a prompt
                         emit("slow_file_tool", ts, n, tool=tool, value=lat)
 
+    # Ended on a pending call: one unanswered call after every other record (a call left
+    # unanswered mid-session, then a clean end, is not a crash).
+    last_line = max((r["line"] for r in recs), default=0)
+    ends_pending = any(call.line > last_line for call in pending.values())
     for call in pending.values():
         emit("unanswered_call", call.ts, call.line, tool=call.tool, sig=call.sig)
 
     ts_in = [t for t in (parse_ts(x) for x in timestamps) if t]
-    if not ts_in or max(ts_in) < since or min(ts_in) >= until:
+    if not any(since <= t < until for t in ts_in):  # idle in the period: not one of it
         return None
     m["start"] = min(ts_in).isoformat()
     m["derived_from"] = sorted({str(d["id"]) for d in derived if d.get("id")})
@@ -685,12 +689,7 @@ def extract_file(
     m["test_suspect"] = suspect_reason(derived, m["human_prompts"])
     m["cwd"] = (m["cwd"] or "").replace(HOME, "~")
     is_live = datetime.now(UTC).timestamp() - path.stat().st_mtime < 900  # 15 min
-    if (
-        agent == "main"
-        and not is_live
-        and recs
-        and recs[-1]["kind"] == "unanswered_call"
-    ):
+    if agent == "main" and not is_live and ends_pending:
         end = max(ts_in).isoformat()
         emit("possible_crash", end, n, category="ended_with_pending_call")
     # The period's events only; the session fields above cover the whole session.

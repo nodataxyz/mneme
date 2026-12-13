@@ -337,7 +337,7 @@ def main() -> None:
         .join(per, on="session", how="left")
         .with_columns(
             pl.col("friction").fill_null(0),
-            (pl.col("friction") / pl.col("tool_calls").clip(1) * 100)
+            (pl.col("friction").fill_null(0) / pl.col("tool_calls").clip(1) * 100)
             .round(1)
             .alias("per_100_calls"),
         )
