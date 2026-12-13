@@ -362,7 +362,7 @@ def repo_key(cwd: str | None) -> str | None:
         return None
     p = Path(cwd)
     # A home may be under /tmp (tests): its sessions are not /tmp ones.
-    if str(p).startswith("/tmp") and not p.is_relative_to(HOME):
+    if p.is_relative_to("/tmp") and not p.is_relative_to(HOME):
         return "/tmp"
     for root in CLONE_ROOTS:
         try:
@@ -388,7 +388,7 @@ def test_reason(cwd: str | None) -> str | None:
     c = cwd or ""
     if c == f"{HOME}/tmp" or c.startswith(f"{HOME}/tmp/"):
         return "cwd-under-~/tmp"
-    if c.startswith("/tmp") and not Path(c).is_relative_to(HOME):
+    if Path(c).is_relative_to("/tmp") and not Path(c).is_relative_to(HOME):
         return "cwd-under-/tmp"
     if re.search(r"/tmp(/|$)", c.replace(HOME, "")):
         return "legacy-tmp-subfolder"
@@ -452,6 +452,7 @@ def extract_file(
     derived: list[dict] = []
     m: dict = {"cwd": None, "human_prompts": 0, "title": None}
     n = 0
+    last_message_line = 0  # the last user or assistant line read
     seen_uuids: set[str] = set()
 
     def emit(kind: str, ts: str | None, line: int, **kw):
@@ -480,6 +481,8 @@ def extract_file(
         if ts:
             timestamps.append(ts)
         typ, sub = r.get("type"), r.get("subtype")
+        if typ in ("user", "assistant"):
+            last_message_line = n
         m["cwd"] = m["cwd"] or r.get("cwd")
 
         if typ == "derived-from":
@@ -673,10 +676,9 @@ def extract_file(
                     ):  # a file tool that took >15 s most likely waited on a prompt
                         emit("slow_file_tool", ts, n, tool=tool, value=lat)
 
-    # Ended on a pending call: one unanswered call after every other record (a call left
-    # unanswered mid-session, then a clean end, is not a crash).
-    last_line = max((r["line"] for r in recs), default=0)
-    ends_pending = any(call.line > last_line for call in pending.values())
+    # Ended on a pending call: an unanswered call on the last message line (a call left
+    # unanswered mid-session, then more messages, is not a crash).
+    ends_pending = any(call.line >= last_message_line for call in pending.values())
     for call in pending.values():
         emit("unanswered_call", call.ts, call.line, tool=call.tool, sig=call.sig)
 
