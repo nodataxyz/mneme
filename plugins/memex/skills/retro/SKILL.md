@@ -3,7 +3,7 @@ name: retro
 description: Weekly retrospective over Claude Code transcripts and the session log - what blocked sessions, what works well, and repeated work worth a script, skill, rule, hook or allowlist - written as a report with stable finding ids and a counts table. Every fix is a proposal; it applies none. Use when the user asks for a retro or retrospective, or what slowed sessions down in a week. Arguments, all optional - an ISO week (YYYY-Www; default the last complete week), --subagents to include subagent transcripts.
 argument-hint: "[YYYY-Www] [--subagents]"
 disable-model-invocation: true
-allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/extract.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/summarize.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/spot.py *), Bash(jq *), Bash(gitleaks dir *), Bash(echo *)
+allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/extract.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/summarize.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/spot.py *), Bash(jq *), Bash(gitleaks dir *)
 ---
 
 # Retro
@@ -18,12 +18,8 @@ command text or a prompt's words into the report; describe them.
 
 ## 1. Extract and summarize
 
-Reports go to the folder in `MEMEX_RETRO_DIR` (`echo "$MEMEX_RETRO_DIR"`). Unset,
-or not a folder: say "retro is not set up: set MEMEX_RETRO_DIR to the reports
-folder" and stop.
-
 The week: the one given (`YYYY-Www`), else the last complete ISO week. Its report
-is `$MEMEX_RETRO_DIR/<YYYY-Www>.md`; if that file exists, stop and ask the user
+is `~/memex/retro/<YYYY-Www>.md`; if that file exists, stop and ask the user
 whether to update it.
 
 ```
@@ -39,7 +35,7 @@ prompts) stay in: mention them if they skew a count.
 ## 2. Join with the log
 
 ```
-jq -c --arg since <Monday> --arg until <next Monday> 'select(.end >= $since and .start < $until) | {session, start, topic, repos, found, decided}' "${MEMEX_LOG_DIR:-$HOME/log}/entries.jsonl"
+jq -c --arg since <Monday> --arg until <next Monday> 'select(.end >= $since and .start < $until) | {session, start, topic, repos, found, decided}' ~/memex/log/entries.jsonl
 ```
 
 - `found`: blocker candidates, including what transcripts cannot show (crashes,
@@ -69,7 +65,7 @@ Known noise, per signal:
 
 ## 4. Write the report
 
-Read the last report in `$MEMEX_RETRO_DIR` first: reuse its finding ids for the same
+Read the last report in `~/memex/retro/` first: reuse its finding ids for the same
 finding, and follow up its decisions.
 
 ```
@@ -119,7 +115,7 @@ this table is how later reports read the trend.>
 Then scan it and fix anything found before reporting:
 
 ```
-gitleaks dir "$MEMEX_RETRO_DIR/<YYYY-Www>.md" --no-banner --redact
+gitleaks dir ~/memex/retro/<YYYY-Www>.md --no-banner --redact
 ```
 
 ## 5. Report

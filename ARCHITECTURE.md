@@ -24,7 +24,7 @@ debrief              reads all of the above, and git, GitHub, live sessions,
                      the stores' health; writes nothing                (report)
 retro                reads transcripts (a script: redacted friction records)
                      and the log; writes a report per run to
-                     $MEMEX_RETRO_DIR/<YYYY-Www>.md; every fix is a proposal (report)
+                     ~/memex/retro/<YYYY-Www>.md; every fix is a proposal (report)
 ```
 
 - **Derived flows one way**: transcripts → log → knowledge. Nothing derived is
@@ -45,7 +45,7 @@ retro                reads transcripts (a script: redacted friction records)
 
 | Plugin | Job | Skills | Stores | Installed where |
 |---|---|---|---|---|
-| `memex` | derived from transcripts | log, knowledge, retro; hooks, sweep, backup | `~/memex/log`, `~/memex/knowledge`, per host | the agent's host |
+| `memex` | derived from transcripts | log, knowledge, retro; hooks, sweep, backup | `~/memex/{log,knowledge,retro}`, per host | the agent's host |
 | `memo` | authored | todo, note; hook | folio notebooks, synced | every user who keeps notebooks |
 | `debrief` | report | debrief | none: reads | the agent's host |
 
@@ -64,7 +64,7 @@ notebooks and no memory enables `memo` only.
 | `todo` | what is left to do | `TODO.md` in the folder's notebook | it | `/todo`; when work leaves something open |
 | `note` | what is being worked out | notes in the folder's notebook | them | user only: `/note` |
 | `debrief` | where things stand | nothing | all of the above, git, GitHub, live sessions | `/debrief [machine\|<repository>] [period]` |
-| `retro` | what slowed the week down | its report in `$MEMEX_RETRO_DIR` | transcripts, log | user only: `/retro [YYYY-Www] [--subagents]` |
+| `retro` | what slowed the week down | `~/memex/retro` (its reports) | transcripts, log | user only: `/retro [YYYY-Www] [--subagents]` |
 
 ### Interactions
 
@@ -501,18 +501,20 @@ is a proposal for the user.
   reports. Finding ids (`B-`, `W-`, `C-` plus a slug) carry from one report to the
   next.
 - **Paths.** Records in `~/.cache/memex/retro/<YYYY-Www>/`, rewritten by each run;
-  the report in `$MEMEX_RETRO_DIR` (a notebook folder; unset, `/retro` is not set
-  up), scanned by `gitleaks` before the run ends.
+  the reports in `~/memex/retro/`, beside the log and knowledge, scanned by
+  `gitleaks` before the run ends and backed up with them.
 
 ## Backup
 
 Transcripts are the only source of truth and live on one host. The log and
 knowledge can be rebuilt from them, but only through model runs, and not
-identically. The sweep backs up all three, encrypted, after filing knowledge.
+identically. The sweep backs them up with retro's reports, encrypted, after
+filing knowledge.
 
 - **What**: `~/.claude/projects` (transcripts, subagent runs, auto memory),
-  `~/memex/log`, and `~/memex/knowledge` with its git history. folio's stores are
-  not in it: their remotes are their backup, and `memo` works without `memex`.
+  `~/memex/log`, `~/memex/knowledge` with its git history, and `~/memex/retro`
+  (the reports outlive the transcripts they count). folio's stores are not in
+  it: their remotes are their backup, and `memo` works without `memex`.
 - **How**: `log/scripts/backup.sh` packs the files changed since the last success
   (by ctime), compresses them with `zstd` and encrypts them with `age`, on the
   host. The archive is committed to a git clone as `<host>/<UTC time>.tar.zst.age`

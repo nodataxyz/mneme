@@ -11,6 +11,7 @@ MEMEX_DIR="$HOME/memex"                   # memex's stores: log/, knowledge/, re
 LOG_DIR="${MEMEX_LOG_DIR:-$MEMEX_DIR/log}"  # the log: daily markdown + entries.jsonl
 ENTRIES="$LOG_DIR/entries.jsonl"
 KNOWLEDGE_DIR="${KNOWLEDGE_DIR:-$MEMEX_DIR/knowledge}"  # the knowledge store
+RETRO_DIR="$MEMEX_DIR/retro"              # retro's weekly reports
 STATE_DIR="${MEMEX_STATE_DIR:-$HOME/.cache/memex/log}"  # writer state, never read by people
 SKIPPED_DIR="$STATE_DIR/skipped"            # per session: line reached by skipped parts
 RUN_LOG="$STATE_DIR/run.log"                # output of detached writer and sweep runs

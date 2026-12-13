@@ -31,9 +31,9 @@ under `enabledPlugins` (`"memo@mneme": true`, …).
 
 `memex` writes its log to `~/memex/log` and its state to `~/.cache/memex/`. It expects
 clones at `~/<Host>/<owner>/<repo>`, or `~/src/<Host>/<owner>/<repo>` (code and
-notes apart); both layouts give the same scopes and log entries. `retro` needs
-`MEMEX_RETRO_DIR` (the folder its weekly reports go to, e.g. a notebook's), `uv`
-(its summary runs polars through `uv run --script`) and `gitleaks`.
+notes apart); both layouts give the same scopes and log entries. `retro`
+writes its reports to `~/memex/retro` and needs `uv` (its summary runs polars
+through `uv run --script`) and `gitleaks`.
 
 Backup (optional, needs `age` and `zstd`): set `MEMEX_BACKUP_DIR` (a git clone to
 push encrypted archives to) and `MEMEX_BACKUP_RECIPIENTS` (an age recipients file
