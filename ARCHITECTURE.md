@@ -415,12 +415,9 @@ history records them.
 Fleeting notes: research, design, work in progress. A note exists to be turned
 into docs, which do not exist at first and are generated from the notes later.
 
-Reference notes are the other kind: the owner's knowledge base, for the user and
-the agents (the team's material stays in its own tools, linked). One lasting note
-per thing with no folder (a client, a research project, a tool, a method), flat at
-the store's root, its kind in tags (`#project`, `#client`, …), never its state.
-They are authored and checked; memex's knowledge is derived from sessions. Notes
-at the root pass `folio check`, which flags only folders there.
+Reference notes are the other kind, the owner's knowledge base (format in `note`'s
+`SKILL.md`): lasting, flat at the store's root, authored and checked, where memex's
+knowledge is derived. `folio check` flags only folders there.
 
 - Created only by the user, through `note` (`disable-model-invocation`); needs
   `wkref` for links.
@@ -582,10 +579,10 @@ From the previous layout, once per host, with the scripts in `migrate/`.
   and the next backup packs them again under their new paths. Order, once the
   release is on main (the script checks main and refuses before): stop the
   sessions, migrate, update the plugin, restart; memex refuses to write while a
-  store is in an older layout. Run before the release, the old plugin writes
-  `~/log` and `~/knowledge` again: `--set-aside` then moves them to `~/tmp`, and
-  the log rebuilds what they held from the transcripts (it resumes each session
-  after the last line `~/memex/log` holds).
+  store is in an older layout. Should an old plugin write `~/log` or `~/knowledge`
+  after a move, the script refuses: move them to `~/tmp`; the log rebuilds what
+  they held from the transcripts (it resumes each session after the last line
+  `~/memex/log` holds).
 - `memex.sh` (removed; run it from a worktree of its last revision, since it finds
   the store's rules beside it: `git worktree add <dir> cc75fba^`, then
   `bash <dir>/migrate/memex.sh`): `~/memex` → `~/knowledge`;

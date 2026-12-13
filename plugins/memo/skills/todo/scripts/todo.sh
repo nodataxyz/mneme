@@ -3,14 +3,10 @@
 # notebook store's PROJECTS.md (projects, ranked, and their deliverables).
 #
 # Usage: todo.sh init  [--local|file]     create a TODO.md from the template
-#        todo.sh check [file]             check its format; list ticked and past-due
-#                                         items, month-only dates and tags naming no
-#                                         deliverable in its store's PROJECTS.md
+#        todo.sh check [file]             check its format, list what needs acting on
 #        todo.sh projects init  [file]    create a PROJECTS.md from the template
-#        todo.sh projects check [file]    check its format; list past-due projects and
-#                                         deliverables, month-only dates, and the
-#                                         projects and notebooks or #project
-#                                         notes without each other
+#        todo.sh projects check [file]    check its format, list what needs acting on
+#                                         (both lists: the skill's SKILL.md)
 #
 # A TODO.md [file] defaults to TODO.md in the current folder's folio notebook. init
 # creates the notebook when the folder has none: in the owner's notebooks/ store
@@ -61,17 +57,24 @@ current_notebook() {
   fi
 }
 
+# Prints the PROJECTS.md of the store holding notebook $1; fails when the notebook is
+# in no store (a local notes/ folder).
+projects_path_of() {
+  local store
+  store=$(dirname "$1")
+  [[ -e $store/$STORE_MARKER ]] || return 1
+  echo "$store/PROJECTS.md"
+}
+
 # Prints the default PROJECTS.md path: in the store holding the current notebook.
 default_projects_path() {
-  local notebook store
+  local notebook
   notebook=$(current_notebook) || exit 2
-  store=$(dirname "$notebook")
-  if [[ ! -e $store/$STORE_MARKER ]]; then
+  if ! projects_path_of "$notebook"; then
     echo "$notebook is not in a notebook store: PROJECTS.md lives in an owner's store" \
       "(~/notes/<owner>/notebooks)" >&2
     exit 2
   fi
-  echo "$store/PROJECTS.md"
 }
 
 # True when the file's first line is the marker.
@@ -117,10 +120,8 @@ require_managed() {
   fi
 }
 
-# State shared by the checks below: the file, its errors, the current section, the
-# lines whose date has no day yet.
+# State shared by the checks below: the file, its errors, the current section.
 checked_file="" error_count=0 section="" last_rank=-1
-month_only_dates=()
 
 report_error() { echo "$checked_file:$1: $2"; error_count=$((error_count + 1)); }
 
@@ -149,35 +150,25 @@ enter_section() {
   fi
 }
 
-# True when text $2 has a due date before today; a date that is not on the calendar is
-# an error at line $1, a month without its day is listed in month_only_dates.
+# True when text $2 has a due date before today (a month alone counts from its first
+# day); a date that is not on the calendar is an error at line $1.
 is_past_due() {
   local due_date
   [[ $2 =~ $DUE_PATTERN ]] || return 1
   due_date=${BASH_REMATCH[2]}${BASH_REMATCH[3]:--01}
-  [[ -n ${BASH_REMATCH[3]} ]] || month_only_dates+=("$1: $2")
   if [[ $(date -d "$due_date" +%F 2>/dev/null) != "$due_date" ]]; then
-    report_error "$1" "not a date: due ${due_date%-01}"
+    report_error "$1" "not a date: due ${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
     return 1
   fi
   [[ $due_date < $TODAY ]]
 }
 
-# True when reference note $1 is tagged #project.
-is_project_note() {
-  local line
-  while IFS= read -r line || [[ -n $line ]]; do
-    [[ ! $line =~ $PROJECT_TAG ]] || return 0
-  done <"$1"
-  return 1
-}
-
-# Prints "<line>: [<tag>]" for each "<line>:<tag>" of $2… whose tag is no deliverable in
-# the PROJECTS.md of the store holding TODO.md $1 (its notebook's parent).
+# Appends to unknown_tags "<line>: [<tag>]" for each "<line>:<tag>" of $2… whose tag is
+# no deliverable in the PROJECTS.md of the store holding TODO.md $1; none in no store.
 find_unknown_tags() {
   local projects_file line tagged
   local -A known=()
-  projects_file=$(dirname "$(dirname "$1")")/PROJECTS.md
+  projects_file=$(projects_path_of "$(dirname "$1")") || return 0
   shift
   if [[ -f $projects_file ]]; then
     while IFS= read -r line || [[ -n $line ]]; do
@@ -185,7 +176,7 @@ find_unknown_tags() {
     done <"$projects_file"
   fi
   for tagged in "$@"; do
-    [[ -n ${known[${tagged#*:}]:-} ]] || echo "${tagged%%:*}: [${tagged#*:}]"
+    [[ -n ${known[${tagged#*:}]:-} ]] || unknown_tags+=("${tagged%%:*}: [${tagged#*:}]")
   done
 }
 
@@ -253,25 +244,20 @@ check_todo() {
     esac
   done <"$checked_file"
 
-  if ((${#tagged_items[@]} > 0)); then
-    mapfile -t unknown_tags < <(find_unknown_tags "$checked_file" "${tagged_items[@]}")
-  fi
+  ((${#tagged_items[@]} == 0)) || find_unknown_tags "$checked_file" "${tagged_items[@]}"
   print_list "Ticked, to act on and delete:" "${ticked_items[@]}"
   print_list "Past due:" "${past_due_items[@]}"
-  print_list "Month only, the day to set:" "${month_only_dates[@]}"
   print_list "Tags naming no deliverable in PROJECTS.md:" "${unknown_tags[@]}"
   finish_check
 }
 
-# Checks a PROJECTS.md; prints each error with its line number, then the past-due
-# active projects and deliverables, the month-only dates, the projects with neither a
-# notebook nor a reference note in its store, and the store's notebooks and #project
-# notes it does not list.
+# Checks a PROJECTS.md; prints each error with its line number, then what needs acting
+# on (dates, projects and their homes in the store).
 check_projects() {
   checked_file="$1"
   require_managed "$checked_file" "/todo projects init"
   check_title "$PROJECTS_TITLE"
-  local store line_number=0 active_count=0 line name notebook project="" tag
+  local store line_number=0 active_count=0 line name project="" tag
   local -A listed=() deliverables=()
   local past_due_projects=() without_home=() unlisted=() home
   store=$(dirname "$checked_file")
@@ -345,14 +331,14 @@ check_projects() {
 
   for home in "$store"/*/"$NOTEBOOK_MARKER" "$store"/*.md; do
     [[ -e $home && $home != "$checked_file" ]] || continue
-    [[ $home == *"/$NOTEBOOK_MARKER" ]] || is_project_note "$home" || continue
     name=${home%/"$NOTEBOOK_MARKER"}
     name=${name##*/}
     name=${name%.md}
-    [[ -n ${listed[$name]:-} ]] || unlisted+=("$name")
+    [[ -z ${listed[$name]:-} ]] || continue
+    [[ $home == *"/$NOTEBOOK_MARKER" ]] || grep -qE "$PROJECT_TAG" "$home" || continue
+    unlisted+=("$name")
   done
   print_list "Past due:" "${past_due_projects[@]}"
-  print_list "Month only, the day to set:" "${month_only_dates[@]}"
   print_list "Neither a notebook nor a note in $store:" "${without_home[@]}"
   print_list "Notebooks and #project notes not listed:" "${unlisted[@]}"
   finish_check

@@ -74,8 +74,7 @@ Once per host, from the clone (details: `ARCHITECTURE.md` › Migration):
   `/waiting` is now `/debrief`'s Waiting on you.
 - `migrate/memex-dir.sh`, once the release is on main (it checks) and with no
   session writing: moves `~/log` and `~/knowledge` under `~/memex`, then the next
-  backup packs them again. Run too early, an old plugin writes the old folders
-  again: rerun with `--set-aside`.
+  backup packs them again.
 
 ## Develop
 

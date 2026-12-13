@@ -159,7 +159,6 @@ check "deliverables: bad tag" contains ":11: expected an indented" "$output"
 check "deliverables: not after a blank line" contains ":13: deliverable without its project's line above it" "$output"
 check "deliverables: past due in Active" contains $'Past due:\n  6: alpha/client-a' "$output"
 check "deliverables: paused not past due" lacks "gamma/later" "$output"
-check "deliverables: month only listed" contains $'Month only, the day to set:\n  6: Client A' "$output"
 
 sed -i '8,13d' "$store/PROJECTS.md"
 run_todo projects check "$store/PROJECTS.md"
@@ -187,9 +186,16 @@ check "tags: unknown tag listed" contains \
 check "tags: another project's deliverable is known" lacks "[later]" "$output"
 check "tags: known tags, links and ticked items not listed" lacks "client-a]"$'\n' "${output#*PROJECTS.md:}"
 check "tags: ticked item's tag not listed" lacks "client-z" "${output#*PROJECTS.md:}"
-check "tags: month-only date listed" contains $'Month only, the day to set:\n  8: [client-a] Group' "$output"
-check "tags: month counts from its first day" contains $'Past due:\n  8: [client-a]' \
-  "$(sed -i 's/due 2027-01/due 2020-01/' "$store/alpha/TODO.md"; "$TODO_SCRIPT" check "$store/alpha/TODO.md")"
+check "tags: a future month is not past due" lacks "Past due:" "$output"
+sed -i 's/due 2027-01/due 2020-01/' "$store/alpha/TODO.md"
+run_todo check "$store/alpha/TODO.md"
+check "tags: a month counts from its first day" contains $'Past due:\n  8: [client-a]' "$output"
+
+mkdir -p "$work/folder/notes"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] [client-c] In a local notes/.' \
+  >"$work/folder/notes/TODO.md"
+run_todo check "$work/folder/notes/TODO.md"
+check "tags: a local notes/ (no store) lists none" lacks "client-c" "$output"
 
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Bad month. due 2026-13' \
   >"$work/TODO.md"

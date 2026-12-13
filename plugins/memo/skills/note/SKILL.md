@@ -1,6 +1,6 @@
 ---
 name: note
-description: Fleeting notes for the current project, written only on the user's request - research, design, work in progress - kept in the folder's folio notebook, outside the repo, until converted into the project's docs; and reference notes, lasting, one per thing with no folder (a client, a research project, a tool, a method), at the root of the owner's notebook store, the owner's knowledge base. User-invoked only. Argument - `<title>[: what to capture]`, `reference <name>[: what]`, `list`, `check`, `convert <note>` or `delete <note>`.
+description: Fleeting notes for the current project, written only on the user's request - research, design, work in progress - kept in the folder's folio notebook, outside the repo, until converted into the project's docs; and lasting reference notes (a client, a research project, a tool) at the root of the owner's notebook store. User-invoked only. Argument - `<title>[: what to capture]`, `reference <name>[: what]`, `list`, `check`, `convert <note>` or `delete <note>`.
 argument-hint: "<title>[: what] | reference <name>[: what] | list | check | convert <note> | delete <note>"
 disable-model-invocation: true
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/notes.sh *), Bash(wkref *), Bash(folio --dir), Read(~/*/*/notebooks/**), Edit(~/*/*/notebooks/**), Write(~/*/*/notebooks/**), Read(~/**/notes/**), Edit(~/**/notes/**), Write(~/**/notes/**)

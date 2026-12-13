@@ -72,8 +72,8 @@ exit 2, relay its message and stop: it names the command to run (`/todo init`,
   the carousel by theme.`, after `? ` or `! ` under `You`. Untagged items are the
   project's ongoing work. Any `TODO.md` of the store may work for any of its
   deliverables.
-- `check` lists, without failing: past-due items, month-only dates, and tags naming no
-  deliverable in the store's `PROJECTS.md`.
+- `check` lists, without failing: past-due items, and tags naming no deliverable in
+  the store's `PROJECTS.md` (none outside a store).
 - No `Done` section: a finished item is deleted; the store's git history records it
   (a local `notes/` keeps no history).
 
@@ -117,7 +117,7 @@ notebook; a local `notes/` has none). One file per owner: owners stay separate.
   (the line ends with the finishing date).
 - `todo.sh projects check` fails on format errors (sections, ranks, duplicate names
   or tags, deliverables away from their project) and lists, without failing: past-due
-  active projects and deliverables, month-only dates, projects with neither a notebook
+  active projects and deliverables, projects with neither a notebook
   nor a reference note in the store, and the notebooks and `#project` notes the file
   does not list. Report those to the user; never
   create a notebook or add a project to clear them.
