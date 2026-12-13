@@ -579,9 +579,13 @@ From the previous layout, once per host, with the scripts in `migrate/`.
 - `memex-dir.sh`: `~/log` → `~/memex/log`, `~/knowledge` → `~/memex/knowledge`, so
   memex's stores share one folder with `retro`'s reports (`~/memex/retro`). A
   rename leaves the files' ctime as it was, so it touches their ctime (`chmod`)
-  and the next backup packs them again under their new paths. Order: stop the
+  and the next backup packs them again under their new paths. Order, once the
+  release is on main (the script checks main and refuses before): stop the
   sessions, migrate, update the plugin, restart; memex refuses to write while a
-  store is in an older layout.
+  store is in an older layout. Run before the release, the old plugin writes
+  `~/log` and `~/knowledge` again: `--set-aside` then moves them to `~/tmp`, and
+  the log rebuilds what they held from the transcripts (it resumes each session
+  after the last line `~/memex/log` holds).
 - `memex.sh` (removed; run it from a worktree of its last revision, since it finds
   the store's rules beside it: `git worktree add <dir> cc75fba^`, then
   `bash <dir>/migrate/memex.sh`): `~/memex` → `~/knowledge`;
