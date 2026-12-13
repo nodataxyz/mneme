@@ -235,6 +235,23 @@ check "projects: unknown subcommand is usage" exits 64 "$status"
 run_todo projects init --local
 check "projects: an option is usage, not a file" exits 64 "$status"
 
+# notes.sh links: a reference note's links at a store's root, repeated TODO.md or not.
+readonly NOTES_SCRIPT="$REPO_DIR/plugins/memo/skills/note/scripts/notes.sh"
+printf '# A\n\nSee [[client-x]].\n' >"$store/alpha/note-a.md"
+printf '# Ref\n\n#client\n\n[[note-a]] [[TODO]] [[missing]]\n' >"$store/ref.md"
+touch "$store/alpha/TODO.md" "$store/beta/TODO.md"
+status=0; output=$("$NOTES_SCRIPT" links "$store/ref.md" 2>&1) || status=$?
+check "links: broken or ambiguous fail" exits 1 "$status"
+check "links: the broken one listed" contains "[[missing]] -> (broken)" "$output"
+check "links: the ambiguous one listed" contains "[[TODO]] ->" "$output"
+check "links: a resolved one not listed" lacks "note-a" "$output"
+printf '# Ref\n\n#client\n\n[[note-a]]\n' >"$store/ref.md"
+status=0; output=$("$NOTES_SCRIPT" links "$store/ref.md" 2>&1) || status=$?
+check "links: all resolved pass" exits 0 "$status"
+status=0; "$NOTES_SCRIPT" links "$store/alpha/note-a.md" >/dev/null 2>&1 || status=$?
+check "links: a note inside a notebook is refused" exits 2 "$status"
+rm "$store/ref.md" "$store/alpha/note-a.md"
+
 # The hook: PROJECTS.md errors go back to Claude, other files are ignored.
 hook() {
   status=0

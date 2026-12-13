@@ -272,7 +272,7 @@ check_projects() {
   require_managed "$checked_file" "/todo projects init"
   check_title "$PROJECTS_TITLE"
   local store line_number=0 active_count=0 line name project="" tag
-  local -A listed=() deliverables=()
+  local -A listed=() deliverables=() reported=()
   local past_due_projects=() without_home=() unlisted=() home
   store=$(dirname "$checked_file")
 
@@ -358,10 +358,10 @@ check_projects() {
     name=${home%/"$NOTEBOOK_MARKER"}
     name=${name##*/}
     name=${name%.md}
-    [[ -z ${listed[$name]:-} ]] || continue
+    [[ -z ${listed[$name]:-} && -z ${reported[$name]:-} ]] || continue
     [[ $home == *"/$NOTEBOOK_MARKER" ]] || is_project_note "$home" || continue
     unlisted+=("$name")
-    listed[$name]=unlisted  # a notebook and a note of one name: listed once
+    reported[$name]=1  # a notebook and a note of one name: reported once
   done
   print_list "Past due:" "${past_due_projects[@]}"
   print_list "Neither a notebook nor a #project note in $store:" "${without_home[@]}"

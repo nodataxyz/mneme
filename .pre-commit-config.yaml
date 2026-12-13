@@ -51,4 +51,4 @@ repos:
         entry: tests/memo.sh
         language: system
         pass_filenames: false
-        files: ^(plugins/memo/skills/todo/.*|plugins/memo/hooks/.*|tests/memo\.sh)$
+        files: ^(plugins/memo/skills/(todo|note)/.*|plugins/memo/hooks/.*|tests/memo\.sh)$

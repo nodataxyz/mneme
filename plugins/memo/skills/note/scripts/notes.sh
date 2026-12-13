@@ -6,10 +6,14 @@
 #                                  in the owner's store, or with --local a notes/
 #                                  folder in the folder); prints it
 #        notes.sh list   one line per note: file, created, age in days, state
+#        notes.sh links <store>/<note>.md
+#                        check a reference note's links: each resolves to one note
+#                        of its store (wkref check fails at a store's root, where
+#                        every notebook has a TODO.md)
 #
 # A note is stale once older than STALE_DAYS; its created date comes from the
-# frontmatter, else the file's mtime. Exit codes: 0 ok, 2 no notebook here or
-# folio missing, 64 usage.
+# frontmatter, else the file's mtime. Exit codes: 0 ok, 1 broken or ambiguous links,
+# 2 no notebook here, folio missing or not a store's note, 64 usage.
 set -euo pipefail
 
 readonly STALE_DAYS=28
@@ -47,14 +51,27 @@ list_notes() {
   done | sort -t $'\t' -k2,2
 }
 
+# Prints each link of reference note $1 that resolves to no note, or to several; fails
+# if any does.
+check_reference_links() {
+  local note store bad
+  note=$(readlink -f "$1")
+  store=$(dirname "$note")
+  [[ -f $note && -e $store/.folio ]] || { echo "$1: not a note at a store's root" >&2; exit 2; }
+  bad=$(wkref links "$note" --root "$store" | grep -E -- '-> (\(broken\)|.*, )' || true)
+  [[ -z $bad ]] || { echo "$bad"; exit 1; }
+  echo "$1: links ok"
+}
+
 main() {
   local command="${1:-}"
   command -v folio >/dev/null || { echo "folio is not installed (see mneme's README)" >&2; exit 2; }
   case $command in
     init) init_notes "${2:-}" ;;
     list) list_notes ;;
+    links) check_reference_links "${2:?usage: notes.sh links <store>/<note>.md}" ;;
     *)
-      echo "usage: notes.sh init [--local] | list" >&2
+      echo "usage: notes.sh init [--local] | list | links <store>/<note>.md" >&2
       exit 64
       ;;
   esac

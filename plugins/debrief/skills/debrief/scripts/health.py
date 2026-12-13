@@ -28,8 +28,9 @@ KNOWLEDGE = "~/memex/knowledge"
 KNOWLEDGE_DIR = Path(KNOWLEDGE).expanduser()
 DREAM_PROPOSALS = KNOWLEDGE_DIR / ".dream/proposals.json"
 MEMEX_STATE = "~/.cache/memex/log"
-# memex's stores before ~/memex (common.sh refuses to write while one is there).
-OLD_LAYOUT = (Path.home() / "log/entries.jsonl", Path.home() / "knowledge/.git")
+# memex's stores in an older layout, in the order of the guard in memex's
+# log/scripts/common.sh, which refuses to write while one is there.
+OLD_LAYOUT = ("~/log/entries.jsonl", "~/knowledge/.git", "~/memex/.git")
 LAST_BACKUP_FILE = Path(MEMEX_STATE, "last-backup").expanduser()
 RUN_LOG = f"{MEMEX_STATE}/run.log"
 # The sweep backs up daily; one missed day is not news.
@@ -159,7 +160,7 @@ def check_user_services() -> list[str]:
 
 def check_memex_layout() -> list[str]:
     """memex's stores in an older layout: memex refuses to write until they move."""
-    old = [f"~/{path.relative_to(Path.home())}" for path in OLD_LAYOUT if path.exists()]
+    old = [path for path in OLD_LAYOUT if Path(path).expanduser().exists()]
     if not old:
         return ["ok"]
     problem = (

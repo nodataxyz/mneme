@@ -26,7 +26,7 @@ note per thing that has no folder (a client, a research project, a tool, a metho
 at the root of the owner's store beside `PROJECTS.md` (`<store>/<name>.md`). The store:
 the folder above `folio --dir`'s notebook, marked by `.folio`; never create a notebook to
 find it. Outside a notebook, or in a local `notes/` (no store), ask the user which
-owner's store, `~/notes/<owner>/notebooks` (or `~/<Host>/<owner>/notebooks`). It says what the thing is, what is known, with dates and sources, and links to
+owner's store. It says what the thing is, what is known, with dates and sources, and links to
 its tools, documents and related notes. It is lasting, never stale, deleted only with
 the user.
 
@@ -69,10 +69,9 @@ Related: [[other-note]]
      introduced. Report the note's path.
 - **Reference note** (`reference <name>[: what to capture]`): `<store>/<name>.md`,
   `<name>` in lowercase kebab-case (as in `PROJECTS.md` for a project), its kind tags
-  under the title; content as Write's steps 2-3. Check its links with `wkref links
-  <store>/<name>.md --root <store>` (absolute paths): none `(broken)`, none with
-  several targets (`wkref check` fails at a store's root: every notebook has a
-  `TODO.md`). Report its path, and for a `#project` whether `PROJECTS.md` lists it.
+  under the title; content as Write's steps 2-3. Check its links with
+  `${CLAUDE_SKILL_DIR}/scripts/notes.sh links <store>/<name>.md` and fix what it
+  reports. Report its path, and for a `#project` whether `PROJECTS.md` lists it.
   `reference list`: the store's root `*.md` but `PROJECTS.md`, with their kind tags.
   Deleting one: as delete, with `--root <store>`.
 - **list**: `${CLAUDE_SKILL_DIR}/scripts/notes.sh list` prints file, created, age in
