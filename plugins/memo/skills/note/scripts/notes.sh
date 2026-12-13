@@ -54,22 +54,29 @@ list_notes() {
 # Prints each link of reference note $1 that resolves to no note, or to several; fails
 # if any does.
 check_reference_links() {
-  local note store bad
-  note=$(readlink -f "$1")
+  local note store links bad
+  command -v wkref >/dev/null || { echo "wkref is not installed (see mneme's README)" >&2; exit 2; }
+  note=$(readlink -m "$1")
   store=$(dirname "$note")
   [[ -f $note && -e $store/.folio ]] || { echo "$1: not a note at a store's root" >&2; exit 2; }
-  bad=$(wkref links "$note" --root "$store" | grep -E -- '-> (\(broken\)|.*, )' || true)
+  links=$(wkref links "$note" --root "$store") || exit 2  # wkref said why
+  # A target "(broken)", or several notes: "-> a/x.md, b/x.md".
+  bad=$(grep -E -- '-> (\(broken\)$|.*\.md, .*\.md$)' <<<"$links" || true)
   [[ -z $bad ]] || { echo "$bad"; exit 1; }
   echo "$1: links ok"
 }
 
+# Exits 2 when folio is missing.
+require_folio() {
+  command -v folio >/dev/null || { echo "folio is not installed (see mneme's README)" >&2; exit 2; }
+}
+
 main() {
   local command="${1:-}"
-  command -v folio >/dev/null || { echo "folio is not installed (see mneme's README)" >&2; exit 2; }
-  case $command in
-    init) init_notes "${2:-}" ;;
-    list) list_notes ;;
-    links) check_reference_links "${2:?usage: notes.sh links <store>/<note>.md}" ;;
+  case "$command $#" in
+    "init "[12]) require_folio; init_notes "${2:-}" ;;
+    "list 1") require_folio; list_notes ;;
+    "links 2") check_reference_links "$2" ;;
     *)
       echo "usage: notes.sh init [--local] | list | links <store>/<note>.md" >&2
       exit 64

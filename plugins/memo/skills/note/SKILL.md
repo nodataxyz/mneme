@@ -26,7 +26,7 @@ note per thing that has no folder (a client, a research project, a tool, a metho
 at the root of the owner's store beside `PROJECTS.md` (`<store>/<name>.md`). The store:
 the folder above `folio --dir`'s notebook, marked by `.folio`; never create a notebook to
 find it. Outside a notebook, or in a local `notes/` (no store), ask the user which
-owner's store. It says what the thing is, what is known, with dates and sources, and links to
+owner's store (`~/notes/<owner>/notebooks`, or `~/<Host>/<owner>/notebooks`). It says what the thing is, what is known, with dates and sources, and links to
 its tools, documents and related notes. It is lasting, never stale, deleted only with
 the user.
 

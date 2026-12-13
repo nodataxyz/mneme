@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Checks memo's todo.sh (TODO.md due dates, PROJECTS.md) and its edit hook on fixture
-# files in a temporary folder.
+# Checks memo's todo.sh (TODO.md due dates, PROJECTS.md), its edit hook and notes.sh
+# links (a reference note's links) on fixture files in a temporary folder.
 # Usage: tests/memo.sh     Prints each check; exit 1 on a failure.
 set -euo pipefail
 
@@ -251,8 +251,14 @@ check "links: a resolved one not listed" lacks "note-a" "$output"
 printf '# Ref\n\n#client\n\n[[note-a]]\n' >"$store/ref.md"
 status=0; output=$("$NOTES_SCRIPT" links "$store/ref.md" 2>&1) || status=$?
 check "links: all resolved pass" exits 0 "$status"
-status=0; "$NOTES_SCRIPT" links "$store/alpha/note-a.md" >/dev/null 2>&1 || status=$?
-check "links: a note inside a notebook is refused" exits 2 "$status"
+status=0; output=$("$NOTES_SCRIPT" links "$store/alpha/note-a.md" 2>&1) || status=$?
+check "links: a note inside a notebook is refused" contains "not a note at a store's root" "$output"
+status=0; output=$("$NOTES_SCRIPT" links "$work/no/such/ref.md" 2>&1) || status=$?
+check "links: a missing path is refused, not broken links" exits 2 "$status"
+status=0; "$NOTES_SCRIPT" links >/dev/null 2>&1 || status=$?
+check "links: no argument is a usage error" exits 64 "$status"
+status=0; output=$(PATH=/usr/bin:/bin "$NOTES_SCRIPT" links "$store/ref.md" 2>&1) || status=$?
+check "links: no wkref, no false ok" lacks "links ok" "$output"
 rm "$store/ref.md" "$store/alpha/note-a.md"
 
 # The hook: PROJECTS.md errors go back to Claude, other files are ignored.

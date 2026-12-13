@@ -3,6 +3,9 @@
 Checks, read-only, one line each: `ok`, the problem, `not set up` (the store or
 tool is absent from this host, or unconfigured: memo and memex each work
 without the other, and the backup is optional) or `not read` (a failure):
+  - memex layout: memex's stores in an older layout, where memex writes nothing;
+    then, of the checks below, those whose store is missing are left out (they
+    would only say `not set up` until the migration);
   - backup: memex's last pushed backup, stale past BACKUP_MAX_AGE_DAYS;
   - knowledge writes: changes the writers moved to `git stash` in ~/memex/knowledge
     (a failed gate, no answer from the model, an interrupted run);
@@ -30,7 +33,11 @@ DREAM_PROPOSALS = KNOWLEDGE_DIR / ".dream/proposals.json"
 MEMEX_STATE = "~/.cache/memex/log"
 # memex's stores in an older layout, in the order of the guard in memex's
 # log/scripts/common.sh, which refuses to write while one is there.
-OLD_LAYOUT = ("~/log/entries.jsonl", "~/knowledge/.git", "~/memex/.git")
+OLD_LAYOUT = (
+    ("~/log/entries.jsonl", Path.exists),
+    ("~/knowledge/.git", Path.is_dir),
+    ("~/memex/.git", Path.is_dir),
+)  # common.sh's -e, -d, -d
 LAST_BACKUP_FILE = Path(MEMEX_STATE, "last-backup").expanduser()
 RUN_LOG = f"{MEMEX_STATE}/run.log"
 # The sweep backs up daily; one missed day is not news.
@@ -54,8 +61,6 @@ def run_command(command: list[str], cwd: Path | None = None) -> tuple[bool, str,
 
 def check_backup() -> list[str]:
     """The age of memex's last pushed backup."""
-    if not LOG_ENTRIES.exists():
-        return ["not set up: no memex log on this host"]
     if not os.environ.get("MEMEX_BACKUP_DIR"):
         return ["not set up: no MEMEX_BACKUP_DIR, transcripts exist only on this host"]
     if not LAST_BACKUP_FILE.exists():
@@ -160,7 +165,7 @@ def check_user_services() -> list[str]:
 
 def check_memex_layout() -> list[str]:
     """memex's stores in an older layout: memex refuses to write until they move."""
-    old = [path for path in OLD_LAYOUT if Path(path).expanduser().exists()]
+    old = [path for path, test in OLD_LAYOUT if test(Path(path).expanduser())]
     if not old:
         return ["ok"]
     problem = (
@@ -179,16 +184,17 @@ def collect_health() -> list[str]:
     no_folio = None if shutil.which("folio") else "folio is not installed"
     no_systemd = None if shutil.which("systemctl") else "no systemctl on this host"
     layout = check_memex_layout()
-    # memex's stores in an older layout: its other checks would only say "not set up".
-    memex_checks = (
-        [
-            ("backup", check_backup, None),
-            ("knowledge writes", check_knowledge_writes, no_knowledge),
-            ("knowledge proposals", check_knowledge_proposals, no_knowledge),
-        ]
-        if layout == ["ok"]
-        else []
-    )
+    memex_checks = [
+        (
+            "backup",
+            check_backup,
+            None if LOG_ENTRIES.exists() else "no memex log on this host",
+        ),
+        ("knowledge writes", check_knowledge_writes, no_knowledge),
+        ("knowledge proposals", check_knowledge_proposals, no_knowledge),
+    ]
+    if layout != ["ok"]:  # a store not moved yet: its checks wait for the migration
+        memex_checks = [check for check in memex_checks if check[2] is None]
     checks = [
         ("memex layout", lambda: layout, None),
         *memex_checks,
