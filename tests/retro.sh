@@ -9,6 +9,7 @@ readonly SCRIPTS="$REPO_DIR/plugins/memex/skills/retro/scripts"
 
 readonly REAL_HOME=$HOME  # uv and its cache, for summarize.py
 # Not under /tmp: retro takes sessions there for tests.
+[[ $REPO_DIR != /tmp/* ]] || { echo "tests/retro.sh: run it from a clone outside /tmp" >&2; exit 1; }
 mkdir -p "$REPO_DIR/tmp"
 HOME=$(mktemp -d "$REPO_DIR/tmp/retro-test.XXXXXX")
 export HOME
@@ -76,6 +77,30 @@ cat >"$main_dir/session-f.jsonl" <<'JSONL'
 JSONL
 touch -d 2026-12-11T10:00:00Z "$main_dir/session-f.jsonl"
 
+# Session g: a call unanswered, then an answer calling nothing (no turn_duration): no crash.
+cat >"$main_dir/session-g.jsonl" <<'JSONL'
+{"type":"user","uuid":"g1","timestamp":"2026-12-11T11:00:00Z","message":{"content":"start"}}
+{"type":"assistant","uuid":"g2","timestamp":"2026-12-11T11:00:05Z","message":{"content":[{"type":"tool_use","id":"g3","name":"Bash","input":{"command":"sleep 1"}}]}}
+{"type":"assistant","uuid":"g4","timestamp":"2026-12-11T11:00:09Z","message":{"content":[{"type":"text","text":"done"}]}}
+JSONL
+touch -d 2026-12-11T12:00:00Z "$main_dir/session-g.jsonl"
+
+# Session h: a call unanswered, then a turn end: no crash.
+cat >"$main_dir/session-h.jsonl" <<'JSONL'
+{"type":"user","uuid":"h1","timestamp":"2026-12-11T13:00:00Z","message":{"content":"start"}}
+{"type":"assistant","uuid":"h2","timestamp":"2026-12-11T13:00:05Z","message":{"content":[{"type":"tool_use","id":"h3","name":"Bash","input":{"command":"sleep 1"}}]}}
+{"type":"system","subtype":"turn_duration","uuid":"h4","timestamp":"2026-12-11T13:00:09Z"}
+JSONL
+touch -d 2026-12-11T14:00:00Z "$main_dir/session-h.jsonl"
+
+# Session i: a call pending, a prompt queued meanwhile, then the end: a possible crash.
+cat >"$main_dir/session-i.jsonl" <<'JSONL'
+{"type":"user","uuid":"i1","timestamp":"2026-12-11T15:00:00Z","message":{"content":"start"}}
+{"type":"assistant","uuid":"i2","timestamp":"2026-12-11T15:00:05Z","message":{"content":[{"type":"tool_use","id":"i3","name":"Bash","input":{"command":"sleep 1"}}]}}
+{"type":"attachment","uuid":"i4","timestamp":"2026-12-11T15:00:07Z","attachment":{"type":"queued_command","prompt":"also this","origin":{"kind":"human"}}}
+JSONL
+touch -d 2026-12-11T16:00:00Z "$main_dir/session-i.jsonl"
+
 # Session e: before the week and after it, nothing in it: not one of its sessions.
 cat >"$main_dir/session-e.jsonl" <<'JSONL'
 {"type":"user","uuid":"e1","timestamp":"2026-12-01T09:00:00Z","message":{"content":"before"}}
@@ -108,6 +133,9 @@ check "peers: local and remote" "bridge:Remote sender,uds:Local sender" \
 check "no subagents by default" 0 "$(count "$out" '.agent == "sub"')"
 check "unanswered mid-session, clean end: no crash" 0 "$(count "$out" '.kind == "possible_crash" and .session == "session-d"')"
 check "ends on an unanswered call: a possible crash" 1 "$(count "$out" '.kind == "possible_crash" and .session == "session-f"')"
+check "unanswered, then an answer calling nothing: no crash" 0 "$(count "$out" '.kind == "possible_crash" and .session == "session-g"')"
+check "unanswered, then a turn end: no crash" 0 "$(count "$out" '.kind == "possible_crash" and .session == "session-h"')"
+check "pending, a prompt queued meanwhile: a possible crash" 1 "$(count "$out" '.kind == "possible_crash" and .session == "session-i"')"
 check "unanswered mid-session still recorded" 1 "$(count "$out" '.kind == "unanswered_call" and .session == "session-d"')"
 check "idle in the week: no session" 0 "$(jq -c 'select(.session == "session-e")' "$out/sessions.jsonl" | wc -l | tr -d ' ')"
 check "a session in a clone is no test" null "$(jq -r 'select(.session == "session-a") | .test' "$out/sessions.jsonl")"
@@ -124,7 +152,7 @@ check "here-string keeps later commands" 1 "$(count "$out" '.kind == "call" and 
 
 summary=$(HOME=$REAL_HOME "$SCRIPTS/summarize.py" "$out")
 check "summary counts the week's main sessions" 1 \
-  "$(grep -c '^In the period: real main sessions: 3, .*human prompts: 4, tool calls: 9' <<<"$summary")"
+  "$(grep -c '^In the period: real main sessions: 6, .*human prompts: 8, tool calls: 12' <<<"$summary")"
 check "summary has the counts table" 1 "$(grep -c '^### Counts by kind and signature' <<<"$summary")"
 check "summary lists the flagged spots" 1 "$(grep -c '^### Flagged spots' <<<"$summary")"
 

@@ -451,7 +451,7 @@ def extract_file(
     derived: list[dict] = []
     m: dict = {"cwd": None, "human_prompts": 0, "title": None}
     n = 0
-    last_turn_line = 0  # the last typed prompt or turn end
+    last_turn_line = 0  # the last typed prompt, turn end or answer without a call
     seen_uuids: set[str] = set()
 
     def emit(kind: str, ts: str | None, line: int, **kw):
@@ -538,7 +538,6 @@ def extract_file(
                 and (a.get("origin") or {}).get("kind") == "human"
             ):
                 m["human_prompts"] += 1
-                last_turn_line = n
                 emit("prompt", ts, n)
         elif typ == "assistant":
             msg = r.get("message") or {}
@@ -566,6 +565,11 @@ def extract_file(
                     skill=inp.get("skill") if name == "Skill" else None,
                     target=inp.get("subagent_type") if name == "Agent" else None,
                 )
+            content = msg.get("content") or []
+            if isinstance(content, list) and not any(
+                part.get("type") == "tool_use" for part in content
+            ):
+                last_turn_line = n  # an answer calling nothing: the turn's end
             last_activity = ts or last_activity
         elif typ == "user":
             msg = r.get("message") or {}
@@ -676,9 +680,9 @@ def extract_file(
                     ):  # a file tool that took >15 s most likely waited on a prompt
                         emit("slow_file_tool", ts, n, tool=tool, value=lat)
 
-    # Ended on a pending call: one made after the last typed prompt or turn end (a call
-    # left unanswered, then a new turn, is not a crash; later notifications or other
-    # calls' results do not hide one).
+    # Ended on a pending call: one made after the last typed prompt, turn end or answer
+    # calling nothing (a call left unanswered, then the turn's end, is no crash; later
+    # notifications, other calls' results or a prompt queued meanwhile hide none).
     ends_pending = any(call.line > last_turn_line for call in pending.values())
     for call in pending.values():
         emit("unanswered_call", call.ts, call.line, tool=call.tool, sig=call.sig)
