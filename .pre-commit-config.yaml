@@ -46,3 +46,9 @@ repos:
         language: system
         pass_filenames: false
         files: ^(plugins/memex/skills/retro/scripts/.*\.py|tests/retro\.sh)$
+      - id: memo
+        name: tests/memo.sh
+        entry: tests/memo.sh
+        language: system
+        pass_filenames: false
+        files: ^(plugins/memo/skills/todo/.*|plugins/memo/hooks/.*|tests/memo\.sh)$

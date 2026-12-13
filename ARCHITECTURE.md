@@ -19,6 +19,7 @@ Claude transcripts   raw, append-only, the only source of truth
 
 notes                fleeting: what is being worked out → docs      (authored, memo)
 TODO.md              open items: what is left to do                 (authored, memo)
+PROJECTS.md          priorities: an owner's projects, ranked          (authored, memo)
 
 debrief              reads all of the above, and git, GitHub, live sessions,
                      the stores' health; writes nothing                (report)
@@ -61,7 +62,7 @@ notebooks and no memory enables `memo` only.
 |---|---|---|---|---|
 | `log` | what happened | `~/memex/log` (automatic) | transcripts | `/log <question>`; hooks |
 | `knowledge` | what is known | `~/memex/knowledge` (sweep only) | log | user only: `find`, `remember`, `check`, `dream`, `apply`, `reject`, `retire` |
-| `todo` | what is left to do | `TODO.md` in the folder's notebook | it | `/todo`; when work leaves something open |
+| `todo` | what is left to do, and in which order | `TODO.md` in the folder's notebook; `PROJECTS.md` in the owner's store | them | `/todo`; when work leaves something open |
 | `note` | what is being worked out | notes in the folder's notebook | them | user only: `/note` |
 | `debrief` | where things stand | nothing | all of the above, git, GitHub, live sessions | `/debrief [machine\|<repository>] [period]` |
 | `retro` | what slowed the week down | `~/memex/retro` (its reports) | transcripts, log | user only: `/retro [YYYY-Www] [--subagents]` |
@@ -348,6 +349,7 @@ them on purpose, never through a search of the project.
   <repo>/                     a clone: no notes inside
   notebooks/                  the owner's store: a git clone with a private remote
     .folio                    store marker
+    PROJECTS.md               the owner's projects, ranked
     <repo>/                   the clone's notebook
       .notebook               notebook marker
       TODO.md
@@ -394,6 +396,12 @@ history records them.
   `TODO.md`.
 - Long item detail goes in a detail file under `<notebook>/todo/`, linked from
   the item, and deleted with it.
+- **Deadlines**: an optional `due YYYY-MM-DD` on an item's line. A date going by
+  is listed by `check`, never a format error.
+- **Projects**: one `PROJECTS.md` per owner, at the root of its store (owners stay
+  separate), also owned by `todo` (format in its `SKILL.md`): the order of
+  `Active` is the priority, a project is named after its notebook. Projects
+  change only on the user's request: priorities are theirs.
 - When adding an item, the user may name an existing note to link. todo never
   creates or deletes a note.
 

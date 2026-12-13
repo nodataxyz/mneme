@@ -1,7 +1,7 @@
 ---
 name: todo
-description: Track the current project's open items in its TODO.md, kept in the folder's folio notebook, outside the repo - init, convert, add, answer, finish, reorder, check and fix. Use whenever work leaves something open (a todo, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends, or when the user asks "what's next". Acts only on a TODO.md managed by /todo. Argument, if any, is an optional `@path/TODO.md` then what to do (e.g. "init", "convert", "add ...", "check").
-argument-hint: "[@path/TODO.md] [init|convert|check|fix|add ...]"
+description: Track the current project's open items in its TODO.md, kept in the folder's folio notebook, outside the repo - init, convert, add, answer, finish, reorder, check and fix - and an owner's projects in order of priority, with their goals and deadlines, in its notebook store's PROJECTS.md (projects init, add, reorder, pause, finish, check). Use whenever work leaves something open (a todo, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends, when the user asks "what's next", or when they set, reorder, pause or finish a project or a deadline. Acts only on files managed by /todo. Argument, if any, is an optional `@path/TODO.md` (or `@path/PROJECTS.md`) then what to do (e.g. "init", "convert", "add ...", "check", "projects check").
+argument-hint: "[@path/TODO.md] [init|convert|check|fix|add ...|projects ...]"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/todo.sh *), Bash(folio --dir), Read(~/*/*/notebooks/**), Edit(~/*/*/notebooks/**), Write(~/*/*/notebooks/**), Read(~/**/notes/**), Edit(~/**/notes/**), Write(~/**/notes/**)
 ---
 
@@ -30,10 +30,10 @@ unmanaged `TODO.md`, except through `convert`.
 
 ## Script
 
-`${CLAUDE_SKILL_DIR}/scripts/todo.sh init [--local|file] | check [file]`. Exit 0 ok, 1 format errors,
-2 missing / not managed / already exists. On exit 2, relay its message and stop: it
-names the command to run (`/todo init` or `/todo convert`). Never create the file
-unasked.
+`${CLAUDE_SKILL_DIR}/scripts/todo.sh init [--local|file] | check [file] | projects init|check [file]`.
+Exit 0 ok, 1 format errors, 2 missing / not managed / already exists / no store. On
+exit 2, relay its message and stop: it names the command to run (`/todo init`,
+`/todo projects init` or `/todo convert`). Never create a file unasked.
 
 ## Format
 
@@ -65,8 +65,56 @@ unasked.
 - `You` items start with `?` (question, with the recommended answer when there is one)
   or `!` (action).
 - `Now` holds one item at most.
+- A deadline: `due YYYY-MM-DD` at the end of the item's line, before an optional
+  final period (`- [ ] Ship v1. due 2026-12-20`); elsewhere on the line it is plain
+  text. `check` lists past-due items; it does not fail on them.
 - No `Done` section: a finished item is deleted; the store's git history records it
   (a local `notes/` keeps no history).
+
+## Projects
+
+An owner's projects, in `PROJECTS.md` at the root of its notebook store (beside the
+notebooks; `projects` commands default to the store holding the current folder's
+notebook; a local `notes/` has none). One file per owner: owners stay separate.
+
+```markdown
+<!-- managed by /todo -->
+# Projects
+
+## Active
+1. alpha: Ship alpha v1. due 2026-12-20
+2. beta: Make beta's report fit one screen.
+
+## Paused
+- gamma: waiting for alpha's release.
+
+## Done
+- delta: Rulesets on every repository (2026-12-02).
+```
+
+- A project is named after its notebook: `<name>` is a notebook folder in the store.
+- One line per project: its goal, what "done" means. No detail lines.
+- Priority is the order of `Active`, numbered `1.`, `2.`, … in sequence: rank 1 first.
+  No other priority marks.
+- Optional `due YYYY-MM-DD` at the end of an active project's line (past due:
+  listed by `check`).
+- State is the section: `Active`, `Paused` (the line says what it waits for), `Done`
+  (the line ends with the finishing date).
+- `todo.sh projects check` fails on format errors (sections, ranks, duplicate names)
+  and lists, without failing: past-due active projects, projects with no notebook in
+  the store, and notebooks the file does not list. Report those to the user; never
+  create a notebook or add a project to clear them.
+
+Operations, each on the user's request only (priorities are theirs):
+- **projects init**: `todo.sh projects init [file]`. Refuses an existing file.
+- **projects add**: a new line in the section the user says (`Active`: at the rank
+  they give, else last), renumbering `Active`.
+- **projects reorder**: move lines in `Active` and renumber. Never reword a goal.
+- **projects pause / resume**: move the line between `Active` and `Paused`, renumbering.
+- **projects finish**: move the line to `Done`, its due date replaced by today's date
+  in parentheses.
+
+Run `projects check` after every edit.
 
 ## Operations
 
@@ -94,5 +142,5 @@ unasked.
   and lists ticked items waiting for removal. Fix by hand, keeping the wording, and
   rerun until it passes.
 
-Run `check` after every edit. Never commit a store: folio's `folio-sync` service
+Run `check` after every edit of a `TODO.md`. Never commit a store: folio's `folio-sync` service
 commits and syncs it.

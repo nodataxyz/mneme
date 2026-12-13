@@ -11,7 +11,7 @@ Design: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 | Plugin | Skills | Use |
 |---|---|---|
 | `memex` | `log`, `knowledge`, `retro` | Memory that writes itself: a session log from transcripts, linked knowledge filed from it, an encrypted backup; `/retro`, a weekly report on what slowed sessions down |
-| `memo` | `todo`, `note` | Each folder's open items in a managed `TODO.md` (`You`, `Now`, `Next`, `Later`), checked after every edit by a hook; working notes, written only on request, until turned into docs |
+| `memo` | `todo`, `note` | Each folder's open items in a managed `TODO.md` (`You`, `Now`, `Next`, `Later`, with optional `due` dates) and each owner's ranked projects in a `PROJECTS.md`, checked after every edit by a hook; working notes, written only on request, until turned into docs |
 | `debrief` | `debrief` | `/debrief [machine\|<repository>] [period]`: one read-only report: Done (git, GitHub events, transcripts), Running (live sessions), Waiting on you (pull requests, `You` items), and on the machine Health (backup, knowledge, notebooks, user services). Inside a clone, that repository only |
 
 Each works alone; enable the ones you want.
@@ -40,8 +40,8 @@ push encrypted archives to) and `MEMEX_BACKUP_RECIPIENTS` (an age recipients fil
 holding public keys only) in the `env` of your Claude Code settings. Design and
 restore: `ARCHITECTURE.md` › Backup.
 
-`memo` needs [folio](https://github.com/dixie6502/folio) on `PATH`, and `note`
-needs `wkref` for its links. Every `TODO.md` and note lives in the current
+`memo` needs [folio](https://github.com/dixie6502/folio) on `PATH` and GNU
+`date` (due dates), and `note` needs `wkref` for its links. Every `TODO.md` and note lives in the current
 folder's folio notebook, outside the clones: the owner's store
 (`~/notes/<owner>/notebooks`, or `~/<Host>/<owner>/notebooks` beside the clones),
 or a local `notes/` folder elsewhere. folio's `folio-sync` service syncs the
@@ -62,7 +62,8 @@ section needs, in the `env` of your Claude Code settings:
 Its Health section reads what is there (memex's state, `folio`, systemd user
 units) and says what is not set up.
 
-Tests: `tests/home-layouts.sh` and `tests/debrief.sh` (also run by `pre-commit`).
+Tests: `tests/home-layouts.sh`, `tests/debrief.sh`, `tests/retro.sh` and `tests/memo.sh`
+(also run by `pre-commit`).
 
 ## Migrate
 

@@ -1,5 +1,5 @@
 {
-  "description": "Checks the format of a TODO.md managed by /todo after Claude edits it.",
+  "description": "Checks the format of a TODO.md or PROJECTS.md managed by /todo after Claude edits it.",
   "hooks": {
     "PostToolUse": [
       {
