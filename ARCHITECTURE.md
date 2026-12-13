@@ -21,8 +21,8 @@ notes                fleeting: what is being worked out → docs      (authored,
 TODO.md              open items: what is left to do                 (authored, memo)
 PROJECTS.md          priorities: an owner's projects, ranked          (authored, memo)
 
-debrief              reads all of the above, and git, GitHub, live sessions,
-                     the stores' health; writes nothing                (report)
+debrief              reads TODO.md, and git, GitHub, live sessions, the
+                     stores' health; writes nothing                    (report)
 retro                reads transcripts (a script: redacted friction records)
                      and the log; writes a report per run to
                      ~/memex/retro/<YYYY-Www>.md; every fix is a proposal (report)
@@ -64,7 +64,7 @@ notebooks and no memory enables `memo` only.
 | `knowledge` | what is known | `~/memex/knowledge` (sweep only) | log | user only: `find`, `remember`, `check`, `dream`, `apply`, `reject`, `retire` |
 | `todo` | what is left to do, and in which order | `TODO.md` in the folder's notebook; `PROJECTS.md` in the owner's store | them | `/todo`; when work leaves something open |
 | `note` | what is being worked out | notes in the folder's notebook | them | user only: `/note` |
-| `debrief` | where things stand | nothing | all of the above, git, GitHub, live sessions | `/debrief [machine\|<repository>] [period]` |
+| `debrief` | where things stand | nothing | `TODO.md`, memex's state, git, GitHub, live sessions | `/debrief [machine\|<repository>] [period]` |
 | `retro` | what slowed the week down | `~/memex/retro` (its reports) | transcripts, log | user only: `/retro [YYYY-Www] [--subagents]` |
 
 ### Interactions
@@ -457,7 +457,7 @@ skills/debrief/
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
 | Running | live sessions: folder, kind, status, tmux pane, ages, latest recap | `claude agents --json`, the process tree, transcripts |
 | Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the `You` items of the owners' `TODO.md` files | `gh search prs`, the notebook stores |
-| Health | backup age, stashed knowledge writes, open or failed dream proposals, approved ones an apply left, `folio check`, `folio-sync`, failed user units | memex's state, `~/memex/knowledge`, folio, `systemctl --user` |
+| Health | memex's stores in an older layout, backup age, stashed knowledge writes, open or failed dream proposals, approved ones an apply left, `folio check`, `folio-sync`, failed user units | memex's state, `~/memex/knowledge`, folio, `systemctl --user` |
 
 - **Two scopes: the machine or one repository.** A repository is named
   (`<name>`, `<owner>/<name>` or a path, looked up in both home layouts) or is
@@ -552,8 +552,9 @@ filing knowledge.
   shutdown) is finished by the next one: it deletes a half-written `.partial`,
   commits a finished archive left uncommitted, and pushes unpushed commits.
   Errors go to the run log.
-- **Retention**: transcripts are deleted after Claude Code's `cleanupPeriodDays`;
-  set it high (years), since knowledge and `/log` reach back to them.
+- **Retention**: transcripts are deleted after Claude Code's `cleanupPeriodDays` (90
+  days on the agent's host): past that, the log is what remains of a session, and
+  `/log` and retro reach no further back.
 - **Restore**, oldest archive first (names sort by time):
 
   ```

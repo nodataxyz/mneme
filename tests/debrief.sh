@@ -225,6 +225,12 @@ check "no backup setting: not set up" \
 rm -r "$HOME/memex/log" "$HOME/memex/knowledge"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
 check "memex absent: not set up, not a failure" contains $'- backup: not set up: no memex log on this host\n- knowledge writes: not set up: no ~/memex/knowledge store\n- knowledge proposals: not set up: no ~/memex/knowledge store'
+check "memex layout ok" contains "- memex layout: ok"
+mkdir -p "$HOME/log" && touch "$HOME/log/entries.jsonl"
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+check "memex in an older layout: a problem, not not set up" \
+  contains "- memex layout: ~/log/entries.jsonl in an older layout: memex writes nothing"
+rm -r "$HOME/log"
 output=$(PATH=/usr/bin:/bin signed_out python3 "$COLLECT" 2>&1) && code=0 || code=$?
 check "folio absent: exit 0, not set up" test "$code" -eq 0 -a \
   "$(grep -c '^- \(notebooks\|folio-sync\): not set up: folio is not installed' <<<"$output")" -eq 2

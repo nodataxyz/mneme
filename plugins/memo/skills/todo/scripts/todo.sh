@@ -291,6 +291,7 @@ check_projects() {
           report_error "$line_number" 'expected an indented "- <deliverable>: <outcome>"'
         else
           tag=${BASH_REMATCH[1]}
+          [[ $section != Done ]] || report_error "$line_number" "a done project has no deliverables: finish them first"
           if [[ -n ${deliverables[$tag]:-} ]]; then
             report_error "$line_number" "$tag already listed on line ${deliverables[$tag]}"
           fi
@@ -344,7 +345,8 @@ check_projects() {
       report_error "$line_number" "$name already listed on line ${listed[$name]}"
     else
       listed[$name]=$line_number
-      if [[ ! -e $store/$name/$NOTEBOOK_MARKER ]] &&
+      # A done project's home may be gone: only the others need one.
+      if [[ $section != Done && ! -e $store/$name/$NOTEBOOK_MARKER ]] &&
         ! { [[ -f $store/$name.md ]] && is_project_note "$store/$name.md"; }; then
         without_home+=("$line_number: $name")
       fi
@@ -359,6 +361,7 @@ check_projects() {
     [[ -z ${listed[$name]:-} ]] || continue
     [[ $home == *"/$NOTEBOOK_MARKER" ]] || is_project_note "$home" || continue
     unlisted+=("$name")
+    listed[$name]=unlisted  # a notebook and a note of one name: listed once
   done
   print_list "Past due:" "${past_due_projects[@]}"
   print_list "Neither a notebook nor a #project note in $store:" "${without_home[@]}"

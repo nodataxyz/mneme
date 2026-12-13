@@ -3,7 +3,7 @@ name: retro
 description: Weekly retrospective over Claude Code transcripts and the session log - what blocked sessions, what works well, and repeated work worth a script, skill, rule, hook or allowlist - written as a report with stable finding ids and a counts table. Every fix is a proposal; it applies none. Use when the user asks for a retro or retrospective, or what slowed sessions down in a week. Arguments, all optional - an ISO week (YYYY-Www; default the last complete week), --subagents to include subagent transcripts.
 argument-hint: "[YYYY-Www] [--subagents]"
 disable-model-invocation: true
-allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/extract.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/summarize.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/spot.py *), Bash(jq *), Bash(gitleaks dir *)
+allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/extract.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/summarize.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/spot.py *), Bash(jq *), Bash(gitleaks dir *), Read(~/.cache/memex/retro/**), Read(~/memex/retro/**), Write(~/memex/retro/**)
 ---
 
 # Retro

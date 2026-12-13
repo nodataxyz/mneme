@@ -116,7 +116,7 @@ notebook; a local `notes/` has none). One file per owner: owners stay separate.
 - State is the section: `Active`, `Paused` (the line says what it waits for), `Done`
   (the line ends with the finishing date).
 - `todo.sh projects check` fails on format errors (sections, ranks, duplicate names
-  or tags, deliverables away from their project) and lists, without failing: past-due
+  or tags, deliverables away from their project or under `Done`) and lists, without failing: past-due
   active projects and deliverables, projects with neither a notebook
   nor a reference note in the store, and the notebooks and `#project` notes the file
   does not list. Report those to the user; never
@@ -126,10 +126,11 @@ Operations, each on the user's request only (priorities are theirs):
 - **projects init**: `todo.sh projects init [file]`. Refuses an existing file.
 - **projects add**: a new line in the section the user says (`Active`: at the rank
   they give, else last), renumbering `Active`.
+- A project's line moves with its deliverables, the indented lines under it.
 - **projects reorder**: move lines in `Active` and renumber. Never reword a goal.
 - **projects pause / resume**: move the line between `Active` and `Paused`, renumbering.
 - **projects finish**: move the line to `Done`, its due date replaced by today's date
-  in parentheses.
+  in parentheses, its deliverables finished first (see below): `Done` holds none.
 - **deliverable add / finish**: add the indented line under its project; finish deletes
   it once its tagged tasks are done or moved (ask the user about the open ones).
 
@@ -148,7 +149,9 @@ Run `projects check` after every edit.
      source file in a repo is left for the user to remove.
 - **What's next:** answer in a few lines: the `Now` item, else the first `Next` item;
   the `You` items blocking it, then the other `You` items, questions first; the count of
-  remaining `Next` and `Later` items. Nothing open: say so.
+  remaining `Next` and `Later` items; the past-due items `check` lists. In a store, also
+  this project's rank and its deliverables with their due dates, from `PROJECTS.md`.
+  Nothing open: say so.
 - **Add:** when work leaves something open, add it to the right section before moving
   on. An unanswered question goes under `You` before the session ends.
 - **Answer:** the user answers on the item's line (`→ yes`), ticks it (`[x]`), or answers

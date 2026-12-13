@@ -28,6 +28,8 @@ KNOWLEDGE = "~/memex/knowledge"
 KNOWLEDGE_DIR = Path(KNOWLEDGE).expanduser()
 DREAM_PROPOSALS = KNOWLEDGE_DIR / ".dream/proposals.json"
 MEMEX_STATE = "~/.cache/memex/log"
+# memex's stores before ~/memex (common.sh refuses to write while one is there).
+OLD_LAYOUT = (Path.home() / "log/entries.jsonl", Path.home() / "knowledge/.git")
 LAST_BACKUP_FILE = Path(MEMEX_STATE, "last-backup").expanduser()
 RUN_LOG = f"{MEMEX_STATE}/run.log"
 # The sweep backs up daily; one missed day is not news.
@@ -155,6 +157,18 @@ def check_user_services() -> list[str]:
     ]
 
 
+def check_memex_layout() -> list[str]:
+    """memex's stores in an older layout: memex refuses to write until they move."""
+    old = [f"~/{path.relative_to(Path.home())}" for path in OLD_LAYOUT if path.exists()]
+    if not old:
+        return ["ok"]
+    problem = (
+        f"{', '.join(old)} in an older layout: memex writes nothing until mneme's"
+        " migrate/memex-dir.sh runs (ARCHITECTURE.md, Migration)"
+    )
+    return [problem]
+
+
 def collect_health() -> list[str]:
     """The Health section: one `- <check>: <state>` line per finding."""
     # Why the store or tool a check needs is absent; None when it is there.
@@ -164,6 +178,7 @@ def collect_health() -> list[str]:
     no_folio = None if shutil.which("folio") else "folio is not installed"
     no_systemd = None if shutil.which("systemctl") else "no systemctl on this host"
     checks = [
+        ("memex layout", check_memex_layout, None),
         ("backup", check_backup, None),
         ("knowledge writes", check_knowledge_writes, no_knowledge),
         ("knowledge proposals", check_knowledge_proposals, no_knowledge),

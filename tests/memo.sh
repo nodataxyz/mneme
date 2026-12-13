@@ -211,6 +211,23 @@ printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Bad month
 run_todo check "$work/TODO.md"
 check "todo: impossible month is an error" contains "5: not a date: due 2026-13" "$output"
 
+# Done projects: no deliverables, no home needed; a name both a notebook and a note.
+printf '# Alpha\n\n#project\n' >"$store/alpha.md"
+cat >"$store/PROJECTS.md" <<'PROJECTS'
+<!-- managed by /todo -->
+# Projects
+
+## Done
+- gone: shipped, its notebook removed (2026-12-01).
+  - leftover: a deliverable kept by mistake.
+PROJECTS
+run_todo projects check "$store/PROJECTS.md"
+check "done: a deliverable under Done is an error" contains ":6: a done project has no deliverables" "$output"
+check "done: no home needed" lacks "gone" "${output#*format error}"
+check "done: notebook and note of one name listed once" exits 1 \
+  "$(printf '%s\n' "$output" | sed -n '/not listed:/,$p' | grep -c '^  alpha$')"
+rm "$store/alpha.md"
+
 run_todo projects check "$work/none/PROJECTS.md"
 check "projects: missing file exits 2" exits 2 "$status"
 run_todo projects list
@@ -227,7 +244,7 @@ hook() {
 echo '- gamma: listed twice.' >>"$store/PROJECTS.md"
 hook "$store/PROJECTS.md"
 check "hook: PROJECTS.md errors exit 2" exits 2 "$status"
-check "hook: PROJECTS.md errors shown" contains "already listed" "$output"
+check "hook: PROJECTS.md errors shown" contains "format error" "$output"
 hook "$work/TODO.md"
 check "hook: TODO.md errors exit 2" exits 2 "$status"
 hook "$work/README.md"
