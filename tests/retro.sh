@@ -8,7 +8,9 @@ REPO_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
 readonly SCRIPTS="$REPO_DIR/plugins/memex/skills/retro/scripts"
 
 readonly REAL_HOME=$HOME  # uv and its cache, for summarize.py
-HOME=$(mktemp -d --tmpdir=/tmp)  # under /tmp: retro must not take it for a /tmp test
+# Not under /tmp: retro takes sessions there for tests.
+mkdir -p "$REPO_DIR/tmp"
+HOME=$(mktemp -d "$REPO_DIR/tmp/retro-test.XXXXXX")
 export HOME
 trap 'rm -rf -- "$HOME"' EXIT
 
@@ -63,10 +65,14 @@ cat >"$main_dir/session-d.jsonl" <<'JSONL'
 JSONL
 touch -d 2026-12-10T10:00:00Z "$main_dir/session-d.jsonl"
 
-# Session f: ends on a call with no answer: a possible crash.
+# Session f: ends with a call unanswered, after another call's result and a notification:
+# a possible crash.
 cat >"$main_dir/session-f.jsonl" <<'JSONL'
 {"type":"user","uuid":"f1","timestamp":"2026-12-11T09:00:00Z","message":{"content":"start"}}
 {"type":"assistant","uuid":"f2","timestamp":"2026-12-11T09:00:05Z","message":{"content":[{"type":"tool_use","id":"f3","name":"Bash","input":{"command":"sleep 1"}}]}}
+{"type":"assistant","uuid":"f4","timestamp":"2026-12-11T09:00:06Z","message":{"content":[{"type":"tool_use","id":"f5","name":"Read","input":{"file_path":"x"}}]}}
+{"type":"user","uuid":"f6","timestamp":"2026-12-11T09:00:07Z","message":{"content":[{"type":"tool_result","tool_use_id":"f5","content":"x"}]}}
+{"type":"user","uuid":"f7","timestamp":"2026-12-11T09:00:08Z","isMeta":true,"origin":{"kind":"task-notification"},"message":{"content":"a notification"}}
 JSONL
 touch -d 2026-12-11T10:00:00Z "$main_dir/session-f.jsonl"
 
@@ -104,7 +110,7 @@ check "unanswered mid-session, clean end: no crash" 0 "$(count "$out" '.kind == 
 check "ends on an unanswered call: a possible crash" 1 "$(count "$out" '.kind == "possible_crash" and .session == "session-f"')"
 check "unanswered mid-session still recorded" 1 "$(count "$out" '.kind == "unanswered_call" and .session == "session-d"')"
 check "idle in the week: no session" 0 "$(jq -c 'select(.session == "session-e")' "$out/sessions.jsonl" | wc -l | tr -d ' ')"
-check "a home under /tmp is not a /tmp test" null "$(jq -r 'select(.session == "session-a") | .test' "$out/sessions.jsonl")"
+check "a session in a clone is no test" null "$(jq -r 'select(.session == "session-a") | .test' "$out/sessions.jsonl")"
 check "old file not opened" 0 "$(jq -c 'select(.session == "session-b")' "$out/sessions.jsonl" | wc -l | tr -d ' ')"
 check "/tmp session is a test" cwd-under-/tmp \
   "$(jq -r 'select(.session == "session-c") | .test' "$out/sessions.jsonl")"
@@ -118,7 +124,7 @@ check "here-string keeps later commands" 1 "$(count "$out" '.kind == "call" and 
 
 summary=$(HOME=$REAL_HOME "$SCRIPTS/summarize.py" "$out")
 check "summary counts the week's main sessions" 1 \
-  "$(grep -c '^In the period: real main sessions: 3, .*human prompts: 4, tool calls: 8' <<<"$summary")"
+  "$(grep -c '^In the period: real main sessions: 3, .*human prompts: 4, tool calls: 9' <<<"$summary")"
 check "summary has the counts table" 1 "$(grep -c '^### Counts by kind and signature' <<<"$summary")"
 check "summary lists the flagged spots" 1 "$(grep -c '^### Flagged spots' <<<"$summary")"
 

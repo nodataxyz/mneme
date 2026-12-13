@@ -361,8 +361,7 @@ def repo_key(cwd: str | None) -> str | None:
     if not cwd:
         return None
     p = Path(cwd)
-    # A home may be under /tmp (tests): its sessions are not /tmp ones.
-    if p.is_relative_to("/tmp") and not p.is_relative_to(HOME):
+    if p.is_relative_to("/tmp"):
         return "/tmp"
     for root in CLONE_ROOTS:
         try:
@@ -388,7 +387,7 @@ def test_reason(cwd: str | None) -> str | None:
     c = cwd or ""
     if c == f"{HOME}/tmp" or c.startswith(f"{HOME}/tmp/"):
         return "cwd-under-~/tmp"
-    if Path(c).is_relative_to("/tmp") and not Path(c).is_relative_to(HOME):
+    if Path(c).is_relative_to("/tmp"):
         return "cwd-under-/tmp"
     if re.search(r"/tmp(/|$)", c.replace(HOME, "")):
         return "legacy-tmp-subfolder"
@@ -452,7 +451,7 @@ def extract_file(
     derived: list[dict] = []
     m: dict = {"cwd": None, "human_prompts": 0, "title": None}
     n = 0
-    last_message_line = 0  # the last user or assistant line read
+    last_turn_line = 0  # the last typed prompt or turn end
     seen_uuids: set[str] = set()
 
     def emit(kind: str, ts: str | None, line: int, **kw):
@@ -481,8 +480,6 @@ def extract_file(
         if ts:
             timestamps.append(ts)
         typ, sub = r.get("type"), r.get("subtype")
-        if typ in ("user", "assistant"):
-            last_message_line = n
         m["cwd"] = m["cwd"] or r.get("cwd")
 
         if typ == "derived-from":
@@ -498,6 +495,7 @@ def extract_file(
         elif typ == "system":
             if sub == "turn_duration":
                 last_activity, turn_open = ts, False
+                last_turn_line = n
             elif sub == "api_error":
                 emit("api_error", ts, n, category=f"retry{r.get('retryAttempt')}")
             elif sub == "model_refusal_fallback":
@@ -540,6 +538,7 @@ def extract_file(
                 and (a.get("origin") or {}).get("kind") == "human"
             ):
                 m["human_prompts"] += 1
+                last_turn_line = n
                 emit("prompt", ts, n)
         elif typ == "assistant":
             msg = r.get("message") or {}
@@ -601,6 +600,7 @@ def extract_file(
                 if content.lstrip().startswith("<") and "<command-name>" not in content:
                     continue  # system wrappers (local command output, reminders)
                 m["human_prompts"] += 1
+                last_turn_line = n
                 emit("prompt", ts, n)
                 gap = (
                     ms_between(last_activity, ts)
@@ -676,9 +676,10 @@ def extract_file(
                     ):  # a file tool that took >15 s most likely waited on a prompt
                         emit("slow_file_tool", ts, n, tool=tool, value=lat)
 
-    # Ended on a pending call: an unanswered call on the last message line (a call left
-    # unanswered mid-session, then more messages, is not a crash).
-    ends_pending = any(call.line >= last_message_line for call in pending.values())
+    # Ended on a pending call: one made after the last typed prompt or turn end (a call
+    # left unanswered, then a new turn, is not a crash; later notifications or other
+    # calls' results do not hide one).
+    ends_pending = any(call.line > last_turn_line for call in pending.values())
     for call in pending.values():
         emit("unanswered_call", call.ts, call.line, tool=call.tool, sig=call.sig)
 
