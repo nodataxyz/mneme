@@ -1,0 +1,238 @@
+#!/usr/bin/env bash
+# Checks debrief's report from collect.py, run in a temporary $HOME holding fixture
+# stores; GitHub is read for real through the caller's gh login (GH_CONFIG_DIR).
+# Usage: tests/debrief.sh     Prints each check; exit 1 on a failure.
+set -euo pipefail
+
+REPO_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
+readonly COLLECT="$REPO_DIR/plugins/debrief/skills/debrief/scripts/collect.py"
+
+# Run as a git hook (pre-commit), git exports the outer repository's GIT_DIR and
+# GIT_INDEX_FILE: the knowledge fixture would read its index and commit into it.
+# shellcheck disable=SC2046 # one variable name per word
+unset $(git rev-parse --local-env-vars) GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+
+export GH_CONFIG_DIR=${GH_CONFIG_DIR:-$HOME/.config/gh}
+HOME=$(mktemp -d)
+export HOME
+trap 'rm -rf -- "$HOME"' EXIT
+export GIT_CONFIG_GLOBAL="$HOME/.gitconfig" GIT_CONFIG_NOSYSTEM=1
+git config --global user.name test
+git config --global user.email test@example.invalid
+cd "$HOME"  # outside any repository: the machine scope
+
+# Settings: one owner with a store, one without; names the public repo may hold.
+export DEBRIEF_OWNERS="nodataxyz dixie6502" DEBRIEF_USER_LOGIN=dixie6502
+export DEBRIEF_GO_REPOSITORIES=nodataxyz/mneme MEMEX_BACKUP_DIR=$HOME/backup
+
+store=$HOME/GitHub/nodataxyz/notebooks
+mkdir -p "$store/project" "$store/unmanaged" "$store/binary"
+touch "$store/.folio" "$store/project/.notebook"
+cat >"$store/project/TODO.md" <<'TODO'
+<!-- managed by /todo -->
+# TODO
+
+## You
+- [ ] ! An action only the user can do.
+- [x] ! An action the user ticked.
+- [ ] ? A question for the user,
+  folded onto one line. Recommended: yes.
+
+## Now
+- [ ] The agent's own item.
+TODO
+printf '\377\376 not UTF-8\n' >"$store/binary/TODO.md"
+cat >"$store/unmanaged/TODO.md" <<'TODO'
+# TODO
+
+## You
+- [ ] ! An item of an unmanaged file.
+TODO
+
+# Health fixtures: a memex log with a 3-day-old backup, a knowledge store holding one
+# stashed write, and dream proposals open in two layers and failed in one.
+mkdir -p "$HOME/log" "$HOME/.cache/memex/log" "$HOME/knowledge/.dream"
+touch "$HOME/log/entries.jsonl"
+touch -d '3 days ago' "$HOME/.cache/memex/log/last-backup"
+cat >"$HOME/knowledge/.dream/proposals.json" <<'JSON'
+{"proposals": [
+  {"layer": "global", "status": "open"},
+  {"layer": "nodataxyz", "status": "open"},
+  {"layer": "nodataxyz", "status": "failed"},
+  {"layer": "nodataxyz", "status": "applied"},
+  {"layer": "global", "status": "approved", "updated": "2026-01-01"},
+  {"layer": "global", "status": "approved", "updated": "2999-01-01"}
+]}
+JSON
+git -C "$HOME/knowledge" init -q
+git -C "$HOME/knowledge" add .dream
+git -C "$HOME/knowledge" commit -q -m scaffold
+echo edit >"$HOME/knowledge/.dream/proposals.json"
+git -C "$HOME/knowledge" stash -q
+
+failures=0
+# Check <condition-command...> holds; print ok or FAIL with <description>.
+check() {
+  local description=$1
+  shift
+  if "$@"; then
+    echo "ok   $description"
+  else
+    echo "FAIL $description"
+    failures=$((failures + 1))
+  fi
+}
+contains() { [[ $output == *"$1"* ]]; }
+# Outside Done, which holds the caller's real GitHub text.
+lacks() { [[ ${output#*$'\n# Running'} != *"$1"* ]]; }
+signed_out() { GH_CONFIG_DIR=$HOME/no-gh GH_TOKEN='' GITHUB_TOKEN='' "$@"; }
+# The report's section headings, without what follows their comma.
+sections() { grep -E '^# ' <<<"$output" | cut -d, -f1; }
+# No pull request group of the output says "not read".
+pull_requests_read() { ! sed -n '/^## Review requested/,/^## You items/p' <<<"$output" | grep -q -- '^- not read'; }
+# Check that <command...> exits with <code>, its output dropped.
+exits() {
+  local description=$1 expected=$2 code=0
+  shift 2
+  "$@" &>/dev/null || code=$?
+  check "$description ($expected)" test "$code" -eq "$expected"
+}
+
+output=$("$COLLECT" 2>&1) && code=0 || code=$?
+check "exit 0" test "$code" -eq 0
+check "four sections, in order" test "$(sections)" = $'# Done\n# Running\n# Waiting on you\n# Health'
+
+# Waiting on you
+check "managed notebook listed" contains "### nodataxyz/project · $store/project/TODO.md"
+check "questions before actions" contains $'- ? A question for the user, folded onto one line. Recommended: yes.\n- ! An action only the user can do.'
+check "ticked item left out" lacks "ticked"
+check "other TODO sections left out" lacks "agent's own item"
+check "unmanaged TODO.md left out" lacks "An item of an unmanaged file"
+check "unreadable TODO.md reported, the rest still read" contains "- not read: $store/binary/TODO.md: "
+check "missing store: not set up" contains "- not set up: no notebook store at ~/*/dixie6502/notebooks"
+check "the fixture passes memo's own check" \
+  "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" check "$store/project/TODO.md"
+check "review requested group" contains "## Review requested from dixie6502"
+check "approved group" contains "## Approved, waiting for your merge"
+check "go repository group" contains "## nodataxyz/mneme, waiting for your go"
+check "signed in: every pull request group read" pull_requests_read
+
+# Health
+check "stale backup" contains "- backup: last success 3 d ago, see ~/.cache/memex/log/run.log"
+check "stashed knowledge write" \
+  contains "- knowledge writes: 1 failed or interrupted, in \`git -C ~/knowledge stash list\`"
+check "open and failed proposals" \
+  contains "- knowledge proposals: 1 approved before today, not applied: the next sweep applies them · 2 open (global 1, nodataxyz 1) · 1 failed to apply"
+for name in notebooks folio-sync "user services"; do
+  check "$name checked and read" grep -q "^- $name: " <<<"$output"
+  check "$name neither not set up nor not read" lacks "- $name: not "
+done
+
+# One repository: a clone of nodataxyz/mneme (a go repository) named project, whose
+# notebook is the store's project/; another clone in the other layout, without a remote.
+clone=$HOME/GitHub/nodataxyz/project
+git init -q "$clone"
+git -C "$clone" remote add origin https://github.com/nodataxyz/mneme.git
+git init -q "$HOME/src/GitHub/dixie6502/local"
+
+output=$("$COLLECT" project 2>&1) && code=0 || code=$?
+check "repository by name: exit 0" test "$code" -eq 0
+check "repository: three sections, no Health" test "$(sections)" = $'# Done\n# Running\n# Waiting on you'
+check "repository: Done covers the clone only" contains "# Done, $clone, "
+check "repository: its own notebook's items" \
+  contains "### nodataxyz/project · $store/project/TODO.md"
+check "repository: other notebooks left out" lacks "$store/binary"
+check "repository: its go group" contains "## nodataxyz/mneme, waiting for your go"
+check "repository: every pull request group read" pull_requests_read
+check "repository: a fork's upstream of another owner left out" python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from waiting import owned_repositories
+names = {"nodataxyz/project", "example/upstream"}
+assert owned_repositories(names, ["NodataXYZ"]) == ["nodataxyz/project"]
+' "$(dirname "$COLLECT")"
+output=$(signed_out "$COLLECT" nodataxyz/project 2>&1) || true
+check "repository by owner/name" contains "# Done, $clone, "
+output=$(signed_out "$COLLECT" "$clone" 2>&1) || true
+check "repository by path" contains "# Done, $clone, "
+output=$(signed_out "$COLLECT" local 2>&1) || true
+check "repository without a GitHub remote: said, notebook still looked up" contains \
+  $'# Waiting on you\n- not set up: no GitHub remote of DEBRIEF_OWNERS\n## You items in the notebooks\n- not set up: folio: '
+output=$(cd "$clone" && signed_out "$COLLECT" week 2>&1) || true
+check "inside a clone: that repository by default" contains "# Done, $clone, "
+for target in machine local; do
+  exits "inside a clone: $target refused" 1 env -C "$clone" "$COLLECT" "$target"
+done
+exits "no such clone" 1 "$COLLECT" nowhere
+git init -q "$HOME/src/GitHub/dixie6502/project"
+exits "two clones of one name" 1 "$COLLECT" project
+# Signed out: GitHub allows 30 searches a minute, and pre-commit may run this twice.
+in_clone() { (cd "$clone" && "$@"); }
+exits "inside a clone, its own name despite a namesake" 0 in_clone signed_out "$COLLECT" project
+git init -q "$store"
+exits "a notebook store is not a clone" 1 "$COLLECT" notebooks
+for repository in src/GitHub/nodataxyz/.github .cache/nodataxyz/project; do
+  git init -q "$HOME/$repository"
+done
+outside_home=$(mktemp -d)
+git init -q "$outside_home/linked"
+ln -s "$outside_home/linked" "$HOME/src/GitHub/nodataxyz/linked"
+check "lookups: dot-named, hidden folder, symlink outside home, empty folder" \
+  env -C "$clone" python3 -I -c '
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from collect import find_clones, find_repo_root
+home = Path.home().resolve()
+assert find_clones(".github") == find_clones("nodataxyz/.github") == [home / "src/GitHub/nodataxyz/.github"]
+assert find_clones("nodataxyz/project") == [home / "GitHub/nodataxyz/project"], "a clone in .cache"
+assert find_clones("linked") == [Path(sys.argv[2]).resolve() / "linked"]
+assert find_repo_root("") is None, "a session without a folder is the current clone"
+' "$(dirname "$COLLECT")" "$outside_home"
+rm -rf -- "$outside_home"
+exits "an empty repository name is a usage error" 64 "$COLLECT" ""
+for word in repo session; do
+  exits "the old $word scope is a usage error" 64 "$COLLECT" "$word"
+done
+
+output=$(signed_out "$COLLECT" 2>&1) && code=0 || code=$?
+check "no gh login: exit 0" test "$code" -eq 0
+for group in "Review requested from dixie6502" "Approved, waiting for your merge" \
+  "nodataxyz/mneme, waiting for your go"; do
+  check "no gh login: $group says not read" contains $'## '"$group"$'\n- not read: '
+done
+check "no gh login: notebooks still read" contains "- ! An action only the user can do."
+
+# Mid-move, a store in each layout: both are read; a notebooks/ folio did not mark is not.
+mkdir -p "$HOME/notes/nodataxyz" "$HOME/Other/nodataxyz/notebooks/unmarked"
+cp -r "$store" "$HOME/notes/nodataxyz/notebooks"
+cp "$store/project/TODO.md" "$HOME/Other/nodataxyz/notebooks/unmarked/TODO.md"
+output=$(signed_out "$COLLECT" 2>&1) || true
+check "store by role read" contains "### nodataxyz/project · $HOME/notes/nodataxyz/notebooks/project/TODO.md"
+check "store beside the clones still read" contains "### nodataxyz/project · $store/project/TODO.md"
+check "unmarked notebooks/ left out" lacks "unmarked"
+
+# Settings missing
+output=$(DEBRIEF_USER_LOGIN='' signed_out "$COLLECT" 2>&1) || true
+check "no user login: said in its group" \
+  contains $'## Review requested from you\n- not set up: DEBRIEF_USER_LOGIN is not set'
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+check "no owners: the section says so and reads nothing" \
+  contains $'# Waiting on you\n- not set up: DEBRIEF_OWNERS is not set\n# Health'
+output=$(DEBRIEF_OWNERS='' MEMEX_BACKUP_DIR='' signed_out "$COLLECT" 2>&1) || true
+check "no backup setting: not set up" \
+  contains "- backup: not set up: no MEMEX_BACKUP_DIR, transcripts exist only on this host"
+rm -r "$HOME/log" "$HOME/knowledge"
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+check "memex absent: not set up, not a failure" contains $'- backup: not set up: no memex log on this host\n- knowledge writes: not set up: no ~/knowledge store\n- knowledge proposals: not set up: no ~/knowledge store'
+output=$(PATH=/usr/bin:/bin signed_out python3 "$COLLECT" 2>&1) && code=0 || code=$?
+check "folio absent: exit 0, not set up" test "$code" -eq 0 -a \
+  "$(grep -c '^- \(notebooks\|folio-sync\): not set up: folio is not installed' <<<"$output")" -eq 2
+
+exits "a bad period is a usage error" 64 "$COLLECT" machine bad-period
+
+if ((failures > 0)); then
+  printf '%s check(s) failed; last output:\n%s\n' "$failures" "$output" >&2
+  exit 1
+fi
+echo "all checks passed"
