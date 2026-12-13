@@ -23,8 +23,7 @@ WRITER_GUARD=MEMEX_LOG_WRITER              # set in the writer's own claude run
 # Stores still in an older layout: writing now would start empty ones under
 # ~/memex beside them, and the migration could no longer run.
 if [[ -e $HOME/log/entries.jsonl || -d $HOME/knowledge/.git || -d $MEMEX_DIR/.git ]]; then
-  echo "memex: stores in an older layout: run mneme's migrate/memex-dir.sh" \
-    "(if ~/memex is a git repository, first migrate/memex.sh from git history)" >&2
+  echo "memex: stores in an older layout: see mneme's ARCHITECTURE.md, Migration" >&2
   exit 1
 fi
 

@@ -562,7 +562,7 @@ From the previous layout, once per host, with the scripts in `migrate/`.
   and the next backup packs them again under their new paths. Order: stop the
   sessions, migrate, update the plugin, restart; memex refuses to write while a
   store is in an older layout.
-- `memex.sh` (removed; in git history before b9dacd7): `~/memex` → `~/knowledge`;
+- `memex.sh` (removed; `git show cc75fba^:migrate/memex.sh`): `~/memex` → `~/knowledge`;
   `~/.cache/recall/` → `~/.cache/memex/`, with the `memex-filed` and
   `memex-dreamed` markers renamed `knowledge-*`; the store's rules refreshed and
   committed. Then `RECALL_BACKUP_*` → `MEMEX_BACKUP_*` in Claude Code's `env`

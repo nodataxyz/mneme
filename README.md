@@ -72,9 +72,7 @@ Once per host, from the clone (details: `ARCHITECTURE.md` › Migration):
   and `debrief@mneme` in one settings change, with the `DEBRIEF_*` variables.
   `/waiting` is now `/debrief`'s Waiting on you.
 - `migrate/memex-dir.sh`, with no session writing: moves `~/log` and `~/knowledge`
-  under `~/memex`, then the next backup packs them again. A host still on the
-  recall layout (`~/memex` the knowledge repository) first needs `migrate/memex.sh`
-  from git history (before b9dacd7).
+  under `~/memex`, then the next backup packs them again.
 
 ## Develop
 
