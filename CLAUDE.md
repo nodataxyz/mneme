@@ -22,4 +22,4 @@ approved by the `approvers` team (the user) and merged (organisation rulesets,
 - `.claude-plugin/marketplace.json`: lists the plugins under `plugins/`.
 - `plugins/<plugin>/`: one plugin per folder, with its own
   `.claude-plugin/plugin.json`. Scripts referenced via `${CLAUDE_PLUGIN_ROOT}`.
-- Data never lives in the repo: `~/log`, `~/knowledge`.
+- Data never lives in the repo: `~/memex/log`, `~/memex/knowledge`.

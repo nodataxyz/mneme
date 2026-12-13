@@ -5,14 +5,14 @@ argument-hint: "find <query> | remember <fact> | check | dream [owner] | apply <
 disable-model-invocation: true
 context: fork
 model: sonnet
-allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/knowledge.sh *), Bash(${CLAUDE_SKILL_DIR}/../log/scripts/search.sh *), Bash(wkref *), Read(~/knowledge/**)
+allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/knowledge.sh *), Bash(${CLAUDE_SKILL_DIR}/../log/scripts/search.sh *), Bash(wkref *), Read(~/memex/knowledge/**)
 ---
 
 # knowledge
 
 Request: $ARGUMENTS
 
-knowledge holds facts inferred from the session log, in `~/knowledge`: `global/` (the agent,
+knowledge holds facts inferred from the session log, in `~/memex/knowledge`: `global/` (the agent,
 its hosts, devices, tools) and one folder per owner (clones in `~/<Host>/<owner>/` or `~/src/<Host>/<owner>/`).
 It is derived only: the memex plugin's sweep writes it from the log. This skill
 never edits an entry itself: approved dream proposals are applied by a confined
@@ -28,12 +28,12 @@ global, never another owner's, unless the user names that owner.
    owner as second argument only if the user named one). Exit 2: there is no store
    yet; go to step 3. Try synonyms if nothing matches.
 2. Read the layer indexes and the matching entries. For the most relevant, follow
-   `wkref links <file> --root ~/knowledge` and `wkref backlinks <file> --root ~/knowledge`,
+   `wkref links <file> --root ~/memex/knowledge` and `wkref backlinks <file> --root ~/memex/knowledge`,
    keeping only entries in the scope's layers.
 3. knowledge lacks the answer or its reason: search the log with
    `${CLAUDE_SKILL_DIR}/../log/scripts/search.sh '<regex>'`, then with
    `--transcripts` for detail.
-4. Answer in at most 15 lines: the answer first, then sources (`~/knowledge/<entry>`,
+4. Answer in at most 15 lines: the answer first, then sources (`~/memex/knowledge/<entry>`,
    log dates, session ids). Say which parts come from knowledge, the log or transcripts.
    Nothing found: say so and what you searched for; never guess. Change nothing.
 

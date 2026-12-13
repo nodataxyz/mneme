@@ -34,6 +34,9 @@ require_unlocked() {
   exec 9<&-
 }
 
+# ~/memex as the base of log/ and knowledge/ is the layout after memex-dir.sh.
+[[ -d $OLD_STORE/log || -d $OLD_STORE/knowledge ]] &&
+  fail "$OLD_STORE holds log/ or knowledge/: already migrated past this script"
 require_unlocked "$OLD_STORE/.lock"
 require_unlocked "$OLD_STATE/log/backup.lock"
 require_unlocked "$HOME/log/.lock"

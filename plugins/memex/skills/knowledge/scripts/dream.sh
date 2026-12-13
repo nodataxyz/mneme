@@ -3,7 +3,7 @@
 # layer proposes merges, splits, links, fixes and retirements; nothing changes until
 # the user approves a proposal (`/knowledge apply`), or asks to retire an entry
 # (`/knowledge retire`). A confined writer then applies it, behind the same gate as
-# file.sh. Proposals live in ~/knowledge/.dream/proposals.json,
+# file.sh. Proposals live in ~/memex/knowledge/.dream/proposals.json,
 # committed with the store.
 #
 # Usage: dream.sh propose            each layer changed since its last dream and with
@@ -399,7 +399,7 @@ apply() {
         continue
       fi
     fi
-    local reason="check failed; attempt kept in \`git -C ~/knowledge stash list\`"
+    local reason="check failed; attempt kept in \`git -C ~/memex/knowledge stash list\`"
     [[ $output != null ]] || reason="no answer from the model"
     stash_attempt "applying dream proposals $ids to $layer failed"
     read_proposals | jq --argjson batch "$batch" --arg today "$(today)" --arg reason "$reason" '

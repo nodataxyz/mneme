@@ -12,7 +12,7 @@ with `/knowledge find`. Design: the mneme marketplace's `ARCHITECTURE.md`.
   private matters.
 - One entry per thing; basenames unique across the store (`[[wikilinks]]` by
   basename). Owner-layer entries are named `<owner>-<slug>.md`, so they never
-  collide with global or another owner's. Rename or delete only with `wkref mv` / `wkref rm --root ~/knowledge`.
+  collide with global or another owner's. Rename or delete only with `wkref mv` / `wkref rm --root ~/memex/knowledge`.
 - `.dream/proposals.json`: the dream pass's consolidation proposals; one is applied
   only after the user approves it (`/knowledge apply`).
 - `knowledge.sh check` passes before every commit. Local git only, no remote yet.

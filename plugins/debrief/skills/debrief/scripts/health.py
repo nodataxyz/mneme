@@ -4,7 +4,7 @@ Checks, read-only, one line each: `ok`, the problem, `not set up` (the store or
 tool is absent from this host, or unconfigured: memo and memex each work
 without the other, and the backup is optional) or `not read` (a failure):
   - backup: memex's last pushed backup, stale past BACKUP_MAX_AGE_DAYS;
-  - knowledge writes: changes the writers moved to `git stash` in ~/knowledge
+  - knowledge writes: changes the writers moved to `git stash` in ~/memex/knowledge
     (a failed gate, no answer from the model, an interrupted run);
   - knowledge proposals: dream proposals open (waiting for the user), approved
     and not applied yet, or failed;
@@ -23,8 +23,8 @@ from collections import Counter
 from pathlib import Path
 
 # memex's paths, owned by its log/scripts/common.sh and knowledge/scripts/dream.sh.
-LOG_ENTRIES = Path.home() / "log/entries.jsonl"
-KNOWLEDGE_DIR = Path.home() / "knowledge"
+LOG_ENTRIES = Path.home() / "memex/log/entries.jsonl"
+KNOWLEDGE_DIR = Path.home() / "memex/knowledge"
 DREAM_PROPOSALS = KNOWLEDGE_DIR / ".dream/proposals.json"
 MEMEX_STATE = "~/.cache/memex/log"
 LAST_BACKUP_FILE = Path(MEMEX_STATE, "last-backup").expanduser()
@@ -71,7 +71,9 @@ def check_knowledge_writes() -> list[str]:
         return [f"not read: {why}"]
     count = len(output.splitlines())
     if count:
-        return [f"{count} failed or interrupted, in `git -C ~/knowledge stash list`"]
+        return [
+            f"{count} failed or interrupted, in `git -C ~/memex/knowledge stash list`"
+        ]
     return ["ok"]
 
 
@@ -157,7 +159,9 @@ def check_user_services() -> list[str]:
 def collect_health() -> list[str]:
     """The Health section: one `- <check>: <state>` line per finding."""
     # Why the store or tool a check needs is absent; None when it is there.
-    no_knowledge = None if (KNOWLEDGE_DIR / ".git").exists() else "no ~/knowledge store"
+    no_knowledge = (
+        None if (KNOWLEDGE_DIR / ".git").exists() else "no ~/memex/knowledge store"
+    )
     no_folio = None if shutil.which("folio") else "folio is not installed"
     no_systemd = None if shutil.which("systemctl") else "no systemctl on this host"
     checks = [

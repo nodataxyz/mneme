@@ -7,9 +7,10 @@
 export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
 
 TRANSCRIPTS_DIR="$HOME/.claude/projects"  # Claude Code's transcripts, one folder per project
-LOG_DIR="${MEMEX_LOG_DIR:-$HOME/log}"      # the log: daily markdown + entries.jsonl
+MEMEX_DIR="$HOME/memex"                   # memex's stores: log/, knowledge/, retro/
+LOG_DIR="${MEMEX_LOG_DIR:-$MEMEX_DIR/log}"  # the log: daily markdown + entries.jsonl
 ENTRIES="$LOG_DIR/entries.jsonl"
-KNOWLEDGE_DIR="${KNOWLEDGE_DIR:-$HOME/knowledge}"  # the knowledge store
+KNOWLEDGE_DIR="${KNOWLEDGE_DIR:-$MEMEX_DIR/knowledge}"  # the knowledge store
 STATE_DIR="${MEMEX_STATE_DIR:-$HOME/.cache/memex/log}"  # writer state, never read by people
 SKIPPED_DIR="$STATE_DIR/skipped"            # per session: line reached by skipped parts
 RUN_LOG="$STATE_DIR/run.log"                # output of detached writer and sweep runs

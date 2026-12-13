@@ -29,7 +29,7 @@ Or in `~/.claude/settings.json`: the marketplace under `extraKnownMarketplaces`
 (`{"source": {"source": "github", "repo": "nodataxyz/mneme"}}`) and the plugins
 under `enabledPlugins` (`"memo@mneme": true`, …).
 
-`memex` writes its log to `~/log` and its state to `~/.cache/memex/`. It expects
+`memex` writes its log to `~/memex/log` and its state to `~/.cache/memex/`. It expects
 clones at `~/<Host>/<owner>/<repo>`, or `~/src/<Host>/<owner>/<repo>` (code and
 notes apart); both layouts give the same scopes and log entries. `retro` needs
 `MEMEX_RETRO_DIR` (the folder its weekly reports go to, e.g. a notebook's), `uv`
@@ -71,6 +71,9 @@ Once per host, from the clone (details: `ARCHITECTURE.md` › Migration):
 - `memo@toolshed` and `debrief@toolshed` moved here: swap them for `memo@mneme`
   and `debrief@mneme` in one settings change, with the `DEBRIEF_*` variables.
   `/waiting` is now `/debrief`'s Waiting on you.
+- `migrate/memex-dir.sh`, with no session writing: moves `~/log` and `~/knowledge`
+  under `~/memex`, then the next backup packs them in full. Run after
+  `migrate/memex.sh` on a host that still has the older layout.
 - `migrate/memex.sh`, with no session writing: moves `~/memex` to `~/knowledge`
   and `~/.cache/recall` to `~/.cache/memex`, then prints the remaining steps
   (reinstall the plugin, rename the `RECALL_BACKUP_*` settings).
