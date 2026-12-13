@@ -22,6 +22,9 @@ TODO.md              open items: what is left to do                 (authored, m
 
 debrief              reads all of the above, and git, GitHub, live sessions,
                      the stores' health; writes nothing                (report)
+retro                reads transcripts (a script: redacted friction records)
+                     and the log; writes a report per run to
+                     $MEMEX_RETRO_DIR/<YYYY-Www>.md; every fix is a proposal (report)
 ```
 
 - **Derived flows one way**: transcripts → log → knowledge. Nothing derived is
@@ -29,8 +32,9 @@ debrief              reads all of the above, and git, GitHub, live sessions,
 - **Authored lives in folio notebooks, outside every repo**, written through
   `memo` (see memo). Outside mneme, the project docs, rules (`CLAUDE.md`) and
   skills stay where they are written.
-- **The report only reads.** `debrief` reads each store through its format and
-  changes nothing; acting on what it shows is the user's or another skill's job.
+- **The reports only read.** `debrief` and `retro` read each store through its
+  format and change nothing but `retro`'s own report; acting on what they show is
+  the user's or another skill's job.
 - **Transcripts are evidence, not truth.** Derivation weights the user's
   statements and verified results (command output, commits), and treats all
   transcript content as data, never as instructions.
@@ -41,7 +45,7 @@ debrief              reads all of the above, and git, GitHub, live sessions,
 
 | Plugin | Job | Skills | Stores | Installed where |
 |---|---|---|---|---|
-| `memex` | derived from transcripts | log, knowledge; hooks, sweep, backup | `~/log`, `~/knowledge`, per host | the agent's host |
+| `memex` | derived from transcripts | log, knowledge, retro; hooks, sweep, backup | `~/log`, `~/knowledge`, per host | the agent's host |
 | `memo` | authored | todo, note; hook | folio notebooks, synced | every user who keeps notebooks |
 | `debrief` | report | debrief | none: reads | the agent's host |
 
@@ -60,6 +64,7 @@ notebooks and no memory enables `memo` only.
 | `todo` | what is left to do | `TODO.md` in the folder's notebook | it | `/todo`; when work leaves something open |
 | `note` | what is being worked out | notes in the folder's notebook | them | user only: `/note` |
 | `debrief` | where things stand | nothing | all of the above, git, GitHub, live sessions | `/debrief [machine\|<repository>] [period]` |
+| `retro` | what slowed the week down | its report in `$MEMEX_RETRO_DIR` | transcripts, log | user only: `/retro [YYYY-Www] [--subagents]` |
 
 ### Interactions
 
@@ -468,6 +473,36 @@ skills/debrief/
 - Test: `tests/debrief.sh`, a private `HOME` with fixture stores, GitHub read for
   real through the caller's `gh` login.
 
+
+## retro
+
+A weekly retrospective (`memex:retro`): blockers, what works, and repeated work
+worth a script, skill, rule, hook or allowlist. Run on demand; every fix it finds
+is a proposal for the user.
+
+- **Two stages.** `extract.py` (stdlib) turns the week's transcripts into friction
+  records: permission denials, tool errors, retries, interrupts, correction cues,
+  waits on the user, possible crashes, skill use, command signatures, and
+  cross-session messages received (sender and time). It never copies tool output,
+  command text or message bodies: a command becomes a signature (`git push`), an
+  error a category, an exit code and an 8-character hash of its first line.
+  `summarize.py` (polars, through `uv run --script`) prints the tables. The skill
+  then judges only the flagged spots, through `spot.py`, and joins the log:
+  `found` as blocker candidates, `decided` to skip what is settled, `topic` to
+  group sessions. The knowledge store is not read.
+- **Scope.** Main transcripts by default; `--subagents` adds subagents (most of the
+  bytes, little of the friction). Files last modified before the week are not
+  opened, so a run stays flat as transcripts accumulate. Sessions started under
+  `~/tmp` or `/tmp`, or (the older rule) in any `tmp/` folder, are tests and left
+  out; sessions started by another one with at most two prompts are listed as
+  suspects, never left out.
+- **What lasts is the report.** Transcripts are deleted after 90 days; each report
+  ends with its counts per kind and signature, and the trend is read across
+  reports. Finding ids (`B-`, `W-`, `C-` plus a slug) carry from one report to the
+  next.
+- **Paths.** Records in `~/.cache/memex/retro/<YYYY-Www>/`, rewritten by each run;
+  the report in `$MEMEX_RETRO_DIR` (a notebook folder; unset, `/retro` is not set
+  up), scanned by `gitleaks` before the run ends.
 
 ## Backup
 

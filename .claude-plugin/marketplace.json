@@ -8,7 +8,7 @@
     {
       "name": "memex",
       "source": "./plugins/memex",
-      "description": "Memory that writes itself: a session log from transcripts, linked knowledge filed from it, and an encrypted backup."
+      "description": "Memory that writes itself: a session log from transcripts, linked knowledge filed from it, a weekly retro report, and an encrypted backup."
     },
     {
       "name": "memo",

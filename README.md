@@ -10,7 +10,7 @@ Design: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 | Plugin | Skills | Use |
 |---|---|---|
-| `memex` | `log`, `knowledge` | Memory that writes itself: a session log from transcripts, linked knowledge filed from it, an encrypted backup |
+| `memex` | `log`, `knowledge`, `retro` | Memory that writes itself: a session log from transcripts, linked knowledge filed from it, an encrypted backup; `/retro`, a weekly report on what slowed sessions down |
 | `memo` | `todo`, `note` | Each folder's open items in a managed `TODO.md` (`You`, `Now`, `Next`, `Later`), checked after every edit by a hook; working notes, written only on request, until turned into docs |
 | `debrief` | `debrief` | `/debrief [machine\|<repository>] [period]`: one read-only report: Done (git, GitHub events, transcripts), Running (live sessions), Waiting on you (pull requests, `You` items), and on the machine Health (backup, knowledge, notebooks, user services). Inside a clone, that repository only |
 
@@ -20,7 +20,7 @@ Each works alone; enable the ones you want.
 
 ```
 claude plugin marketplace add nodataxyz/mneme
-claude plugin install memex@mneme     # memory: log, knowledge, backup
+claude plugin install memex@mneme     # memory: log, knowledge, retro, backup
 claude plugin install memo@mneme      # open items and notes
 claude plugin install debrief@mneme   # the report
 ```
@@ -31,7 +31,9 @@ under `enabledPlugins` (`"memo@mneme": true`, …).
 
 `memex` writes its log to `~/log` and its state to `~/.cache/memex/`. It expects
 clones at `~/<Host>/<owner>/<repo>`, or `~/src/<Host>/<owner>/<repo>` (code and
-notes apart); both layouts give the same scopes and log entries.
+notes apart); both layouts give the same scopes and log entries. `retro` needs
+`MEMEX_RETRO_DIR` (the folder its weekly reports go to, e.g. a notebook's), `uv`
+(its summary runs polars through `uv run --script`) and `gitleaks`.
 
 Backup (optional, needs `age` and `zstd`): set `MEMEX_BACKUP_DIR` (a git clone to
 push encrypted archives to) and `MEMEX_BACKUP_RECIPIENTS` (an age recipients file

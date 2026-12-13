@@ -40,3 +40,9 @@ repos:
         language: system
         pass_filenames: false
         files: ^(plugins/debrief/skills/debrief/scripts/.*\.py|plugins/memo/skills/todo/.*|tests/debrief\.sh)$
+      - id: retro
+        name: tests/retro.sh
+        entry: tests/retro.sh
+        language: system
+        pass_filenames: false
+        files: ^(plugins/memex/skills/retro/scripts/.*\.py|tests/retro\.sh)$

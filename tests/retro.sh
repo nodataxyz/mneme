@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Checks retro's extract.py on fixture transcripts in a temporary $HOME, then runs
+# summarize.py on its output (polars through the caller's uv and its cache).
+# Usage: tests/retro.sh     Prints each check; exit 1 on a failure.
+set -euo pipefail
+
+REPO_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
+readonly SCRIPTS="$REPO_DIR/plugins/memex/skills/retro/scripts"
+
+readonly REAL_HOME=$HOME  # uv and its cache, for summarize.py
+HOME=$(mktemp -d)
+export HOME
+trap 'rm -rf -- "$HOME"' EXIT
+
+projects=$HOME/.claude/projects
+main_dir=$projects/-src-GitHub-owner-repo
+mkdir -p "$main_dir/session-a/subagents" "$projects/-tmp-probe"
+
+# Session a: a prompt before the week, then the week's events. Commands and message
+# bodies carry markers that must never reach the output.
+cat >"$main_dir/session-a.jsonl" <<JSONL
+{"type":"user","uuid":"a1","timestamp":"2026-12-01T09:00:00Z","cwd":"$HOME/src/GitHub/owner/repo","message":{"content":"a prompt before the week"}}
+{"type":"user","uuid":"a2","timestamp":"2026-12-10T10:00:00Z","message":{"content":"a prompt in the week"}}
+{"type":"assistant","uuid":"a3","timestamp":"2026-12-10T10:00:05Z","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"pkill -f COMMANDMARKER"}}]}}
+{"type":"user","uuid":"a4","timestamp":"2026-12-10T10:00:06Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"Exit code 144"}]}}
+{"type":"assistant","uuid":"a5","timestamp":"2026-12-10T10:01:00Z","message":{"content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"git diff --bogus"}}]}}
+{"type":"user","uuid":"a6","timestamp":"2026-12-10T10:01:01Z","message":{"content":[{"type":"tool_result","tool_use_id":"t2","is_error":true,"content":"Exit code 129\nusage: git diff"}]}}
+{"type":"assistant","uuid":"a7","timestamp":"2026-12-10T10:02:00Z","message":{"content":[{"type":"tool_use","id":"t3","name":"Bash","input":{"command":"ls ~/GitHub/owner"}}]}}
+{"type":"user","uuid":"a8","timestamp":"2026-12-10T10:02:01Z","message":{"content":[{"type":"tool_result","tool_use_id":"t3","is_error":true,"content":"Exit code 2\nls: cannot access '~/GitHub/owner': No such file or directory"}]}}
+{"type":"assistant","uuid":"a9","timestamp":"2026-12-12T10:00:00Z","message":{"content":[{"type":"tool_use","id":"t4","name":"Bash","input":{"command":"ls ~/GitHub/owner"}}]}}
+{"type":"user","uuid":"a10","timestamp":"2026-12-12T10:00:01Z","message":{"content":[{"type":"tool_result","tool_use_id":"t4","is_error":true,"content":"Exit code 2\nls: cannot access '~/GitHub/owner': No such file or directory"}]}}
+{"type":"user","uuid":"a11","timestamp":"2026-12-12T11:00:00Z","isMeta":true,"origin":{"kind":"peer","from":"uds:/run/peer.sock","name":"Local sender","body":"BODYMARKER"},"message":{"content":"BODYMARKER"}}
+{"type":"user","uuid":"a12","timestamp":"2026-12-12T11:01:00Z","isMeta":true,"origin":{"kind":"peer","from":"bridge:session_x","name":"Remote sender","body":"BODYMARKER"},"message":{"content":"BODYMARKER"}}
+{"type":"user","uuid":"a13","timestamp":"2026-12-12T11:02:00Z","isMeta":true,"origin":{"kind":"peer","from":"a6f7","senderTaskId":"a6f7","body":"BODYMARKER"},"message":{"content":"BODYMARKER"}}
+{"type":"assistant","uuid":"a15","timestamp":"2026-12-12T12:00:00Z","message":{"content":[{"type":"tool_use","id":"t5","name":"Bash","input":{"command":"grep x <<< word\ngit push"}}]}}
+{"type":"user","uuid":"a16","timestamp":"2026-12-12T12:00:01Z","message":{"content":[{"type":"tool_result","tool_use_id":"t5","is_error":true,"content":"<tool_use_error>Blocked: sleep 60 followed by gh</tool_use_error>"}]}}
+{"type":"user","uuid":"a14","timestamp":"2026-12-14T09:00:00Z","message":{"content":"a prompt after the week"}}
+JSONL
+
+cat >"$main_dir/session-a/subagents/agent-1.jsonl" <<'JSONL'
+{"type":"user","uuid":"s0","isSidechain":true,"timestamp":"2026-12-10T10:04:00Z","message":{"content":"Do not edit files: the parent's task"}}
+{"type":"assistant","uuid":"s1","timestamp":"2026-12-10T10:05:00Z","message":{"content":[{"type":"tool_use","id":"s2","name":"Bash","input":{"command":"cat missing"}}]}}
+{"type":"user","uuid":"s3","timestamp":"2026-12-10T10:05:01Z","message":{"content":[{"type":"tool_result","tool_use_id":"s2","is_error":true,"content":"Exit code 1\ncat: missing: No such file or directory"}]}}
+JSONL
+
+# Session b: events in the week, but last modified before it: never opened.
+cat >"$main_dir/session-b.jsonl" <<'JSONL'
+{"type":"user","uuid":"b1","timestamp":"2026-12-10T10:00:00Z","message":{"content":"never read"}}
+JSONL
+touch -d 2026-12-01T00:00:00Z "$main_dir/session-b.jsonl"
+
+# Session c: started under /tmp, a test session.
+cat >"$projects/-tmp-probe/session-c.jsonl" <<'JSONL'
+{"type":"user","uuid":"c1","timestamp":"2026-12-10T10:00:00Z","cwd":"/tmp/probe","message":{"content":"a test prompt"}}
+JSONL
+
+failures=0
+check() {  # check <description> <expected> <actual>
+  if [[ $2 == "$3" ]]; then
+    echo "ok   $1"
+  else
+    echo "FAIL $1: expected '$2', got '$3'"
+    failures=$((failures + 1))
+  fi
+}
+count() {  # count <output dir> <jq filter>: matching records
+  jq -c "select($2)" "$1/records.jsonl" | wc -l | tr -d ' '
+}
+
+out=$HOME/out
+"$SCRIPTS/extract.py" --week 2026-W50 --out "$out" 2>/dev/null
+check "week's prompts only" 1 "$(count "$out" '.kind == "prompt" and .session == "session-a"')"
+check "killed by a signal" 1 "$(count "$out" '.category == "exit:signal" and .exit_code == 144')"
+check "exit 129 is not a signal" 1 "$(count "$out" '.category == "exit:other" and .exit_code == 129')"
+check "old layout before the move" 1 "$(count "$out" '.category == "exit:missing_path"')"
+check "old layout after the move" 1 "$(count "$out" '.category == "exit:stale_layout_path"')"
+check "peers: local and remote" "bridge:Remote sender,uds:Local sender" \
+  "$(jq -r 'select(.kind == "peer") | "\(.category):\(.target)"' "$out/records.jsonl" | sort | paste -sd,)"
+check "no subagents by default" 0 "$(count "$out" '.agent == "sub"')"
+check "old file not opened" 0 "$(jq -c 'select(.session == "session-b")' "$out/sessions.jsonl" | wc -l | tr -d ' ')"
+check "/tmp session is a test" cwd-under-/tmp \
+  "$(jq -r 'select(.session == "session-c") | .test' "$out/sessions.jsonl")"
+check "no command text or body" 0 "$(cat "$out"/*.jsonl | grep -c -e COMMANDMARKER -e BODYMARKER || true)"
+
+"$SCRIPTS/extract.py" --since 2026-12-07 --until 2026-12-13 --subagents --out "$out" 2>/dev/null
+check "--subagents adds them" 1 "$(count "$out" '.agent == "sub" and .category == "exit:missing_path"')"
+check "a subagent's task is no prompt" 0 "$(count "$out" '.agent == "sub" and (.kind == "prompt" or .kind == "correction_cue")')"
+check "harness block has its category" 1 "$(count "$out" '.category == "harness_blocked"')"
+check "here-string keeps later commands" 1 "$(count "$out" '.kind == "call" and .sig == "grep | git push"')"
+
+summary=$(HOME=$REAL_HOME "$SCRIPTS/summarize.py" "$out")
+check "summary has the counts table" 1 "$(grep -c '^### Counts by kind and signature' <<<"$summary")"
+check "summary lists the flagged spots" 1 "$(grep -c '^### Flagged spots' <<<"$summary")"
+
+((failures == 0)) || { echo "$failures check(s) failed"; exit 1; }
