@@ -20,6 +20,14 @@ BACKUP_DIR="${MEMEX_BACKUP_DIR:-}"         # git clone receiving the encrypted a
 BACKUP_RECIPIENTS="${MEMEX_BACKUP_RECIPIENTS:-}"  # age recipients file (public keys)
 WRITER_GUARD=MEMEX_LOG_WRITER              # set in the writer's own claude run
 
+# Stores still in an older layout: writing now would start empty ones under
+# ~/memex beside them, and the migration could no longer run.
+if [[ -e $HOME/log/entries.jsonl || -d $HOME/knowledge/.git || -d $MEMEX_DIR/.git ]]; then
+  echo "memex: stores in an older layout: run mneme's migrate/memex-dir.sh" \
+    "(migrate/memex.sh first if ~/memex is a git repository)" >&2
+  exit 1
+fi
+
 # Where clones live, deepest first: ~/src/<Host>/<owner>/<repo> (code and notes
 # apart), or ~/<Host>/<owner>/<repo>.
 CLONE_ROOTS=("$HOME/src" "$HOME")

@@ -546,9 +546,11 @@ filing knowledge.
   done
   ```
 
-  Archives from before the move to `~/memex` (see Migration) also hold `log/` and
-  `knowledge/` at the home's root; later archives hold all of them again under
-  `memex/`: delete the restored `~/log` and `~/knowledge`.
+  Archives from before the move to `~/memex` (see Migration) hold older layouts:
+  `log/` and `knowledge/` at the home's root, or the knowledge store itself at
+  `memex/`. The archives after the move hold every store again under
+  `memex/{log,knowledge,retro}`: once all are restored, delete `~/log`,
+  `~/knowledge` and everything else in `~/memex`.
 
 ## Migration
 
@@ -557,7 +559,9 @@ From the previous layout, once per host, with the scripts in `migrate/`.
 - `memex-dir.sh`: `~/log` → `~/memex/log`, `~/knowledge` → `~/memex/knowledge`, so
   memex's stores share one folder with `retro`'s reports (`~/memex/retro`). A
   rename leaves the files' ctime as it was, so it touches their ctime (`chmod`)
-  and the next backup packs them again under their new paths.
+  and the next backup packs them again under their new paths. Order: stop the
+  sessions, migrate, update the plugin, restart; memex refuses to write while a
+  store is in an older layout.
 - `memex.sh`: `~/memex` → `~/knowledge`; `~/.cache/recall/` → `~/.cache/memex/`,
   with the `memex-filed` and `memex-dreamed` markers renamed `knowledge-*`; the
   store's rules refreshed and committed. Then `RECALL_BACKUP_*` → `MEMEX_BACKUP_*`
