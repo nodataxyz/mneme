@@ -546,17 +546,18 @@ filing knowledge.
   done
   ```
 
-  Archives from before the move to `~/memex` (see Migration) hold `log/` and
-  `knowledge/` at the home's root: run `migrate/memex-dir.sh` after restoring.
+  Archives from before the move to `~/memex` (see Migration) also hold `log/` and
+  `knowledge/` at the home's root; later archives hold all of them again under
+  `memex/`: delete the restored `~/log` and `~/knowledge`.
 
 ## Migration
 
 From the previous layout, once per host, with the scripts in `migrate/`.
 
 - `memex-dir.sh`: `~/log` → `~/memex/log`, `~/knowledge` → `~/memex/knowledge`, so
-  memex's stores share one folder with `retro`'s reports (`~/memex/retro`). It
-  clears the backup marker: a rename leaves the files' ctime as it was, and the
-  next backup must pack them again under their new paths.
+  memex's stores share one folder with `retro`'s reports (`~/memex/retro`). A
+  rename leaves the files' ctime as it was, so it touches their ctime (`chmod`)
+  and the next backup packs them again under their new paths.
 - `memex.sh`: `~/memex` → `~/knowledge`; `~/.cache/recall/` → `~/.cache/memex/`,
   with the `memex-filed` and `memex-dreamed` markers renamed `knowledge-*`; the
   store's rules refreshed and committed. Then `RECALL_BACKUP_*` → `MEMEX_BACKUP_*`

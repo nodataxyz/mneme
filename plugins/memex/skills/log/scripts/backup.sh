@@ -46,7 +46,7 @@ recover_interrupted_run() {
 
 # Archive paths are relative to $HOME, so a restore works under any home.
 sources=()
-for dir in "$TRANSCRIPTS_DIR" "$LOG_DIR" "$KNOWLEDGE_DIR" "$RETRO_DIR"; do
+for dir in "$TRANSCRIPTS_DIR" "$MEMEX_DIR"; do
   [[ -d $dir ]] || continue
   [[ $dir == "$HOME"/* ]] || fail "$dir is outside $HOME"
   sources+=("${dir#"$HOME"/}")

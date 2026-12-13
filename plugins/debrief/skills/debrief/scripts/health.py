@@ -24,7 +24,8 @@ from pathlib import Path
 
 # memex's paths, owned by its log/scripts/common.sh and knowledge/scripts/dream.sh.
 LOG_ENTRIES = Path.home() / "memex/log/entries.jsonl"
-KNOWLEDGE_DIR = Path.home() / "memex/knowledge"
+KNOWLEDGE = "~/memex/knowledge"
+KNOWLEDGE_DIR = Path(KNOWLEDGE).expanduser()
 DREAM_PROPOSALS = KNOWLEDGE_DIR / ".dream/proposals.json"
 MEMEX_STATE = "~/.cache/memex/log"
 LAST_BACKUP_FILE = Path(MEMEX_STATE, "last-backup").expanduser()
@@ -71,9 +72,7 @@ def check_knowledge_writes() -> list[str]:
         return [f"not read: {why}"]
     count = len(output.splitlines())
     if count:
-        return [
-            f"{count} failed or interrupted, in `git -C ~/memex/knowledge stash list`"
-        ]
+        return [f"{count} failed or interrupted, in `git -C {KNOWLEDGE} stash list`"]
     return ["ok"]
 
 
@@ -160,7 +159,7 @@ def collect_health() -> list[str]:
     """The Health section: one `- <check>: <state>` line per finding."""
     # Why the store or tool a check needs is absent; None when it is there.
     no_knowledge = (
-        None if (KNOWLEDGE_DIR / ".git").exists() else "no ~/memex/knowledge store"
+        None if (KNOWLEDGE_DIR / ".git").exists() else f"no {KNOWLEDGE} store"
     )
     no_folio = None if shutil.which("folio") else "folio is not installed"
     no_systemd = None if shutil.which("systemctl") else "no systemctl on this host"

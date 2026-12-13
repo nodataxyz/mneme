@@ -43,11 +43,13 @@ moved=false
 move_once "$HOME/log" "$BASE/log" && moved=true
 move_once "$HOME/knowledge" "$BASE/knowledge" && moved=true
 
-# A rename keeps the files' ctime, so an incremental backup would never pack them
-# under their new paths: the next backup packs everything.
-if $moved && [[ -e $STATE/last-backup ]]; then
-  rm -- "$STATE/last-backup"
-  echo "migrate: backup marker cleared; the next backup is a full one"
+# A rename keeps the files' ctime, so the incremental backup would never pack them
+# under their new paths. chmod updates ctime only: the next backup packs them.
+if $moved; then
+  for store in "$BASE/log" "$BASE/knowledge"; do
+    [[ -d $store ]] && find "$store" -type f -exec chmod u+r {} +
+  done
+  echo "migrate: the next backup packs the moved stores under their new paths"
 fi
 
 # The store's rules name its path; refresh them, committed, since the next
