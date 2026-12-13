@@ -361,7 +361,8 @@ def repo_key(cwd: str | None) -> str | None:
     if not cwd:
         return None
     p = Path(cwd)
-    if str(p).startswith("/tmp") and not p.is_relative_to(HOME):  # a home may be in /tmp
+    # A home may be under /tmp (tests): its sessions are not /tmp ones.
+    if str(p).startswith("/tmp") and not p.is_relative_to(HOME):
         return "/tmp"
     for root in CLONE_ROOTS:
         try:
