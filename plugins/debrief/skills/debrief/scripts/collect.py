@@ -309,6 +309,8 @@ def find_repo_root(folder: str) -> Path | None:
 
 def find_clones(argument: str) -> list[Path]:
     """The clones <argument> names: a path, `<owner>/<name>` or `<name>`."""
+    if not argument:
+        raise UsageError("an empty repository name")
     # A path starts with ~, /, . or ..; a name like .github does not.
     if argument.startswith("~") or argument.partition("/")[0] in ("", ".", ".."):
         root = find_repo_root(str(Path(argument).expanduser()))
@@ -327,10 +329,11 @@ def find_clones(argument: str) -> list[Path]:
 
 
 def is_clone(path: Path) -> bool:
-    """A main checkout (not a folder or worktree inside one), not inside a hidden
-    folder, and not a folio notebook store."""
-    # Its folders, not its own name: a .github repository is a clone like any other.
-    folders = path.parent.relative_to(Path.home().resolve()).parts
+    """A main checkout, outside hidden folders, and not a folio notebook store."""
+    # Its folders under home, not its own name: a .github repository is a clone.
+    # A symlinked clone may resolve outside home: no hidden folder of home then.
+    home = Path.home().resolve()
+    folders = path.parent.relative_to(home).parts if path.is_relative_to(home) else ()
     hidden = any(part.startswith(".") for part in folders)
     is_store = (path / STORE_MARKER).exists()  # a notebook store is a git clone too
     return not hidden and not is_store and find_repo_root(str(path)) == path

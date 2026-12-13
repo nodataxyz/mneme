@@ -169,15 +169,26 @@ exits "two clones of one name" 1 "$COLLECT" project
 exits "inside a clone, its own name despite a namesake" 0 env -C "$clone" "$COLLECT" project
 git init -q "$store"
 exits "a notebook store is not a clone" 1 "$COLLECT" notebooks
-git init -q "$HOME/src/GitHub/nodataxyz/.github"
-check "a dot-named repository by name and owner/name" python3 -I -c '
+for repository in src/GitHub/nodataxyz/.github .cache/nodataxyz/project; do
+  git init -q "$HOME/$repository"
+done
+outside_home=$(mktemp -d)
+git init -q "$outside_home/linked"
+ln -s "$outside_home/linked" "$HOME/src/GitHub/nodataxyz/linked"
+check "lookups: dot-named, hidden folder, symlink outside home, empty folder" \
+  env -C "$clone" python3 -I -c '
 import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-from collect import find_clones
-clone = Path.home() / "src/GitHub/nodataxyz/.github"
-assert find_clones(".github") == find_clones("nodataxyz/.github") == [clone.resolve()]
-' "$(dirname "$COLLECT")"
+from collect import find_clones, find_repo_root
+home = Path.home().resolve()
+assert find_clones(".github") == find_clones("nodataxyz/.github") == [home / "src/GitHub/nodataxyz/.github"]
+assert find_clones("nodataxyz/project") == [home / "GitHub/nodataxyz/project"], "a clone in .cache"
+assert find_clones("linked") == [Path(sys.argv[2]).resolve() / "linked"]
+assert find_repo_root("") is None, "a session without a folder is the current clone"
+' "$(dirname "$COLLECT")" "$outside_home"
+rm -rf -- "$outside_home"
+exits "an empty repository name is a usage error" 64 "$COLLECT" ""
 for word in repo session; do
   exits "the old $word scope is a usage error" 64 "$COLLECT" "$word"
 done
