@@ -14,7 +14,8 @@ store=$work/store
 mkdir -p "$store"/{alpha,beta,gamma,unlisted}
 touch "$store/.folio" "$store"/{alpha,beta,gamma,unlisted}/.notebook
 printf '# Client X\n\n#project #client\n' >"$store/client-x.md"  # a project, no folder
-printf '# A method\n\n#method\n' >"$store/a-method.md"  # reference, not a project
+printf '# A method\n\n#method\n\nIt may become a #project later.\n' >"$store/a-method.md"
+printf '# Client Y\n\n#client\n' >"$store/client-y.md"  # reference, not a project
 
 failures=0
 check() {  # check <description> contains|lacks|exits <expected> <actual>
@@ -86,6 +87,7 @@ cat >"$store/PROJECTS.md" <<'PROJECTS'
 2. beta: Make beta usable in one screen. due 2020-01-01
 3. ghost: A project with no notebook yet.
 4. client-x: A project kept in one note.
+5. client-y: Its note is a client's, not a project's.
 
 ## Paused
 - gamma: waiting for a release.
@@ -95,7 +97,8 @@ PROJECTS
 run_todo projects check "$store/PROJECTS.md"
 check "projects: valid file passes" exits 0 "$status"
 check "projects: past due listed" contains $'Past due:\n  6: 2. beta' "$output"
-check "projects: project without notebook" contains $'Neither a notebook nor a note in '"$store"$':\n  7: ghost' "$output"
+check "projects: project without notebook" contains $'Neither a notebook nor a #project note in '"$store"$':\n  7: ghost' "$output"
+check "projects: a note not tagged #project is no home" contains "  9: client-y" "$output"
 check "projects: a note is a project's home" lacks "client-x" "$output"
 check "projects: unlisted notebook" contains $'Notebooks and #project notes not listed:\n  unlisted' "$output"
 
@@ -148,8 +151,10 @@ cat >"$store/PROJECTS.md" <<'PROJECTS'
    - orphan: after a blank line.
 
 ## Paused
-- gamma: waiting.
+- gamma: waiting. due 2026-13-45
   - later: a paused deliverable. due 2020-01-01
+3. delta: numbered outside Active.
+   - under-delta: still under its project.
 PROJECTS
 run_todo projects check "$store/PROJECTS.md"
 check "deliverables: errors exit 1" exits 1 "$status"
@@ -159,8 +164,10 @@ check "deliverables: bad tag" contains ":11: expected an indented" "$output"
 check "deliverables: not after a blank line" contains ":13: deliverable without its project's line above it" "$output"
 check "deliverables: past due in Active" contains $'Past due:\n  6: alpha/client-a' "$output"
 check "deliverables: paused not past due" lacks "gamma/later" "$output"
+check "projects: a paused project's date is checked" contains ":16: not a date: due 2026-13-45" "$output"
+check "deliverables: under a rejected project line, no second error" lacks ":19: deliverable without" "$output"
 
-sed -i '8,13d' "$store/PROJECTS.md"
+sed -i '8,13d; s/ due 2026-13-45//; /^3\. delta/,$d' "$store/PROJECTS.md"
 run_todo projects check "$store/PROJECTS.md"
 check "deliverables: valid file passes" exits 0 "$status"
 
@@ -184,6 +191,8 @@ check "tags: passes" exits 0 "$status"
 check "tags: unknown tag listed" contains \
   $'Tags naming no deliverable in PROJECTS.md:\n  9: [client-c]' "$output"
 check "tags: another project's deliverable is known" lacks "[later]" "$output"
+check "tags: checked from a relative path too" contains "9: [client-c]" \
+  "$(cd "$store/alpha" && "$TODO_SCRIPT" check TODO.md 2>&1)"
 check "tags: known tags, links and ticked items not listed" lacks "client-a]"$'\n' "${output#*PROJECTS.md:}"
 check "tags: ticked item's tag not listed" lacks "client-z" "${output#*PROJECTS.md:}"
 check "tags: a future month is not past due" lacks "Past due:" "$output"

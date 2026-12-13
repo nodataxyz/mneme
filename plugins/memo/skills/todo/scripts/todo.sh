@@ -163,12 +163,26 @@ is_past_due() {
   [[ $due_date < $TODAY ]]
 }
 
+# True when reference note $1's kind tags, the first line after its "# " title that is
+# not blank, include #project: its text may mention the tag without being one.
+is_project_note() {
+  local line is_after_title=false
+  while IFS= read -r line || [[ -n $line ]]; do
+    if $is_after_title && [[ -n ${line//[[:space:]]/} ]]; then
+      [[ $line =~ $PROJECT_TAG ]]
+      return
+    fi
+    [[ $line != "# "* ]] || is_after_title=true
+  done <"$1"
+  return 1
+}
+
 # Appends to unknown_tags "<line>: [<tag>]" for each "<line>:<tag>" of $2… whose tag is
 # no deliverable in the PROJECTS.md of the store holding TODO.md $1; none in no store.
 find_unknown_tags() {
   local projects_file line tagged
   local -A known=()
-  projects_file=$(projects_path_of "$(dirname "$1")") || return 0
+  projects_file=$(projects_path_of "$(dirname "$(readlink -f "$1")")") || return 0
   shift
   if [[ -f $projects_file ]]; then
     while IFS= read -r line || [[ -n $line ]]; do
@@ -266,6 +280,7 @@ check_projects() {
     line_number=$((line_number + 1))
     ((line_number <= 2)) && continue # the marker and the title, checked above
     name=""
+    [[ ! $line =~ ^[[:space:]]+$ ]] || line=""  # spaces only: a blank line
     [[ $line == [[:space:]]* ]] || project=""  # deliverables follow their project
     case $line in
       "") ;;
@@ -312,20 +327,27 @@ check_projects() {
           report_error "$line_number" 'expected "- <name>: <goal>"'
         else
           name=${BASH_REMATCH[1]}
+          is_past_due "$line_number" "${BASH_REMATCH[2]}" || true  # its date checked, not listed
         fi
         ;;
       *)
         report_error "$line_number" 'expected "## <Section>", a project, its deliverables or a blank line'
         ;;
     esac
-    [[ -n $name ]] || continue
+    if [[ -z $name ]]; then
+      # A project line already reported: its deliverables still have their project.
+      [[ $line != [0-9]* && $line != "- "* ]] || project="(line $line_number)"
+      continue
+    fi
     project=$name
     if [[ -n ${listed[$name]:-} ]]; then
       report_error "$line_number" "$name already listed on line ${listed[$name]}"
     else
       listed[$name]=$line_number
-      [[ -e $store/$name/$NOTEBOOK_MARKER || -f $store/$name.md ]] \
-        || without_home+=("$line_number: $name")
+      if [[ ! -e $store/$name/$NOTEBOOK_MARKER ]] &&
+        ! { [[ -f $store/$name.md ]] && is_project_note "$store/$name.md"; }; then
+        without_home+=("$line_number: $name")
+      fi
     fi
   done <"$checked_file"
 
@@ -335,11 +357,11 @@ check_projects() {
     name=${name##*/}
     name=${name%.md}
     [[ -z ${listed[$name]:-} ]] || continue
-    [[ $home == *"/$NOTEBOOK_MARKER" ]] || grep -qE "$PROJECT_TAG" "$home" || continue
+    [[ $home == *"/$NOTEBOOK_MARKER" ]] || is_project_note "$home" || continue
     unlisted+=("$name")
   done
   print_list "Past due:" "${past_due_projects[@]}"
-  print_list "Neither a notebook nor a note in $store:" "${without_home[@]}"
+  print_list "Neither a notebook nor a #project note in $store:" "${without_home[@]}"
   print_list "Notebooks and #project notes not listed:" "${unlisted[@]}"
   finish_check
 }
