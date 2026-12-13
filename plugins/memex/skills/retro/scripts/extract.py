@@ -566,9 +566,8 @@ def extract_file(
                     target=inp.get("subagent_type") if name == "Agent" else None,
                 )
             content = msg.get("content") or []
-            if isinstance(content, list) and not any(
-                part.get("type") == "tool_use" for part in content
-            ):
+            types = {part.get("type") for part in content if isinstance(part, dict)}
+            if "text" in types and "tool_use" not in types:
                 last_turn_line = n  # an answer calling nothing: the turn's end
             last_activity = ts or last_activity
         elif typ == "user":
