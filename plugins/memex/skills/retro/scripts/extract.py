@@ -31,6 +31,8 @@ HOME = str(Path.home())
 TRANSCRIPTS = Path.home() / ".claude" / "projects"
 CLONE_ROOTS = [Path.home() / "src", Path.home()]  # both layouts, as memex's log
 HOSTS = ("GitHub", "Forgejo", "Codeberg")
+# A session's address schemes, local and remote (ARCHITECTURE.md, Typed prompts).
+SESSION_SCHEMES = ("uds", "bridge")
 # dixie's clones moved from ~/<Host>/ to ~/src/<Host>/ on this day. A path in the
 # old layout is stale after it, and only in a home with no ~/<Host>/ left.
 LAYOUT_MOVE = datetime(2026, 12, 11, tzinfo=UTC)
@@ -606,11 +608,11 @@ def extract_file(
             sender = r.get("origin") or {}
             origin = sender.get("kind")
             if origin == "peer":
-                # Another session's message, from `uds:` (local) or `bridge:`
-                # (remote): its sender's name and the time, never the body. A
-                # subagent's hand-back (senderTaskId) is not another session.
-                if not sender.get("senderTaskId"):
-                    scheme = str(sender.get("from") or "?").partition(":")[0]
+                # Another session's message (ARCHITECTURE.md, Typed prompts:
+                # relayed): its sender's name and the time, never the body. A
+                # subagent's hand-back, a bare agent id, is not another session.
+                scheme, is_address, _ = str(sender.get("from") or "").partition(":")
+                if is_address and scheme in SESSION_SCHEMES:
                     name = redact(str(sender.get("name") or "?"), 60)
                     emit("peer", ts, n, category=scheme, target=name)
                 continue

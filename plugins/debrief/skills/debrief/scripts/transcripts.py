@@ -11,11 +11,11 @@ SHORT_SESSION = timedelta(minutes=2)
 # A prompt's origins (ARCHITECTURE.md, Typed prompts): typed by the user, or
 # relayed, sent by another Claude session (a task from ~/ops).
 TYPED, RELAYED = "human", "peer"
-# A relayed prompt's sender: a session on this machine or a remote one. A subagent's
-# hand-back is a peer message too, its sender a bare agent id: not a prompt.
+# A relayed prompt's sender, a session's address (a subagent's hand-back has none).
 SESSION_SENDERS = ("uds:", "bridge:")
-# The markers a prompt's line holds: lines without one are not parsed.
-PROMPT_MARKERS = (f'"{TYPED}"', f'"{RELAYED}"')
+# The markers a prompt's line holds (its origin's kind): lines without one are not
+# parsed.
+TYPED_MARKER, RELAYED_MARKER = '"human"', '"peer"'
 
 
 def parse_timestamp(text: str) -> datetime:
@@ -103,7 +103,9 @@ def read_start(path: Path, clones: set[Path]) -> tuple[Path, datetime] | None:
             is_needed = (
                 start is None
                 or (root is None and '"cwd"' in line)
-                or (not is_prompted and any(m in line for m in PROMPT_MARKERS))
+                or (
+                    not is_prompted and (TYPED_MARKER in line or RELAYED_MARKER in line)
+                )
             )
             if not is_needed:  # most lines: tool calls and results, left unparsed
                 continue
