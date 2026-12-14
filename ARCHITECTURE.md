@@ -79,8 +79,8 @@ notebooks and no memory enables `memo` only.
   through the log of the session that worked on it.
 - **log → todo**: log entries never hold next steps; open items go to `TODO.md`.
 - **knowledge → you**: consolidation proposals stay in the knowledge store,
-  listed by `/knowledge dream` and counted by `/debrief`'s Health. knowledge
-  writes no `TODO.md`: its global layer has no project.
+  listed by `/knowledge dream` and counted in `/debrief`'s Waiting on you.
+  knowledge writes no `TODO.md`: its global layer has no project.
 - **The `TODO.md` format is an interface** owned by memo's `todo` (see todo);
   `debrief` reads it, never copies it.
 

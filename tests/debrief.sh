@@ -229,8 +229,8 @@ output=$(DEBRIEF_USER_LOGIN='' signed_out "$COLLECT" 2>&1) || true
 check "no user login: said in its group" \
   contains $'## Review requested from you\n- not set up: DEBRIEF_USER_LOGIN is not set'
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
-check "no owners: the section says so and reads nothing" \
-  contains $'# Waiting on you\n- not set up: DEBRIEF_OWNERS is not set\n# Health'
+check "no owners: the section says so, the open proposals still wait" \
+  contains $'# Waiting on you\n- not set up: DEBRIEF_OWNERS is not set\n## Knowledge proposals, waiting for your decision\n- 2 open (global 1, nodataxyz 1)'
 output=$(DEBRIEF_OWNERS='' MEMEX_BACKUP_DIR='' signed_out "$COLLECT" 2>&1) || true
 check "no backup setting: not set up" \
   contains "- backup: not set up: no MEMEX_BACKUP_DIR, memex's stores and auto memory exist only on this host"
@@ -340,6 +340,7 @@ from projects import days_since
 now = datetime(2026, 1, 2, 0, 5).astimezone()
 assert days_since(datetime(2026, 1, 1, 23, 55).astimezone(), now) == 1
 assert days_since(datetime(2026, 1, 2, 0, 1).astimezone(), now) == 0
+assert days_since(datetime(2026, 1, 3, 9, 0).astimezone(), now) == 0, "a clock ahead"
 ' "$(dirname "$COLLECT")"
 check "at risk: a paused project's items wait with it" screen_lacks "Held back"
 check "projects: a notebook of another store's layout shown too" contains "## nodataxyz · $HOME/notes/nodataxyz/notebooks"

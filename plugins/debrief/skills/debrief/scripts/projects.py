@@ -118,7 +118,8 @@ class Project:
 
 def days_since(moment: datetime, now: datetime) -> int:
     """Calendar days from moment to now, in now's time zone: yesterday evening is 1."""
-    return (now.date() - moment.astimezone(now.tzinfo).date()).days
+    days = (now.date() - moment.astimezone(now.tzinfo).date()).days
+    return max(0, days)  # a commit dated ahead (another clock) is today's
 
 
 def parse_due(text: str) -> tuple[str, date | None]:

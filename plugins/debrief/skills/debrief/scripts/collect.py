@@ -656,13 +656,11 @@ def read_github_names(root: Path | None) -> set[str] | None:
         ) from None
 
 
-def render_done(
-    root: Path | None,
-    names: set[str] | None,
-    window: Window,
-    groups: dict[Path | None, list[Session]],
-) -> list[str]:
+def render_done(root: Path | None, names: set[str] | None, window: Window) -> list[str]:
     """The Done section: the period's work, by repository."""
+    groups: dict[Path | None, list[Session]] = group_by_repo(read_sessions(window))
+    if root:
+        groups = {root: groups.get(root, [])}  # its sessions only, or none
     lines = [
         (
             f"# Done, {root or MACHINE}, "
@@ -690,10 +688,7 @@ def collect(argv: list[str]) -> str:
     window = parse_period(period_words, date.today())
     names = read_github_names(root)  # None: every repository
     if root or is_detail:
-        groups: dict[Path | None, list[Session]] = group_by_repo(read_sessions(window))
-        if root:
-            groups = {root: groups.get(root, [])}  # its sessions only, or none
-        first = ("# Done", lambda: render_done(root, names, window, groups))
+        first = ("# Done", lambda: render_done(root, names, window))
     else:
         first = ("# Projects", collect_projects)
     sections = [
