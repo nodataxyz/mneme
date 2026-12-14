@@ -40,7 +40,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-from health import run_command
+from health import collect_open_proposals, run_command
 
 # An owner's notebook stores, as folio finds them: ~/<host>/<owner>/notebooks beside
 # the clones, ~/notes/<owner>/notebooks in its layout by role; folio marks each one.
@@ -268,4 +268,12 @@ def collect_waiting(root: Path | None, names: set[str]) -> list[str]:
         if qualifiers
         else ["- not set up: no GitHub remote of DEBRIEF_OWNERS"]
     )
-    return [header, *pull_request_lines, "## You items in the notebooks", *todo_lines]
+    # dixie's own knowledge store: the machine's report only.
+    proposal_lines = [] if root else collect_open_proposals()
+    return [
+        header,
+        *pull_request_lines,
+        "## You items in the notebooks",
+        *todo_lines,
+        *proposal_lines,
+    ]

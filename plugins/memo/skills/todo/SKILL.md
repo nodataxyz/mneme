@@ -82,8 +82,8 @@ exit 2, relay its message and stop: it names the command to run (`/todo init`,
 An owner's projects are computed, not listed by hand: every notebook folder of its
 notebook store (a repository, a tool) and every reference note `<name>.md` tagged
 `#project` at the store's root (a project with no folder: a client's, a research
-project; written with `/note reference <name>`). `/debrief` finds them, their activity
-and order (nearest deadline, then latest activity), and shows them by name.
+project; written with `/note reference <name>`). `/debrief` finds them and shows
+them.
 
 `PROJECTS.md`, at the root of the store (`projects` commands default to the store
 holding the current folder's notebook; a local `notes/` has none), holds only what no

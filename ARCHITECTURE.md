@@ -407,7 +407,7 @@ history records them.
   with a tag), and tasks (`TODO.md` items: tagged with a deliverable, or the project's
   ongoing work). A task may work for another project's deliverable in the same store.
   Projects are computed, not listed: debrief finds them in the store, with their
-  activity and order (nearest deadline, then latest activity); `PROJECTS.md`
+  activity and order; `PROJECTS.md`
   holds only what no data shows: deliverables and deadlines, recorded by the session
   that hears them, and pauses and Done, on the user's word.
 - When adding an item, the user may name an existing note to link. todo never
@@ -444,7 +444,7 @@ knowledge is derived. `folio check` flags only folders there.
 ## debrief
 
 One read-only report on where dixie stands. On the machine, one screen by default:
-Projects, Needs you (the top of Waiting on you, and open knowledge proposals), At
+Projects, Needs you (the top of Waiting on you, open knowledge proposals included), At
 risk (with Health's other problems), Running; `detail`, or one repository, gives
 Done instead of Projects and At risk.
 One script, `skills/debrief/scripts/collect.py`, prints the sections as a compact
@@ -466,8 +466,8 @@ skills/debrief/
 | At risk | deliverables due within 7 days with open tasks, past-due projects, deliverables and items, projects listed Active quiet for 7 days, a workflow's failed latest run on a shown project's default branch, `PROJECTS.md` lines naming no home | the same, `gh run list` |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
 | Running | live sessions: folder, kind, status, tmux pane, ages, latest recap | `claude agents --json`, the process tree, transcripts |
-| Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the `You` items of the owners' `TODO.md` files | `gh search prs`, the notebook stores |
-| Health | memex's stores in an older layout (then the checks of a store not moved yet are left out), backup age, stashed knowledge writes, open or failed dream proposals, approved ones an apply left, `folio check`, `folio-sync`, failed user units | memex's state, `~/memex/knowledge`, folio, `systemctl --user` |
+| Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the `You` items of the owners' `TODO.md` files; on the machine, open dream proposals | `gh search prs`, the notebook stores, `~/memex/knowledge` |
+| Health | memex's stores in an older layout (then the checks of a store not moved yet are left out), backup age, stashed knowledge writes, failed dream proposals, approved ones an apply left, `folio check`, `folio-sync`, failed user units | memex's state, `~/memex/knowledge`, folio, `systemctl --user` |
 
 - **Two scopes: the machine or one repository.** A repository is named
   (`<name>`, `<owner>/<name>` or a path, looked up in both home layouts) or is

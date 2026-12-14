@@ -1,6 +1,6 @@
 ---
 name: debrief
-description: One read-only report on dixie. On the machine, one screen - Projects (each owner's active projects, computed from the notebook stores, grouped by when they were last worked on, with open items and deliverables), Needs you (the top pull requests and TODO questions and actions waiting on the user), At risk (deadlines, past-due items, quiet projects, failed CI, health problems), Running (the Claude sessions running now); with detail, or for one repository, Done (what was done, from git, GitHub events and Claude Code transcripts) instead of Projects. Use when the user asks what was done, what is running, what is waiting on them or their next steps, for a debrief, a status (of the machine or of one repository), or a summary of a day or week. Arguments, all optional - machine or a repository (<name>, <owner>/<name> or a path; default: the clone of the current folder, else the machine; inside a clone, only that clone), then a period for Done (today, yesterday, week, YYYY-MM-DD, or YYYY-MM-DD to YYYY-MM-DD; default today; on the machine it gives the detail), then detail for the full report.
+description: One read-only report on dixie. On the machine, one screen - Projects (each owner's active projects, computed from the notebook stores, grouped by when they were last worked on, with open items and deliverables), Needs you (the top pull requests, open knowledge proposals and TODO questions and actions waiting on the user), At risk (deadlines, past-due items, quiet projects, failed CI, health problems), Running (the Claude sessions running now); with detail, or for one repository, Done (what was done, from git, GitHub events and Claude Code transcripts) instead of Projects and At risk. Use when the user asks what was done, what is running, what is waiting on them or their next steps, for a debrief, a status (of the machine or of one repository), or a summary of a day or week. Arguments, all optional - machine or a repository (<name>, <owner>/<name> or a path; default: the clone of the current folder, else the machine; inside a clone, only that clone), then a period for Done (today, yesterday, week, YYYY-MM-DD, or YYYY-MM-DD to YYYY-MM-DD; default today; on the machine it gives the detail), then detail for the full report.
 argument-hint: "[machine|<repository>] [period] [detail]"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/collect.py *)
 ---
@@ -55,15 +55,14 @@ At most one screen: one line per item, nothing the sections below do not ask for
 **Projects**: the owners in the collected order, each with its lines as collected.
 
 **Needs you**: at most 5 from Waiting on you: pull requests first (review requested,
-then approved, then waiting for the go), then Health's open knowledge proposals as one
-item (`/knowledge dream [owner]`), then the `You` items, questions first, the
+then approved, then waiting for the go), then the knowledge proposals' group as one
+item, then the `You` items, questions first, the
 shown projects' items in the Projects order, then the others' (quiet or paused
 projects still ask). Group a repository's Dependabot pull requests
 into one item. Then the count left out. Nothing waiting: say so in one line.
 
 **At risk**: the At risk lines, then the problems of Health (the lines not `ok`,
-grouped as in the Detail's Health; open proposals are in Needs you, failed ones
-here). Nothing: `Nothing at risk.`
+grouped as in the Detail's Health). Nothing: `Nothing at risk.`
 
 **Running**: as in the Detail, one line each.
 

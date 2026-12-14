@@ -19,8 +19,8 @@ Per project, read-only:
 
 Shown: listed Active, or with activity in the last ACTIVE_DAYS days; one line per
 group of last work (today, this week, older), each ordered by nearest deadline (the
-project's or a deliverable's), then latest activity; then the deliverables, the
-quiet and the paused, a line each.
+project's or a deliverable's), then latest activity; then the deliverables by due
+date, the quiet (not shown) and the paused, a line each.
 
 At risk: a deliverable due within DUE_SOON_DAYS days with open tasks; past-due
 projects, deliverables and items; a project the user committed to (listed Active)
@@ -420,12 +420,19 @@ def render_store(
     lines += [
         f"- {group}: {', '.join(names)}" for group, names in groups.items() if names
     ]
+    deliverables = sorted(
+        (
+            (project, deliverable)
+            for project in shown
+            for deliverable in project.deliverables
+        ),
+        key=lambda pair: pair[1].due or date.max,
+    )
     lines += [
         f"- Due: {project.name} › {deliverable.tag}: {deliverable.outcome}"
         f" · {format_due(deliverable.due, now.date())}"
         f" · {deliverable.open_tasks} open tasks"
-        for project in shown
-        for deliverable in project.deliverables
+        for project, deliverable in deliverables
     ]
     risks = [risk for project in shown for risk in assess_risks(project, now)]
     quiet = [p.name for p in projects if not p.section and not p.is_shown(now)]
@@ -466,8 +473,8 @@ def collect_projects() -> list[str]:
         list(pool.map(read_failed_run, [p for p in every if p.is_shown(now)]))
     lines = [
         (
-            f"# Projects, shown: listed Active or active in {ACTIVE_DAYS} d;"
-            " nearest deadline first, then latest activity"
+            f"# Projects, shown: listed Active or active in {ACTIVE_DAYS} d; by last"
+            " work, then nearest deadline, then latest activity; Due: by date"
         )
     ]
     for owner, store, projects in stores:

@@ -131,8 +131,10 @@ check "signed in: every pull request group read" pull_requests_read
 check "stale backup" contains "- backup: last success 3 d ago, see ~/.cache/memex/log/run.log"
 check "stashed knowledge write" \
   contains "- knowledge writes: 1 failed or interrupted, in \`git -C ~/memex/knowledge stash list\`"
-check "open and failed proposals" \
-  contains "- knowledge proposals: 1 approved before today, not applied: the next sweep applies them · 2 open (global 1, nodataxyz 1) · 1 failed to apply"
+check "proposals: Health has the stuck and failed, one line each" contains \
+  $'- knowledge proposals: 1 approved before today, not applied: the next sweep applies them\n- knowledge proposals: 1 failed to apply: `/knowledge dream [owner]`'
+check "proposals: the open wait on you, the last group" contains \
+  $'## Knowledge proposals, waiting for your decision\n- 2 open (global 1, nodataxyz 1): `/knowledge dream [owner]`\n# Health'
 for name in notebooks folio-sync "user services"; do
   check "$name checked and read" grep -q "^- $name: " <<<"$output"
   check "$name neither not set up nor not read" lacks "- $name: not "
@@ -296,6 +298,13 @@ GIT_COMMITTER_DATE=$(date -d '12 days ago' -R) git -C "$tool" commit -q -m "Add 
 git -C "$tool" -c user.name='dependabot[bot]' commit -q --allow-empty -m "Bump a dependency"
 echo "work in progress" >>"$tool/README.md"
 git -C "$tool" stash -q
+# Clones worked on today and 3 days ago.
+for name in fresh recent; do
+  mkdir -p "$store/$name" && touch "$store/$name/.notebook"
+  git init -q "$HOME/src/GitHub/nodataxyz/$name"
+done
+git -C "$HOME/src/GitHub/nodataxyz/fresh" commit -q --allow-empty -m today
+GIT_COMMITTER_DATE=$(date -d '3 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/recent" commit -q --allow-empty -m earlier
 # A quiet clone whose sibling (its name plus "-site") has a session today, and whose
 # notebook changed today.
 mkdir -p "$store/calm"
@@ -312,15 +321,17 @@ check "projects: the PROJECTS.md checks clean" \
   "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" projects check "$store/PROJECTS.md"
 # project's clone has neither commits nor sessions: its notebook's edits do not count.
 check "projects: older, nearest deadline first, with age and open items" contains \
-  $'## nodataxyz · '"$store"$'\n- Older: project (no activity found, 4 open), client-x (10 d), tool (12 d)'
+  $'\n- Older: project (no activity found, 4 open), client-x (10 d), tool (12 d)\n'
 check "projects: a deliverable with its days and tasks" \
   contains "- Due: project › soon: Due soon · due $soon (3 d) · 2 open tasks"
 check "projects: a month counts from its first day" contains "- Due: project › late: Past due · due 2020-01-01 ("
 check "projects: quiet and paused on one line each" \
   contains $'- Quiet: calm, old\n- Paused: held (waiting for a release)'
 # calm's sibling session and notebook edit, tool's bot commit and stash: all today.
-check "projects: sessions of a sibling, notebook edits, bots and the stash are no work" \
-  screen_lacks "- Today:"
+check "projects: today's work only; a sibling's sessions, notebook edits, bots and the stash are no work" \
+  contains $'## nodataxyz · '"$store"$'\n- Today: fresh\n- This week: recent\n- Older:'
+check "projects: Due lines by date, the late one first" \
+  contains $' open tasks\n- Due: project › soon: '
 check "projects: ages count calendar days" python3 -I -c '
 import sys
 from datetime import datetime
