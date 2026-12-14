@@ -60,13 +60,15 @@ words. What moved is the period's; when nothing did, its last activity instead (
 project is quiet only after 7 days: At risk says so, never this line).
 
 **Needs you**: at most 5 from Waiting on you: pull requests first (review requested,
-then approved, then waiting for the go), then the `You` items, questions first, the
+then approved, then waiting for the go), then Health's open knowledge proposals as one
+item (`/knowledge dream [owner]`), then the `You` items, questions first, the
 shown projects' items in the Projects order, then the others' (quiet or paused
 projects still ask). Group a repository's Dependabot pull requests
 into one item. Then the count left out. Nothing waiting: say so in one line.
 
 **At risk**: the At risk lines, then the problems of Health (the lines not `ok`,
-grouped as in the Detail's Health). Nothing: `Nothing at risk.`
+grouped as in the Detail's Health; open proposals are in Needs you, failed ones
+here). Nothing: `Nothing at risk.`
 
 **Running**: as in the Detail, one line each.
 

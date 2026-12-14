@@ -444,8 +444,8 @@ knowledge is derived. `folio check` flags only folders there.
 ## debrief
 
 One read-only report on where dixie stands. On the machine, one screen by default:
-Projects, Needs you (the top of Waiting on you), At risk (with Health's problems),
-Running; `detail`, or one repository, gives Done instead of Projects and At risk.
+Projects, Needs you (the top of Waiting on you, and open knowledge proposals), At
+risk (with Health's other problems), Running; `detail`, or one repository, gives Done instead of Projects and At risk.
 One script, `skills/debrief/scripts/collect.py`, prints the sections as a compact
 dump; the skill turns it into the report.
 
