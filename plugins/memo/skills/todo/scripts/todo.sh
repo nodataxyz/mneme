@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Create or check the files managed by the todo skill: a notebook's TODO.md and a
-# notebook store's PROJECTS.md (projects, ranked, and their deliverables).
+# notebook store's PROJECTS.md (what no data shows about its projects: deliverables,
+# deadlines, pauses, Done).
 #
 # Usage: todo.sh init  [--local|file]     create a TODO.md from the template
 #        todo.sh check [file]             check its format, list what needs acting on
@@ -271,9 +272,9 @@ check_projects() {
   checked_file="$1"
   require_managed "$checked_file" "/todo projects init"
   check_title "$PROJECTS_TITLE"
-  local store line_number=0 active_count=0 line name project="" tag
-  local -A listed=() deliverables=() reported=()
-  local past_due_projects=() without_home=() unlisted=() home
+  local store line_number=0 line name project="" tag
+  local -A listed=() deliverables=()
+  local past_due_projects=() without_home=()
   store=$(dirname "$checked_file")
 
   while IFS= read -r line || [[ -n $line ]]; do
@@ -302,33 +303,17 @@ check_projects() {
         fi
         ;;
       "## "*) enter_section "$line_number" "${line#"## "}" "${PROJECTS_SECTIONS[@]}" ;;
-      [0-9]* | "- "*)
-        [[ -n $section ]] || report_error "$line_number" "project before any section" ;;&
-      [0-9]*)
-        if [[ -z $section ]]; then
-          :
-        elif [[ $section != Active ]]; then
-          report_error "$line_number" "numbered project outside Active (elsewhere: \"- <name>: <goal>\")"
-        elif [[ ! $line =~ ^([0-9]+)\.\ ($NAME):\ (.+)$ ]]; then
-          report_error "$line_number" 'expected "<rank>. <name>: <goal>"'
-        else
-          active_count=$((active_count + 1))
-          ((10#${BASH_REMATCH[1]} == active_count)) \
-            || report_error "$line_number" "Active is numbered 1, 2, 3… in order: expected $active_count"
-          name=${BASH_REMATCH[2]}
-          is_past_due "$line_number" "${BASH_REMATCH[3]}" && past_due_projects+=("$line_number: $line")
-        fi
-        ;;
       "- "*)
         if [[ -z $section ]]; then
-          :
-        elif [[ $section == Active ]]; then
-          report_error "$line_number" 'an active project is numbered: "<rank>. <name>: <goal>"'
+          report_error "$line_number" "project before any section"
         elif [[ ! $line =~ ^-\ ($NAME):\ (.+)$ ]]; then
           report_error "$line_number" 'expected "- <name>: <goal>"'
         else
           name=${BASH_REMATCH[1]}
-          is_past_due "$line_number" "${BASH_REMATCH[2]}" || true  # its date checked, not listed
+          # A paused or done project's date is checked, not listed.
+          if is_past_due "$line_number" "${BASH_REMATCH[2]}" && [[ $section == Active ]]; then
+            past_due_projects+=("$line_number: $line")
+          fi
         fi
         ;;
       *)
@@ -337,7 +322,7 @@ check_projects() {
     esac
     if [[ -z $name ]]; then
       # A project line already reported: its deliverables still have their project.
-      [[ $line != [0-9]* && $line != "- "* ]] || project="(line $line_number)"
+      [[ $line != "- "* ]] || project="(line $line_number)"
       continue
     fi
     project=$name
@@ -353,19 +338,8 @@ check_projects() {
     fi
   done <"$checked_file"
 
-  for home in "$store"/*/"$NOTEBOOK_MARKER" "$store"/*.md; do
-    [[ -e $home && $home != "$checked_file" ]] || continue
-    name=${home%/"$NOTEBOOK_MARKER"}
-    name=${name##*/}
-    name=${name%.md}
-    [[ -z ${listed[$name]:-} && -z ${reported[$name]:-} ]] || continue
-    [[ $home == *"/$NOTEBOOK_MARKER" ]] || is_project_note "$home" || continue
-    unlisted+=("$name")
-    reported[$name]=1  # a notebook and a note of one name: reported once
-  done
   print_list "Past due:" "${past_due_projects[@]}"
   print_list "Neither a notebook nor a #project note in $store:" "${without_home[@]}"
-  print_list "Notebooks and #project notes not listed:" "${unlisted[@]}"
   finish_check
 }
 

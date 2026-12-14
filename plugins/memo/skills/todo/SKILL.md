@@ -1,6 +1,6 @@
 ---
 name: todo
-description: Track the current project's open items in its TODO.md, kept in the folder's folio notebook, outside the repo - init, convert, add, answer, finish, reorder, check and fix - and an owner's projects in order of priority, with their goals, dated deliverables and deadlines, in its notebook store's PROJECTS.md (projects init, add, reorder, pause, finish, check; deliverable add, finish). Use whenever work leaves something open (a todo, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends, when the user asks "what's next", or when they set, reorder, pause or finish a project, a deliverable or a deadline. Acts only on files managed by /todo. Argument, if any, is an optional `@path/TODO.md` (or `@path/PROJECTS.md`) then what to do (e.g. "init", "convert", "add ...", "check", "projects check").
+description: Track the current project's open items in its TODO.md, kept in the folder's folio notebook, outside the repo - init, convert, add, answer, finish, reorder, check and fix - and what no data shows about an owner's projects (deliverables, deadlines, pauses, Done) in its notebook store's PROJECTS.md (record, projects init, pause, resume, finish, check; deliverable finish). Use whenever work leaves something open (a todo, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends, when the user asks "what's next", or when they state a deliverable or a deadline, or pause or finish a project. Acts only on files managed by /todo. Argument, if any, is an optional `@path/TODO.md` (or `@path/PROJECTS.md`) then what to do (e.g. "init", "convert", "add ...", "check", "projects check").
 argument-hint: "[@path/TODO.md] [init|convert|check|fix|add ...|projects ...]"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/todo.sh *), Bash(folio --dir), Read(~/*/*/notebooks/**), Edit(~/*/*/notebooks/**), Write(~/*/*/notebooks/**), Read(~/**/notes/**), Edit(~/**/notes/**), Write(~/**/notes/**)
 ---
@@ -79,19 +79,25 @@ exit 2, relay its message and stop: it names the command to run (`/todo init`,
 
 ## Projects
 
-An owner's projects, in `PROJECTS.md` at the root of its notebook store (beside the
-notebooks; `projects` commands default to the store holding the current folder's
-notebook; a local `notes/` has none). One file per owner: owners stay separate.
+An owner's projects are computed, not listed by hand: every notebook folder of its
+notebook store (a repository, a tool) and every reference note `<name>.md` tagged
+`#project` at the store's root (a project with no folder: a client's, a research
+project; written with `/note reference <name>`). `/debrief` finds them, their activity,
+goal (the repository's README) and order (nearest deadline, then latest activity).
+
+`PROJECTS.md`, at the root of the store (`projects` commands default to the store
+holding the current folder's notebook; a local `notes/` has none), holds only what no
+data shows. One file per owner: owners stay separate.
 
 ```markdown
 <!-- managed by /todo -->
 # Projects
 
 ## Active
-1. alpha: Tools for participatory workshops.
-   - client-a: Client A's workshop, the report exported as PDF. due 2027-01
-   - client-b: Client B's follow-up. due 2027-02-15
-2. beta: Make beta's report fit one screen. due 2026-12-20
+- alpha: Tools for participatory workshops.
+  - client-a: Client A's workshop, the report exported as PDF. due 2027-01
+  - client-b: Client B's follow-up. due 2027-02-15
+- beta: Make beta's report fit one screen. due 2026-12-20
 
 ## Paused
 - gamma: waiting for alpha's release.
@@ -100,39 +106,35 @@ notebook; a local `notes/` has none). One file per owner: owners stay separate.
 - delta: Rulesets on every repository (2026-12-02).
 ```
 
-- A project is named after its home in the store: a notebook folder `<name>/` (a
-  repository, a tool), or a reference note `<name>.md` tagged `#project` at the store's
-  root, beside `PROJECTS.md`, for a project with no folder (a client's, a research
-  project; written with `/note reference <name>`).
-- One line per project: its goal, what "done" means.
+- `- <name>: <goal>`, the name of the project's home: its notebook folder or its
+  reference note. A project has a line only to carry what follows; the others need none.
 - **Deliverables**: an outcome for someone, by a date, with its own tasks; indented
   under its project (`- <tag>: <outcome>`, the tag in lowercase letters, digits and
   `-`, unique in the file), with an optional due date. A finished deliverable is
   deleted, with its tasks; the store's history keeps them.
-- Priority is the order of `Active`, numbered `1.`, `2.`, … in sequence: rank 1 first.
-  No other priority marks.
 - Optional `due YYYY-MM-DD` (or `YYYY-MM`) at the end of a project's or deliverable's
   line.
-- State is the section: `Active`, `Paused` (the line says what it waits for), `Done`
-  (the line ends with the finishing date).
-- `todo.sh projects check` fails on format errors (sections, ranks, duplicate names
-  or tags, deliverables away from their project or under `Done`) and lists, without failing: past-due
-  active projects and deliverables, projects with neither a notebook
-  nor a reference note in the store, and the notebooks and `#project` notes the file
-  does not list. Report those to the user; never
-  create a notebook or add a project to clear them.
+- State is the section: `Active` (shown even when quiet), `Paused` (hidden even when
+  active; the line says what it waits for), `Done` (the line ends with the finishing
+  date). No priority marks: the order is computed.
+- `todo.sh projects check` fails on format errors (sections, duplicate names or tags,
+  deliverables away from their project or under `Done`) and lists, without failing:
+  past-due active projects and deliverables, and projects with neither a notebook nor
+  a reference note in the store. Report those to the user; never create a notebook to
+  clear them.
 
-Operations, each on the user's request only (priorities are theirs):
+Operations:
+- **Record** a deliverable or a deadline as soon as the user states one, in any
+  session: add the project's line under `Active` if it has none (its goal from its
+  README or note), then the deliverable or the date. Say what you recorded.
 - **projects init**: `todo.sh projects init [file]`. Refuses an existing file.
-- **projects add**: a new line in the section the user says (`Active`: at the rank
-  they give, else last), renumbering `Active`.
 - A project's line moves with its deliverables, the indented lines under it.
-- **projects reorder**: move lines in `Active` and renumber. Never reword a goal.
-- **projects pause / resume**: move the line between `Active` and `Paused`, renumbering.
-- **projects finish**: move the line to `Done`, its due date replaced by today's date
+- **projects pause / resume / finish**: only on the user's word. Pause moves the line
+  to `Paused`, with what it waits for; resume moves it back (or deletes it, when it
+  carries nothing). Finish moves it to `Done`, its due date replaced by today's date
   in parentheses, its deliverables finished first (see below): `Done` holds none.
-- **deliverable add / finish**: add the indented line under its project; finish deletes
-  it once its tagged tasks are done or moved (ask the user about the open ones).
+- **deliverable finish**: delete it once its tagged tasks are done or moved (ask the
+  user about the open ones). A project line left carrying nothing is deleted.
 
 Run `projects check` after every edit.
 
@@ -150,7 +152,7 @@ Run `projects check` after every edit.
 - **What's next:** answer in a few lines: the `Now` item, else the first `Next` item;
   the `You` items blocking it, then the other `You` items, questions first; the count of
   remaining `Next` and `Later` items; the past-due items `check` lists. In a store, also
-  this project's rank and its deliverables with their due dates, from `PROJECTS.md`.
+  this project's deliverables with their due dates, from `PROJECTS.md`.
   Nothing open: say so.
 - **Add:** when work leaves something open, add it to the right section before moving
   on. An unanswered question goes under `You` before the session ends.

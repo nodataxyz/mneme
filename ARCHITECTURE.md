@@ -19,7 +19,7 @@ Claude transcripts   raw, append-only, the only source of truth
 
 notes                fleeting: what is being worked out → docs      (authored, memo)
 TODO.md              open items: what is left to do                 (authored, memo)
-PROJECTS.md          priorities: an owner's projects, ranked          (authored, memo)
+PROJECTS.md          what no data shows: deliverables, deadlines      (authored, memo)
 
 debrief              reads transcripts and TODO.md, and git, GitHub, live
                      sessions, the stores' health; writes nothing      (report)
@@ -349,7 +349,7 @@ them on purpose, never through a search of the project.
   <repo>/                     a clone: no notes inside
   notebooks/                  the owner's store: a git clone with a private remote
     .folio                    store marker
-    PROJECTS.md               the owner's projects, ranked
+    PROJECTS.md               deliverables, deadlines, pauses of its projects
     <name>.md                 a reference note: a client, a research project, a tool…
     <repo>/                   the clone's notebook
       .notebook               notebook marker
@@ -402,11 +402,13 @@ history records them.
 - **Projects and deliverables**: one `PROJECTS.md` per owner, at the root of its
   store (owners stay separate), also owned by `todo` (format in its `SKILL.md`).
   Three levels: a project (a notebook, or a reference note tagged `#project` for a
-  project with no folder, such as a client's; ranked by the order of `Active`), its
-  deliverables (dated outcomes, each with a tag), and tasks (`TODO.md` items: tagged
-  with a deliverable, or the project's ongoing work). A task may work for another
-  project's deliverable in the same store. Projects and deliverables change only on
-  the user's request: priorities are theirs.
+  project with no folder, such as a client's), its deliverables (dated outcomes, each
+  with a tag), and tasks (`TODO.md` items: tagged with a deliverable, or the project's
+  ongoing work). A task may work for another project's deliverable in the same store.
+  Projects are computed, not listed: debrief finds them in the store, with their
+  activity, goal and order (nearest deadline, then latest activity); `PROJECTS.md`
+  holds only what no data shows: deliverables and deadlines, recorded by the session
+  that hears them, and pauses and Done, on the user's word.
 - When adding an item, the user may name an existing note to link. todo never
   creates or deletes a note.
 

@@ -72,9 +72,7 @@ run_todo projects init "$store/PROJECTS.md"
 check "projects: init creates" contains "created" "$output"
 run_todo projects check "$store/PROJECTS.md"
 check "projects: template passes" exits 0 "$status"
-check "projects: template lists every notebook as unlisted" contains \
-  $'Notebooks and #project notes not listed:\n  alpha\n  beta\n  gamma\n  unlisted\n  client-x' "$output"
-check "projects: a reference note without #project is no project" lacks "a-method" "$output"
+check "projects: template lists nothing: projects are computed" lacks "alpha" "$output"
 run_todo projects init "$store/PROJECTS.md"
 check "projects: init refuses an existing file" exits 2 "$status"
 
@@ -83,11 +81,11 @@ cat >"$store/PROJECTS.md" <<'PROJECTS'
 # Projects
 
 ## Active
-1. alpha: Deliver alpha v1. due 2099-12-20
-2. beta: Make beta usable in one screen. due 2020-01-01
-3. ghost: A project with no notebook yet.
-4. client-x: A project kept in one note.
-5. client-y: Its note is a client's, not a project's.
+- alpha: Deliver alpha v1. due 2099-12-20
+- beta: Make beta usable in one screen. due 2020-01-01
+- ghost: A project with no notebook yet.
+- client-x: A project kept in one note.
+- client-y: Its note is a client's, not a project's.
 
 ## Paused
 - gamma: waiting for a release.
@@ -96,11 +94,11 @@ cat >"$store/PROJECTS.md" <<'PROJECTS'
 PROJECTS
 run_todo projects check "$store/PROJECTS.md"
 check "projects: valid file passes" exits 0 "$status"
-check "projects: past due listed" contains $'Past due:\n  6: 2. beta' "$output"
+check "projects: past due listed" contains $'Past due:\n  6: - beta' "$output"
 check "projects: project without notebook" contains $'Neither a notebook nor a #project note in '"$store"$':\n  7: ghost' "$output"
 check "projects: a note not tagged #project is no home" contains "  9: client-y" "$output"
 check "projects: a note is a project's home" lacks "client-x" "$output"
-check "projects: unlisted notebook" contains $'Notebooks and #project notes not listed:\n  unlisted' "$output"
+check "projects: an unlisted notebook is fine" lacks "unlisted" "$output"
 
 cat >"$store/PROJECTS.md" <<'PROJECTS'
 <!-- managed by /todo -->
@@ -111,13 +109,10 @@ cat >"$store/PROJECTS.md" <<'PROJECTS'
 - alpha: shipped (2026-12-01).
 
 ## Active
-1. beta: First.
-3. gamma: Skips a rank.
-- unlisted: a bullet in Active.
-2 alpha missing its dot
+1. beta: a numbered line.
+- gamma: fine.
 
 ## Paused
-1. beta: numbered outside Active.
 - alpha listed twice.
 - alpha: twice.
   indented detail
@@ -125,13 +120,10 @@ PROJECTS
 run_todo projects check "$store/PROJECTS.md"
 check "projects: errors exit 1" exits 1 "$status"
 check "projects: section order" contains ':8: section "Active" out of order' "$output"
-check "projects: rank sequence" contains ":10: Active is numbered 1, 2, 3… in order: expected 2" "$output"
-check "projects: bullet in Active" contains ":11: an active project is numbered" "$output"
-check "projects: malformed rank line" contains ':12: expected "<rank>. <name>: <goal>"' "$output"
-check "projects: number outside Active" contains ":15: numbered project outside Active" "$output"
-check "projects: malformed bullet" contains ':16: expected "- <name>: <goal>"' "$output"
-check "projects: duplicate name" contains ":17: alpha already listed on line 6" "$output"
-check "projects: no detail lines" contains ":18: expected" "$output"
+check "projects: a numbered line is no project" contains ':9: expected "## <Section>", a project' "$output"
+check "projects: malformed bullet" contains ':13: expected "- <name>: <goal>"' "$output"
+check "projects: duplicate name" contains ":14: alpha already listed on line 6" "$output"
+check "projects: no detail lines" contains ":15: expected" "$output"
 check "projects: item before any section" contains ":3: project before any section" "$output"
 
 # Deliverables under their project; tasks tagged with them; month-only dates.
@@ -140,12 +132,12 @@ cat >"$store/PROJECTS.md" <<'PROJECTS'
 # Projects
 
 ## Active
-1. alpha: Tools for workshops.
+- alpha: Tools for workshops.
    - client-a: Client A's workshop. due 2020-01
    - client-b: Client B's follow-up. due 2099-02-15
    - client-a: listed twice.
      a detail line
-2. beta: Ongoing work only.
+- beta: Ongoing work only.
   - Not a deliverable line
 
    - orphan: after a blank line.
@@ -153,7 +145,7 @@ cat >"$store/PROJECTS.md" <<'PROJECTS'
 ## Paused
 - gamma: waiting. due 2026-13-45
   - later: a paused deliverable. due 2020-01-01
-3. delta: numbered outside Active.
+- delta has no goal.
    - under-delta: still under its project.
 PROJECTS
 run_todo projects check "$store/PROJECTS.md"
@@ -167,7 +159,7 @@ check "deliverables: paused not past due" lacks "gamma/later" "$output"
 check "projects: a paused project's date is checked" contains ":16: not a date: due 2026-13-45" "$output"
 check "deliverables: under a rejected project line, no second error" lacks ":19: deliverable without" "$output"
 
-sed -i '8,13d; s/ due 2026-13-45//; /^3\. delta/,$d' "$store/PROJECTS.md"
+sed -i '8,13d; s/ due 2026-13-45//; /^- delta/,$d' "$store/PROJECTS.md"
 run_todo projects check "$store/PROJECTS.md"
 check "deliverables: valid file passes" exits 0 "$status"
 
@@ -211,12 +203,11 @@ printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Bad month
 run_todo check "$work/TODO.md"
 check "todo: impossible month is an error" contains "5: not a date: due 2026-13" "$output"
 
-# Done projects: no deliverables, no home needed; a name both a notebook and a note.
-# In a store of their own: the hook's checks below reuse the first store's file.
+# Done projects: no deliverables, no home needed. In a store of their own: the
+# hook's checks below reuse the first store's file.
 done_store=$work/done-store
-mkdir -p "$done_store/alpha"
-touch "$done_store/.folio" "$done_store/alpha/.notebook"
-printf '# Alpha\n\n#project\n' >"$done_store/alpha.md"
+mkdir -p "$done_store"
+touch "$done_store/.folio"
 cat >"$done_store/PROJECTS.md" <<'PROJECTS'
 <!-- managed by /todo -->
 # Projects
@@ -228,8 +219,6 @@ PROJECTS
 run_todo projects check "$done_store/PROJECTS.md"
 check "done: a deliverable under Done is an error" contains ":6: a done project has no deliverables" "$output"
 check "done: no home needed" lacks "5: gone" "$output"
-check "done: notebook and note of one name listed once" exits 1 \
-  "$(printf '%s\n' "$output" | sed -n '/not listed:/,$p' | grep -c '^  alpha$')"
 
 run_todo projects check "$work/none/PROJECTS.md"
 check "projects: missing file exits 2" exits 2 "$status"

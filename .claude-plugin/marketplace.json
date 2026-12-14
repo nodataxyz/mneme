@@ -13,7 +13,7 @@
     {
       "name": "memo",
       "source": "./plugins/memo",
-      "description": "Authored notes: each folder's open items in a managed TODO.md, each owner's ranked projects, and working notes, kept in folio notebooks outside every repo."
+      "description": "Authored notes: each folder's open items in a managed TODO.md, each owner's project deliverables and deadlines, and working notes, kept in folio notebooks outside every repo."
     },
     {
       "name": "debrief",
