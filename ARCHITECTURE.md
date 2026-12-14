@@ -103,8 +103,8 @@ notebooks and no memory enables `memo` only.
   run's prompt, and a built-in command (`/clear`) has no origin: neither is typed.
   A **relayed** prompt is the same record of `origin.kind` `peer` sent by another
   Claude session (a task from `~/ops`): its `origin.from` is a session's address
-  (`uds:` local, `bridge:` remote), where a subagent's hand-back, also `peer`, has a
-  bare agent id. log, debrief and retro read typed prompts so, and each section
+  (`<scheme>:…`: `uds:` local, `bridge:` remote), where a subagent's hand-back, also
+  `peer`, has a bare agent id. log, debrief and retro read typed prompts so, and each section
   says what else it counts.
 - **Links**: `[[wikilinks]]` by basename, checked with `wkref`.
 - **Provenance**: dated entries carry `YYYY-MM-DD · host`.

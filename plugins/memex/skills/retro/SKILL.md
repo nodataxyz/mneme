@@ -28,9 +28,9 @@ ${CLAUDE_SKILL_DIR}/scripts/summarize.py ~/.cache/memex/retro/<YYYY-Www>
 ${CLAUDE_SKILL_DIR}/scripts/price.py --week <YYYY-Www>
 ```
 
-`price.py` prints the week's cost at API list prices, by model. On exit 1 (a model
-or speed with no price), say so in Counts with its message, and ask the user, under
-Decisions, to add the rates to `price.py`.
+`price.py` prints the week's cost at API list prices, by model. On exit 1, put its
+message in Counts instead; when it names a model or speed with no price, ask the
+user, under Decisions, to add the rates to `price.py`.
 
 Read the whole summary (from its file when the output is saved to one). Records
 cover the week's events only; test sessions (under `~/tmp` or `/tmp`, or an older

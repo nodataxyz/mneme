@@ -31,8 +31,6 @@ HOME = str(Path.home())
 TRANSCRIPTS = Path.home() / ".claude" / "projects"
 CLONE_ROOTS = [Path.home() / "src", Path.home()]  # both layouts, as memex's log
 HOSTS = ("GitHub", "Forgejo", "Codeberg")
-# A session's address schemes, local and remote (ARCHITECTURE.md, Typed prompts).
-SESSION_SCHEMES = ("uds", "bridge")
 # dixie's clones moved from ~/<Host>/ to ~/src/<Host>/ on this day. A path in the
 # old layout is stale after it, and only in a home with no ~/<Host>/ left.
 LAYOUT_MOVE = datetime(2026, 12, 11, tzinfo=UTC)
@@ -612,7 +610,7 @@ def extract_file(
                 # relayed): its sender's name and the time, never the body. A
                 # subagent's hand-back, a bare agent id, is not another session.
                 scheme, is_address, _ = str(sender.get("from") or "").partition(":")
-                if is_address and scheme in SESSION_SCHEMES:
+                if is_address:
                     name = redact(str(sender.get("name") or "?"), 60)
                     emit("peer", ts, n, category=scheme, target=name)
                 continue

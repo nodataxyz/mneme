@@ -11,8 +11,6 @@ SHORT_SESSION = timedelta(minutes=2)
 # A prompt's origins (ARCHITECTURE.md, Typed prompts): typed by the user, or
 # relayed, sent by another Claude session (a task from ~/ops).
 TYPED, RELAYED = "human", "peer"
-# A relayed prompt's sender, a session's address (a subagent's hand-back has none).
-SESSION_SENDERS = ("uds:", "bridge:")
 # The markers a prompt's line holds (its origin's kind): lines without one are not
 # parsed.
 TYPED_MARKER, RELAYED_MARKER = '"human"', '"peer"'
@@ -71,7 +69,7 @@ def prompt_origin(record: dict) -> str | None:
     match origin.get("kind"):
         case "human":
             return TYPED
-        case "peer" if str(origin.get("from", "")).startswith(SESSION_SENDERS):
+        case "peer" if ":" in str(origin.get("from", "")):  # a session's address
             return RELAYED
     return None
 

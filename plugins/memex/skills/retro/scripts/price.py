@@ -74,6 +74,7 @@ class Totals:
     cost: float = 0.0
 
     def add(self, usage: dict, cost: float) -> None:
+        """Count one response."""
         self.responses += 1
         self.input_tokens += usage.get("input_tokens", 0)
         self.cache_write_tokens += usage.get("cache_creation_input_tokens", 0)
@@ -130,7 +131,7 @@ def read_responses(
     file: a response is its message id and request id. Files last modified before
     since are not opened (append-only).
     """
-    seen: set[tuple[str, str]] = set()
+    seen: set[tuple[str | None, str | None]] = set()
     for path in sorted(root.rglob("*.jsonl")):
         if path.stat().st_mtime < since.timestamp():
             continue
@@ -149,10 +150,11 @@ def read_responses(
                 or model == SYNTHETIC_MODEL
             ):
                 continue
-            key = (message.get("id", ""), record.get("requestId", ""))
-            if key in seen:
-                continue
-            seen.add(key)
+            key = (message.get("id"), record.get("requestId"))
+            if key != (None, None):  # no ids (none seen so far): no copy to find
+                if key in seen:
+                    continue
+                seen.add(key)
             moment = parse_ts(record.get("timestamp"))
             if moment and since <= moment < until:
                 yield model, usage
@@ -178,6 +180,7 @@ def format_row(name: str, totals: Totals) -> str:
 
 
 def main() -> None:
+    """Print the period's cost table."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--week", help="ISO week, YYYY-Www")
     parser.add_argument("--since", help="YYYY-MM-DD, inclusive")
