@@ -155,11 +155,12 @@ skills/log/
   entries, skipped parts in `~/.cache/memex/log/skipped/`), under a lock on
   `~/memex/log/.lock`. Re-running is harmless.
 - **Writer**: `extract.sh` builds the digest (prompts: typed ones and a `claude -p`
-  run's, since it logs those sessions; replies, commits in the
+  run's, since it logs those sessions; relayed ones, so the log says what a session
+  another drove was asked; replies, commits in the
   session window across clones of both layouts, issue links, memory notes written). A commit whose
   `Claude-Session` trailer names another session is left to that one, since
   parallel sessions share the window. Trivial parts
-  (fewer than 2 prompts, no commit) are skipped without a model call. A headless
+  (fewer than 2 prompts, no commit, no relayed task) are skipped without a model call. A headless
   Sonnet run with no tools fills `schema.json`; links absent from the digest are
   dropped; the script renders the markdown and appends the JSON.
 - **No recursion**: the writer's own run sets `MEMEX_LOG_WRITER`, and the hook

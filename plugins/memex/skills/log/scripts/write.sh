@@ -31,11 +31,14 @@ trap 'rm -f "$digest"' EXIT
 "$SCRIPT_DIR/extract.sh" "$TRANSCRIPT" "$from_line" "$to_line" >"$digest"
 
 prompts=$(jq '[.messages[] | select(.who == "user")] | length' "$digest")
+relayed=$(jq '[.messages[] | select(.who == "relayed")] | length' "$digest")
 commits=$(jq '.commits | length' "$digest")
 remembers=$(jq '.remember | length' "$digest")
 # A part holding a knowledge "remember" is always logged, so the fact reaches knowledge.
 readonly REMEMBER_ONLY='{"skip":false,"topic":"Remember","done":[],"found":[],"decided":[]}'
-if ((prompts < MIN_PROMPTS_WITHOUT_COMMIT && commits == 0 && remembers == 0)); then
+# A part holding a relayed task goes to the model even without a commit: a session
+# another drove gets one task, and the log says what it was asked.
+if ((prompts < MIN_PROMPTS_WITHOUT_COMMIT && relayed == 0 && commits == 0 && remembers == 0)); then
   mark_skipped "$to_line" "trivial: $prompts prompts, no commit"
   exit 0
 fi

@@ -1,11 +1,14 @@
 # Write a session log entry
 
 The input (stdin) is a digest of part of one Claude Code session of `dixie`:
-`messages` (the user's prompts and dixie's replies, in order), and the `commits`,
-`issues` and `memory` notes that the entry may link. Fill the output schema:
+`messages` (the user's prompts, `relayed` tasks another dixie session sent on the
+user's behalf, and dixie's replies, in order), and the `commits`, `issues` and
+`memory` notes that the entry may link. Fill the output schema:
 
 - `skip`: true when the part holds nothing worth logging (only questions, a failed
-  start, a read-only command). The other fields may then be empty.
+  start, a read-only command) and no `relayed` task. The other fields may then be empty.
+- A `relayed` task is logged even when nothing changed: `topic` says what it asked,
+  `done` or `found` what came of it (an answer sent back is a `found`).
 - `topic`: what this part of the session was about, imperative, at most 60 characters.
 - `done`: what changed, one item per change. Attach the `commits` (short hashes) and
   `issues` (`owner/repo#N`) from the digest that belong to it; never invent one.
