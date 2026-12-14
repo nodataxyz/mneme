@@ -285,7 +285,8 @@ printf '# Tool\n\n[![badge](x)](y)\nThe tool does one thing,\nwell. And more.\n'
 git -C "$tool" add README.md
 git -C "$tool" commit -q -m "Add the README"
 git -C "$tool" -c user.name='dependabot[bot]' commit -q --allow-empty -m "Bump a dependency"
-git -C "$tool" stash -q 2>/dev/null || true
+echo "work in progress" >>"$tool/README.md"
+git -C "$tool" stash -q
 # A quiet clone whose sibling (its name plus "-site") has a session today.
 mkdir -p "$store/calm"
 touch -d '60 days ago' "$store/calm/.notebook"
@@ -316,7 +317,8 @@ check "at risk: due soon with open tasks, a paused project's among them" \
   contains "- nodataxyz/project/soon: due in 3 d, 2 open tasks"
 check "at risk: a PROJECTS.md line naming no home" \
   contains "- $store/PROJECTS.md: ghost has neither a notebook nor a #project note"
-check "projects: bots' commits are no activity" contains "in the period: 1 commits"
+check "projects: bots' and the stash's commits are no activity" \
+  contains "- tool · The tool does one thing, well · last activity 0 d ago · in the period: 1 commits"
 check "at risk: past-due deliverable" contains "- nodataxyz/project/late: past due since 2020-01-01"
 check "at risk: past-due item" contains "- item due 2020-01-01: Overdue work · $store/project/TODO.md:"
 check "at risk: a committed project gone quiet" contains "- nodataxyz/client-x: no activity for 10 d"

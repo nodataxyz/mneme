@@ -55,6 +55,7 @@ from pathlib import Path
 from health import collect_health
 from projects import collect_projects
 from repositories import (
+    COMMIT_REFS,
     TRANSCRIPTS_DIR,
     clones_named,
     find_repo_root,
@@ -337,7 +338,7 @@ def read_commits(root: Path, email: str, window: Window) -> list[str]:
     """The user's commits on all branches (stash excluded), one line each."""
     log = run(
         [
-            "git", "log", "--exclude=refs/stash", "--all", "--source",
+            "git", "log", *COMMIT_REFS, "--source",
             f"--author={email}", "--shortstat",
             f"--since={window.start.isoformat()}",
             f"--until={window.end.isoformat()}",

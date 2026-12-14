@@ -38,7 +38,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from health import run_command
-from repositories import GITHUB_REMOTE, TRANSCRIPTS_DIR, clones_named
+from repositories import COMMIT_REFS, GITHUB_REMOTE, TRANSCRIPTS_DIR, clones_named
 from waiting import (
     TODO_MARKER,
     find_stores,
@@ -70,7 +70,7 @@ FAILED_CONCLUSIONS = ("failure", "timed_out", "startup_failure")
 COMMITS_LOOKBACK_DAYS = 90
 BOT_SUFFIX = "[bot]"  # a bot's author name, as GitHub's apps sign
 # Lines read at most to find a transcript's working folder.
-CWD_LINES = 20
+CWD_LINES = 200
 
 
 @dataclass
@@ -193,8 +193,7 @@ def find_projects(owner: str, store: Path) -> dict[str, Project]:
 
 
 def read_projects_file(store: Path, projects: dict[str, Project]) -> list[str]:
-    """Apply PROJECTS.md: sections, goals, due dates, deliverables; return the
-    risks of lines naming no home (their deliverables would go unseen)."""
+    """Apply PROJECTS.md; return the risks of its lines naming no home."""
     path = store / PROJECTS_FILE
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -243,14 +242,10 @@ def read_items(store: Path, projects: dict[str, Project], today: date) -> list[s
             tag = TASK_TAG.match(item.title)
             if tag and tag[1] in by_tag:
                 by_tag[tag[1]].open_tasks += 1
-            elif is_waiting:
-                continue
             elif project and item.section in OPEN_ITEM_SECTIONS:
-                project.open_items += 1
-            if is_waiting:
-                continue
+                project.open_items += 1  # read only when shown: never paused or done
             text, due = parse_due(item.title)  # on its own line, as memo reads it
-            if due and due < today:
+            if due and due < today and not is_waiting:
                 past_due.append(f"item due {due}: {text} · {todo_file}:{item.line}")
     return past_due
 
@@ -272,40 +267,39 @@ def transcript_folder(folder: Path) -> Path | None:
         try:
             with transcript.open(encoding="utf-8", errors="replace") as lines:
                 for _, line in zip(range(CWD_LINES), lines, strict=False):
-                    cwd = json.loads(line).get("cwd") if '"cwd"' in line else None
-                    if cwd:
-                        return Path(cwd)
-        except (OSError, json.JSONDecodeError):
+                    record = json.loads(line) if '"cwd"' in line else None
+                    if isinstance(record, dict) and record.get("cwd"):
+                        return Path(record["cwd"])
+        except (OSError, ValueError):  # gone, or a line being written
             continue
     return None
 
 
 def last_session(clone: Path) -> datetime | None:
     """The latest transcript write of a session in clone or a folder below it."""
-    # Claude Code names a folder after its path, every other character a "-": a
-    # longer name may be a sibling's (mneme-site for mneme), so its cwd decides.
+    # Claude Code names a folder after its path, every other character a "-":
+    # other paths share a name or its start (a.b and a_b; mneme-site for mneme),
+    # so the sessions' cwd decides; a folder of its exact name with none, its own.
     prefix = re.sub(r"[^A-Za-z0-9]", "-", str(clone))
+
+    def is_own(folder: Path) -> bool:
+        if folder.name != prefix and not folder.name.startswith(prefix + "-"):
+            return False
+        cwd = transcript_folder(folder)
+        return cwd.is_relative_to(clone) if cwd else folder.name == prefix
+
     folders = [
-        folder
-        for folder in TRANSCRIPTS_DIR.glob(f"{prefix}*")
-        if folder.name == prefix
-        or (
-            folder.name.startswith(prefix + "-")
-            and (cwd := transcript_folder(folder)) is not None
-            and cwd.is_relative_to(clone)
-        )
+        folder for folder in TRANSCRIPTS_DIR.glob(f"{prefix}*") if is_own(folder)
     ]
     return latest_change([t for folder in folders for t in folder.glob("*.jsonl")])
 
 
-def read_commits(clone: Path, since: datetime) -> list[datetime]:
-    """The commit times since <since> on its branches, local and remote, newest
-    first: the stash and bots (Dependabot) are no activity of the user's."""
+def read_commit_times(clone: Path, since: datetime) -> list[datetime]:
+    """Its commit times since <since>, as Done selects them, bots' left out."""
     log = git(
         clone,
         "log",
-        "--branches",
-        "--remotes",
+        *COMMIT_REFS,
         f"--since={since.isoformat()}",
         "--format=%cI%x09%an",
     )
@@ -328,7 +322,7 @@ def read_activity(project: Project, start: datetime, end: datetime) -> None:
     moments = [latest_change(files)]
     if project.clone:
         lookback = datetime.now().astimezone() - timedelta(days=COMMITS_LOOKBACK_DAYS)
-        commits = read_commits(project.clone, min(start, lookback))
+        commits = read_commit_times(project.clone, min(start, lookback))
         moments.append(max(commits, default=None))
         moments.append(last_session(project.clone))
         project.period_commits = sum(start <= moment < end for moment in commits)
@@ -337,8 +331,8 @@ def read_activity(project: Project, start: datetime, end: datetime) -> None:
 
 def read_goal(project: Project) -> None:
     """PROJECTS.md's goal, else its note's or its clone's README's first sentence."""
-    if project.goal:
-        return
+    if project.goal or project.section in HIDDEN_SECTIONS:
+        return  # a paused line's text is what it waits for, never its README
     if project.home.is_file():
         project.goal = first_sentence(project.home)
     elif project.clone:
@@ -353,7 +347,9 @@ def read_failed_run(project: Project) -> None:
     remote = GITHUB_REMOTE.search(git(project.clone, "remote", "get-url", "origin"))
     if not remote:
         return  # not on GitHub: no CI to read
-    branch = git(project.clone, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+    branch = git(
+        project.clone, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"
+    ).removeprefix("origin/")
     if not branch:  # a clone made by `git init` and a push has no origin/HEAD
         is_ok, output, why = run_command(
             ["gh", "repo", "view", remote[1], "--json", "defaultBranchRef"]
@@ -363,7 +359,8 @@ def read_failed_run(project: Project) -> None:
             project.ci_not_read = why
             return
         branch = output.strip()
-    branch = branch.removeprefix("origin/")
+        if not branch:
+            return  # an empty repository: no branch, no runs
     is_ok, output, why = run_command(
         ["gh", "run", "list", "-R", remote[1], "--branch", branch]
         + ["--limit", str(RUNS_READ), "--json", "status,conclusion,workflowName,url"]
@@ -507,7 +504,10 @@ def collect_projects(
         lines += store_lines
         risks += store_risks
     unread = [p for p in every if p.ci_not_read]
-    if unread:  # one line, not one per project: gh is down for all of them
-        names = ", ".join(f"{p.owner}/{p.name}" for p in unread)
-        risks.append(f"CI not read for {names}: {unread[0].ci_not_read}")
+    reasons: dict[str, list[str]] = {}
+    for project in unread:  # one line per reason, not per project
+        reasons.setdefault(project.ci_not_read, []).append(
+            f"{project.owner}/{project.name}"
+        )
+    risks += [f"CI not read for {', '.join(n)}: {why}" for why, n in reasons.items()]
     return [*lines, "# At risk", *(f"- {risk}" for risk in risks)]

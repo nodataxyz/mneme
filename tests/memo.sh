@@ -98,6 +98,7 @@ check "projects: past due listed" contains $'Past due:\n  6: - beta' "$output"
 check "projects: project without notebook" contains $'Neither a notebook nor a #project note in '"$store"$':\n  7: ghost' "$output"
 check "projects: a note not tagged #project is no home" contains "  9: client-y" "$output"
 check "projects: a note is a project's home" lacks "client-x" "$output"
+check "projects: an unlisted notebook is fine" lacks "unlisted" "$output"
 printf '%s\n' '<!-- managed by /todo -->' '# Projects' '' '## Active' '- alpha' '- beta: due 2020-01' \
   '  - soon: A deliverable of a line without goal. due 2099-01' >"$work/goal-less.md"
 mkdir -p "$work/goal-less-store/alpha" "$work/goal-less-store/beta"
@@ -106,7 +107,6 @@ mv "$work/goal-less.md" "$work/goal-less-store/PROJECTS.md"
 run_todo projects check "$work/goal-less-store/PROJECTS.md"
 check "projects: a line without a goal passes" exits 0 "$status"
 check "projects: a date alone is read" contains $'Past due:\n  6: - beta: due 2020-01' "$output"
-check "projects: an unlisted notebook is fine" lacks "unlisted" "$output"
 
 cat >"$store/PROJECTS.md" <<'PROJECTS'
 <!-- managed by /todo -->
