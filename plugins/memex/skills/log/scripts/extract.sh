@@ -34,7 +34,8 @@ messages_json=$(transcript_part | jq -R -s --argjson max "$MAX_TEXT_CHARS" \
   # Its text: a string, or its text blocks (an image beside them); a relayed one,
   # its message without the wrapper when its origin carries it.
   def prompt_text:
-    origin.body // (if .type == "attachment" then .attachment.prompt else .message.content end)
+    (origin.body | select(. != null and . != ""))
+    // (if .type == "attachment" then .attachment.prompt else .message.content end)
     | if type == "array" then map(select(.type == "text") | .text) | join("\n")
       else tostring end;
   [split("\n")[] | fromjson? // empty | select(.isSidechain != true)] as $records
