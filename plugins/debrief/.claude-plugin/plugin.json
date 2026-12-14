@@ -1,6 +1,6 @@
 {
   "name": "debrief",
-  "description": "One read-only report: what was done, what runs now, what waits on the user, and the health of dixie's own stores.",
+  "description": "One read-only report: the projects and what is at risk on one screen, what runs now, what waits on the user, the health of dixie's own stores, and in detail what was done.",
   "author": {
     "name": "dixie6502"
   },

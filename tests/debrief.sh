@@ -100,7 +100,11 @@ exits() {
 
 output=$("$COLLECT" 2>&1) && code=0 || code=$?
 check "exit 0" test "$code" -eq 0
-check "four sections, in order" test "$(sections)" = $'# Done\n# Running\n# Waiting on you\n# Health'
+check "the one screen's sections, in order" \
+  test "$(sections)" = $'# Projects\n# At risk\n# Running\n# Waiting on you\n# Health'
+detail_sections=$(signed_out "$COLLECT" detail 2>&1 | grep -E '^# ' | cut -d, -f1) || true
+check "detail: Done instead of Projects" \
+  test "$detail_sections" = $'# Done\n# Running\n# Waiting on you\n# Health'
 
 # Waiting on you
 check "managed notebook listed" contains "### nodataxyz/project · $store/project/TODO.md"
@@ -242,6 +246,74 @@ check "folio absent: exit 0, not set up" test "$code" -eq 0 -a \
   "$(grep -c '^- \(notebooks\|folio-sync\): not set up: folio is not installed' <<<"$output")" -eq 2
 
 exits "a bad period is a usage error" 64 "$COLLECT" machine bad-period
+
+# Projects: computed from the store, PROJECTS.md adding deliverables, dates, pauses.
+soon=$(date -d '+3 days' +%F)
+cat >"$store/PROJECTS.md" <<PROJECTS
+<!-- managed by /todo -->
+# Projects
+
+## Active
+- project: The project's goal.
+  - soon: Due soon. due $soon
+  - late: Past due. due 2020-01
+- client-x: A client's project.
+
+## Paused
+- held: waiting for a release.
+PROJECTS
+printf '# Client X\n\n#project #client\n\nWhat we know.\n' >"$store/client-x.md"
+touch -d '10 days ago' "$store/client-x.md"
+cat >>"$store/project/TODO.md" <<'TODO'
+
+## Next
+- [ ] [soon] A task for the deliverable.
+- [ ] Overdue work. due 2020-01-01
+TODO
+mkdir -p "$store/old" "$store/tool" "$store/held"
+touch "$store/held/.notebook"
+touch -d '60 days ago' "$store/old/.notebook"
+touch "$store/tool/.notebook"
+tool=$HOME/src/GitHub/nodataxyz/tool
+git init -q "$tool"
+printf '# Tool\n\n[![badge](x)](y)\nThe tool does one thing,\nwell. And more.\n' >"$tool/README.md"
+git -C "$tool" add README.md
+git -C "$tool" commit -q -m "Add the README"
+output=$(signed_out "$COLLECT" 2>&1) || true
+check "projects: the PROJECTS.md checks clean" \
+  "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" projects check "$store/PROJECTS.md"
+check "projects: nearest deadline first, its goal, untagged open items" contains \
+  $'## nodataxyz · '"$store"$'\n- project · The project\'s goal · last activity 0 d ago · in the period: 0 commits, 0 sessions · open items: 4 · listed Active'
+check "projects: a deliverable with its days and tasks" \
+  contains "  - soon: Due soon · due $soon (3 d) · open tasks: 1"
+check "projects: a month counts from its first day" contains "  - late: Past due · due 2020-01-01 ("
+check "projects: a #project note, listed Active though quiet" contains "- client-x (note) · A client's project · last activity 10 d ago"
+check "projects: README's first sentence, commits in the period" \
+  contains "- tool · The tool does one thing, well · last activity 0 d ago · in the period: 1 commits"
+check "projects: quiet and paused on one line each" \
+  contains $'- quiet: old\n- paused: held (waiting for a release)'
+check "projects: a notebook of another store's layout shown too" contains "## nodataxyz · $HOME/notes/nodataxyz/notebooks"
+check "at risk: due soon with open tasks" contains "- nodataxyz/project/soon: due in 3 d, 1 open tasks"
+check "at risk: past-due deliverable" contains "- nodataxyz/project/late: past due since 2020-01-01"
+check "at risk: past-due item" contains "- item due 2020-01-01: Overdue work · $store/project/TODO.md:"
+check "at risk: a committed project gone quiet" contains "- nodataxyz/client-x: no activity for 10 d"
+check "at risk: a quiet project nobody committed to is not" lacks "nodataxyz/old:"
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+check "projects: no owners, not set up" contains $'# Projects\n- not set up: DEBRIEF_OWNERS is not set'
+check "sessions: short and test runs left out" python3 -I -c '
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from collect import Session
+start = datetime(2026, 1, 1).astimezone()
+def session(cwd, minutes):
+    return Session("id", cwd=cwd, is_interactive=True, start=start, end=start + timedelta(minutes=minutes))
+assert session("/home/x/src", 5).is_kept()
+assert not session("/home/x/src", 1).is_kept(), "short"
+assert not session("/tmp/run", 5).is_kept(), "/tmp"
+assert not session(str(Path.home() / "tmp/run"), 5).is_kept(), "~/tmp"
+' "$(dirname "$COLLECT")"
 
 if ((failures > 0)); then
   printf '%s check(s) failed; last output:\n%s\n' "$failures" "$output" >&2

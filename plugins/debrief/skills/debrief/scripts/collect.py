@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Collect the /debrief report: Done, Running, Waiting on you, Health.
+"""Collect the /debrief report.
 
-Usage: collect.py [machine|<repository>] [period] [--session <id>]
+Usage: collect.py [machine|<repository>] [period] [detail] [--session <id>]
   (none)        inside a clone, that clone's repository; elsewhere, machine
-  machine       every repository and session of this machine, outside clones only
+  machine       the machine's one screen: Projects, At risk (projects.py),
+                Running, Waiting on you, Health; with detail, Done instead of
+                Projects and At risk. Outside clones only
   <repository>  one clone, named `<name>`, `<owner>/<name>` or by a path
                 (~/src/<Host>/<owner>/<name> or ~/<Host>/<owner>/<name>);
                 inside a clone, only that clone. A name that reads as a
@@ -11,14 +13,17 @@ Usage: collect.py [machine|<repository>] [period] [--session <id>]
   period        today (default), yesterday, week (the last 7 days), YYYY-MM-DD,
                 or YYYY-MM-DD to YYYY-MM-DD (both days included)
 --session marks the calling session in Running.
-A repository's report has no Health; the period applies to Done only. Scopes and
+A repository's report: Done, Running, Waiting on you. The period applies to
+Done and to what moved in Projects. Scopes and
 the separation rule: ARCHITECTURE.md, debrief. Waiting on you (waiting.py) and
 Health (health.py) have their sources in their own docstrings.
 
 Sources of Done and Running, read-only:
   - Claude Code transcripts (~/.claude/projects): the user's prompts, the
     final reply of each turn, recaps (away summaries) and session titles.
-    Sessions without a typed prompt (`claude -p`, SDK runs) are left out.
+    Sessions without a typed prompt (`claude -p`, SDK runs), shorter than
+    SHORT_SESSION in the period, or started under /tmp or ~/tmp (tests) are
+    left out.
   - git: the user's commits (their user.email) on all branches, plus the
     current `git status` of each repository. On the machine, the
     repositories are those the sessions of the period worked in.
@@ -49,15 +54,16 @@ from functools import cache
 from pathlib import Path
 
 from health import collect_health
+from projects import CLONE_PATTERNS, GITHUB_REMOTE, collect_projects
 from waiting import STORE_MARKER, collect_waiting
 
 PROJECTS_DIR = Path.home() / ".claude/projects"
 MACHINE = "machine"
+DETAIL = "detail"
+SHORT_SESSION = timedelta(minutes=2)
+TEST_FOLDERS = (Path("/tmp"), Path.home() / "tmp")
 # The scopes before repositories: a usage error that names the new form.
 OLD_SCOPES = ("repo", "session")
-# A clone, in either home layout (memex's CLONE_ROOTS in log/scripts/common.sh):
-# ~/src/<Host>/<owner>/<name> or ~/<Host>/<owner>/<name>.
-CLONE_PATTERNS = ("src/*/{owner}/{name}", "*/{owner}/{name}")
 # Excerpt caps: enough to tell what a turn was about, small enough for a week.
 PROMPT_CHARS = 400
 REPLY_CHARS = 400
@@ -77,7 +83,6 @@ PULL_EVENTS = {
 RECAP_SUFFIX = " (disable recaps in /config)"
 TMUX_PANE_FORMAT = "#{pane_pid}\t#{session_name}:#{window_index}.#{pane_index}"
 COMMAND_TAG = re.compile(r"<command-(name|args)>(.*?)</command-\1>", re.DOTALL)
-GITHUB_REMOTE = re.compile(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$")
 REF_PREFIX = re.compile(r"^refs/(heads|remotes|tags)/")
 
 
@@ -117,8 +122,12 @@ class Session:
     # The latest recap in the window and its time.
     last_recap: tuple[datetime, str] | None = None
 
-    def has_activity(self) -> bool:
-        return self.start is not None
+    def is_kept(self) -> bool:
+        """Typed into, long enough, and not a test run."""
+        if not (self.is_interactive and self.start and self.end):
+            return False
+        is_test = any(Path(self.cwd).is_relative_to(folder) for folder in TEST_FOLDERS)
+        return not is_test and self.end - self.start >= SHORT_SESSION
 
 
 @dataclass(frozen=True)
@@ -277,13 +286,9 @@ def read_sessions(window: Window) -> list[Session]:
                 sessions.append(read_session(path, window))
         except FileNotFoundError:
             continue  # deleted since the glob (Claude Code's cleanup)
-    active = [
-        session
-        for session in sessions
-        if session.is_interactive and session.has_activity()
-    ]
+    kept = [session for session in sessions if session.is_kept()]
     # The filter above leaves only sessions with a start.
-    return sorted(active, key=lambda session: session.start or window.start)
+    return sorted(kept, key=lambda session: session.start or window.start)
 
 
 def find_transcript(session_id: str) -> Path | None:
@@ -639,9 +644,12 @@ def render_live_sessions(own_session_id: str | None, root: Path | None) -> list[
     return ["# Running", *(lines or ["- none"])]
 
 
-def parse_args(argv: list[str]) -> tuple[str | None, list[str], str | None]:
-    """Split argv into (machine or a repository, period words, session id)."""
+def parse_args(argv: list[str]) -> tuple[str | None, list[str], str | None, bool]:
+    """Split argv into (machine or a repository, period words, session id, detail)."""
     words, session_id = list(argv), None
+    is_detail = DETAIL in words[1:] or words[:1] == [DETAIL]
+    if is_detail:
+        words.remove(DETAIL)
     if "--session" in words:
         index = words.index("--session")
         if index + 1 >= len(words):
@@ -659,7 +667,7 @@ def parse_args(argv: list[str]) -> tuple[str | None, list[str], str | None]:
             parse_period(words[:1], date.today())
         except UsageError:  # not a period: what to cover
             target = words.pop(0)
-    return target, words, session_id
+    return target, words, session_id, is_detail
 
 
 def select_root(target: str | None) -> Path | None:
@@ -688,14 +696,23 @@ def read_github_names(root: Path | None) -> set[str] | None:
         ) from None
 
 
-def collect(argv: list[str]) -> str:
-    target, period_words, session_id = parse_args(argv)
-    root = select_root(target)
-    window = parse_period(period_words, date.today())
-    groups: dict[Path | None, list[Session]] = group_by_repo(read_sessions(window))
-    names = read_github_names(root)  # None: every repository
-    if root:
-        groups = {root: groups.get(root, [])}  # its sessions only, or none
+def render_screen(
+    window: Window, groups: dict[Path | None, list[Session]]
+) -> list[str]:
+    """The machine's Projects and At risk sections."""
+    sessions_by_clone = {
+        root: len(sessions) for root, sessions in groups.items() if root
+    }
+    return collect_projects(window.start, window.end, sessions_by_clone)
+
+
+def render_done(
+    root: Path | None,
+    names: set[str] | None,
+    window: Window,
+    groups: dict[Path | None, list[Session]],
+) -> list[str]:
+    """The Done section: the period's work, by repository."""
     lines = [
         (
             f"# Done, {root or MACHINE}, "
@@ -713,6 +730,24 @@ def collect(argv: list[str]) -> str:
         for session in groups[None]:
             lines += render_session(session)
     lines += render_github(window, names)
+    return lines
+
+
+def collect(argv: list[str]) -> str:
+    target, period_words, session_id, is_detail = parse_args(argv)
+    root = select_root(target)
+    window = parse_period(period_words, date.today())
+    groups: dict[Path | None, list[Session]] = group_by_repo(read_sessions(window))
+    names = read_github_names(root)  # None: every repository
+    if root:
+        groups = {root: groups.get(root, [])}  # its sessions only, or none
+    if root or is_detail:
+        lines = render_done(root, names, window, groups)
+    else:
+        try:
+            lines = render_screen(window, groups)
+        except Exception as error:  # noqa: BLE001 - the rest of the report still runs
+            lines = not_read("# Projects", error)
     # The sections of the state now: one that fails is a "not read" line, not the end.
     sections = [
         ("# Running", lambda: render_live_sessions(session_id, root)),
