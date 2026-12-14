@@ -262,7 +262,7 @@ def health_problems(findings: list[tuple[str, str]]) -> list[str]:
         for kind, paths in notebooks.items()
     ]
     for word in ("not set up", "not read"):
-        names = list(dict.fromkeys(n for n, s in findings if s.startswith(word)))
+        names = list(dict.fromkeys(n for n, s in findings if s.startswith(word + ":")))
         if names:
             lines.append(f"- {word}: {', '.join(names)}: `/debrief detail`")
     return lines

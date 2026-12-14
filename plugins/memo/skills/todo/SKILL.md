@@ -70,8 +70,8 @@ exit 2, relay its message and stop: it names the command to run (`/todo init`,
   it waits for Claude, not the user, and `/debrief` no longer shows it. An arrow
   inside the text (`Settings → Users`, `foo() → bar`) is no answer.
 - `Now` holds one item at most.
-- A deadline: `due YYYY-MM-DD` at the end of the item's line, before an optional
-  final period (`- [ ] Ship v1. due 2026-12-20`); elsewhere on the line it is plain
+- A deadline: `due YYYY-MM-DD` at the end of the item's line (before the user's
+  answer, if any), before an optional final period (`- [ ] Ship v1. due 2026-12-20`); elsewhere on the line it is plain
   text. A day not known yet: `due YYYY-MM`, counted from the month's first day.
 - A task for a deliverable (see Projects) starts with its tag: `- [ ] [client-a] Export
   the report as PDF.`, after `? ` or `! ` under `You`. Untagged items are the

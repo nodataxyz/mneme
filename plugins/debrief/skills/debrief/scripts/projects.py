@@ -61,7 +61,9 @@ NOTEBOOK_MARKER = ".notebook"
 PROJECT_TAG = re.compile(r"(^|\s)#project(\s|$)")
 PROJECT_LINE = re.compile(r"^- ([A-Za-z0-9._-]+)(?:: (.+))?$")
 DELIVERABLE_LINE = re.compile(r"^\s+- ([a-z0-9-]+): (.+)$")
-DUE = re.compile(r"(?:^|\s)due\s+(\d{4}-\d{2})(-\d{2})?\.?\s*$")
+DUE = re.compile(
+    r"(?:^|\s)due\s+(\d{4}-\d{2})(-\d{2})?\.?\s*(?:→.*)?$"
+)  # an answer after
 TASK_TAG = re.compile(r"^(?:[?!] )?\[([a-z0-9-]+)\] ")
 OPEN_ITEM_SECTIONS = ("You", "Now", "Next")
 HIDDEN_SECTIONS = ("Paused", "Done")

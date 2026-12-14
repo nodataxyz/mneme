@@ -97,8 +97,10 @@ def read_start(path: Path, clones: set[Path]) -> tuple[Path, datetime] | None:
                 start = parse_timestamp(record["timestamp"])
             if root is None and record.get("cwd"):
                 # A worktree since removed: its clone, when it was inside one.
-                root = find_repo_root(record["cwd"]) or next(
-                    (c for c in clones if Path(record["cwd"]).is_relative_to(c)), None
+                root = find_repo_root(record["cwd"]) or max(  # the deepest clone
+                    (c for c in clones if Path(record["cwd"]).is_relative_to(c)),
+                    key=lambda clone: len(clone.parts),
+                    default=None,
                 )
                 if root not in clones:
                     return None  # another folder's session: read no further

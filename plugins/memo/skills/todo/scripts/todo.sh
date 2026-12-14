@@ -31,8 +31,8 @@ readonly STORE_MARKER=.folio      # folio's marker of a notebook store
 readonly NOTEBOOK_MARKER=.notebook  # and of a notebook
 # A deadline ends an item's, project's or deliverable's line: "due YYYY-MM-DD", or
 # "due YYYY-MM" (day not set yet: counted from the month's first day), then an optional
-# period. Checked with GNU date.
-readonly DUE_PATTERN='(^|[[:space:]])due[[:space:]]+([0-9]{4}-[0-9]{2})(-[0-9]{2})?\.?[[:space:]]*$'
+# period, and on a You item the user's answer (" → <answer>"). Checked with GNU date.
+readonly DUE_PATTERN='(^|[[:space:]])due[[:space:]]+([0-9]{4}-[0-9]{2})(-[0-9]{2})?\.?[[:space:]]*(→.*)?$'
 # A project's name: its notebook's folder name, or the name of its reference note at
 # the store's root (<name>.md: a project with no folder, a client's or a research
 # project). A reference note tagged #project is one; other reference notes are not.
@@ -46,7 +46,7 @@ readonly DELIVERABLE_PATTERN="^[[:space:]]+-[[:space:]]($TAG):[[:space:]](.+)\$"
 # An answer: " → <answer>" that the user writes on a You item's last line, right after
 # the end of its text (a period, question or exclamation mark, or a due date); an
 # arrow inside the text ("Settings → Users", "foo() → bar") is no answer.
-readonly ANSWER_PATTERN='([.?!]|due [0-9]{4}-[0-9]{2}(-[0-9]{2})?)[[:space:]]+→[[:space:]]+[^[:space:]]'
+readonly ANSWER_PATTERN='([.?!]|(^|[[:space:]])due[[:space:]]+[0-9]{4}-[0-9]{2}(-[0-9]{2})?)[[:space:]]+→[[:space:]]+[^[:space:]]'
 printf -v TODAY '%(%F)T' -1
 readonly TODAY
 

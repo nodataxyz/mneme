@@ -64,7 +64,7 @@ DEPENDABOT = "dependabot"  # in its login: dependabot[bot], app/dependabot
 PROPOSALS_GROUP = "## Knowledge proposals, waiting for your decision"
 # " → <answer>" right after the end of an item's text (its final punctuation or due
 # date), on its last line.
-TODO_ANSWER = re.compile(r"([.?!]|due \d{4}-\d{2}(-\d{2})?)\s+→\s+\S")
+TODO_ANSWER = re.compile(r"([.?!]|(?:^|\s)due\s+\d{4}-\d{2}(-\d{2})?)\s+→\s+\S")
 
 
 def read_setting(name: str) -> list[str]:
@@ -406,7 +406,7 @@ def needs_you_items(waiting: Waiting, order: list[str]) -> list[str]:
 
 def render_needs_you(waiting: Waiting, order: list[str]) -> list[str]:
     """The one screen's Needs you: the first NEEDS_YOU_SHOWN items, the count left out,
-    then one line naming the groups that could not be read."""
+    then one line naming the groups not set up, not read or incomplete."""
     items = needs_you_items(waiting, order)
     lines = ["# Needs you"]
     lines += [
