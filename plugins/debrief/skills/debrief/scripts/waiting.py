@@ -27,6 +27,8 @@ Sources, read-only:
     marked by folio's .folio), or the repository's own notebook (`folio
     --dir` in its clone); questions first; ticked items are left out: the user
     has answered them.
+  - On the machine, open dream proposals in dixie's knowledge store
+    (health.collect_open_proposals): they need no DEBRIEF_OWNERS.
 
 A setting or store missing is a `not set up` line in its group; a source that
 cannot be read, a `not read` line: neither is raised.
@@ -40,7 +42,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-from health import run_command
+from health import collect_open_proposals, run_command
 
 # An owner's notebook stores, as folio finds them: ~/<host>/<owner>/notebooks beside
 # the clones, ~/notes/<owner>/notebooks in its layout by role; folio marks each one.
@@ -253,8 +255,9 @@ def collect_waiting(root: Path | None, names: set[str]) -> list[str]:
     login = os.environ.get("DEBRIEF_USER_LOGIN", "").strip()
     go_repositories = read_setting("DEBRIEF_GO_REPOSITORIES")
     owners = read_setting("DEBRIEF_OWNERS")
+    proposal_lines = [] if root else collect_open_proposals()
     if not owners:
-        return [header, "- not set up: DEBRIEF_OWNERS is not set"]
+        return [header, "- not set up: DEBRIEF_OWNERS is not set", *proposal_lines]
     if root:
         owned = owned_repositories(names, owners)
         qualifiers = flag_each("--repo", owned)
@@ -268,4 +271,10 @@ def collect_waiting(root: Path | None, names: set[str]) -> list[str]:
         if qualifiers
         else ["- not set up: no GitHub remote of DEBRIEF_OWNERS"]
     )
-    return [header, *pull_request_lines, "## You items in the notebooks", *todo_lines]
+    return [
+        header,
+        *pull_request_lines,
+        "## You items in the notebooks",
+        *todo_lines,
+        *proposal_lines,
+    ]

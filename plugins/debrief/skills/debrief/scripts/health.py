@@ -9,8 +9,8 @@ without the other, and the backup is optional) or `not read` (a failure):
   - backup: memex's last pushed backup, stale past BACKUP_MAX_AGE_DAYS;
   - knowledge writes: changes the writers moved to `git stash` in ~/memex/knowledge
     (a failed gate, no answer from the model, an interrupted run);
-  - knowledge proposals: dream proposals open (waiting for the user), approved
-    and not applied yet, or failed;
+  - knowledge proposals: dream proposals approved and not applied yet, or failed
+    (the open ones wait on the user: Waiting on you, collect_open_proposals);
   - notebooks: `folio check` (notebooks gone astray, stores that do not sync);
   - folio-sync: the systemd user unit that syncs the notebook stores;
   - user services: other systemd user units that failed.
@@ -62,7 +62,9 @@ def run_command(command: list[str], cwd: Path | None = None) -> tuple[bool, str,
 def check_backup() -> list[str]:
     """The age of memex's last pushed backup."""
     if not os.environ.get("MEMEX_BACKUP_DIR"):
-        return ["not set up: no MEMEX_BACKUP_DIR, transcripts exist only on this host"]
+        return [
+            "not set up: no MEMEX_BACKUP_DIR, memex's stores and auto memory exist only on this host"
+        ]
     if not LAST_BACKUP_FILE.exists():
         return [f"no success yet, see {RUN_LOG}"]
     age_days = int((time.time() - LAST_BACKUP_FILE.stat().st_mtime) // SECONDS_PER_DAY)
@@ -84,15 +86,43 @@ def check_knowledge_writes() -> list[str]:
     return ["ok"]
 
 
-def check_knowledge_proposals() -> list[str]:
-    """Dream proposals waiting for the user's decision, or failed to apply."""
+DREAM_COMMAND = "`/knowledge dream [owner]`"  # the user's decision
+PROPOSALS_GROUP = "## Knowledge proposals, waiting for your decision"
+
+
+def read_proposals() -> tuple[list[dict], str]:
+    """The dream proposals, and why they could not be read ("" when they could)."""
     if not DREAM_PROPOSALS.exists():
-        return ["ok, none"]
+        return [], ""
     try:
         proposals = json.loads(DREAM_PROPOSALS.read_text()).get("proposals", [])
     except (OSError, ValueError, AttributeError) as error:
+        return [], str(error)
+    return [p for p in proposals if isinstance(p, dict)], ""
+
+
+def collect_open_proposals() -> list[str]:
+    """Waiting on you's group of open dream proposals: one line, or none."""
+    proposals, _ = read_proposals()  # a read failure is Health's to report
+    open_by_layer = Counter(
+        p.get("layer") for p in proposals if p.get("status") == "open"
+    )
+    if not open_by_layer:
+        return [PROPOSALS_GROUP]
+    layers = ", ".join(
+        f"{layer} {count}" for layer, count in sorted(open_by_layer.items())
+    )
+    return [
+        PROPOSALS_GROUP,
+        f"- {open_by_layer.total()} open ({layers}): {DREAM_COMMAND}",
+    ]
+
+
+def check_knowledge_proposals() -> list[str]:
+    """Dream proposals approved and not applied, or failed to apply: one line each."""
+    proposals, error = read_proposals()
+    if error:
         return [f"not read: {error}"]
-    by_status = Counter(proposal.get("status") for proposal in proposals)
     # Approved before today: an apply cut short, which the next sweep finishes.
     today = time.strftime("%Y-%m-%d")
     stuck = sum(
@@ -100,26 +130,15 @@ def check_knowledge_proposals() -> list[str]:
         for proposal in proposals
         if proposal.get("status") == "approved" and proposal.get("updated", "") < today
     )
-    open_by_layer = Counter(
-        proposal.get("layer")
-        for proposal in proposals
-        if proposal.get("status") == "open"
-    )
-    parts = []
+    failed = sum(1 for proposal in proposals if proposal.get("status") == "failed")
+    lines = []
     if stuck:
-        parts.append(
+        lines.append(
             f"{stuck} approved before today, not applied: the next sweep applies them"
         )
-    if open_by_layer:
-        layers = ", ".join(
-            f"{layer} {count}" for layer, count in sorted(open_by_layer.items())
-        )
-        parts.append(f"{open_by_layer.total()} open ({layers})")
-    if by_status["failed"]:
-        parts.append(f"{by_status['failed']} failed to apply")
-    if open_by_layer or by_status["failed"]:
-        parts[-1] += ": `/knowledge dream [owner]`"  # the user's decision
-    return [" · ".join(parts)] if parts else ["ok, none open"]
+    if failed:
+        lines.append(f"{failed} failed to apply: {DREAM_COMMAND}")
+    return lines or ["ok"]
 
 
 def check_notebooks() -> list[str]:
@@ -168,11 +187,14 @@ def check_memex_layout() -> list[str]:
     old = [path for path, test in OLD_LAYOUT if test(Path(path).expanduser())]
     if not old:
         return ["ok"]
-    problem = (
-        f"{', '.join(old)} in an older layout: memex writes nothing until mneme's"
-        " migrate/memex-dir.sh runs (ARCHITECTURE.md, Migration)"
-    )
-    return [problem]
+    if LOG_ENTRIES.exists():
+        fix = (
+            "an old memex wrote it after the move: update the plugins, restart every"
+            " Claude process (Remote Control servers too), move it to ~/tmp"
+        )
+    else:
+        fix = "memex writes nothing until mneme's migrate/memex-dir.sh runs"
+    return [f"{', '.join(old)} in an older layout: {fix} (ARCHITECTURE.md, Migration)"]
 
 
 def collect_health() -> list[str]:

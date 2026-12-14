@@ -81,7 +81,8 @@ fi
 cat <<'EOF'
 migrate: done. Order on a host, once the release is on main: stop every Claude
 session, run this script, update the plugin (claude plugin marketplace update
-mneme), start the sessions.
+mneme), then restart every Claude process, Remote Control servers included: a
+server hands its old plugins to each session it starts.
 Until both are done, memex refuses to write (old layout) or an old copy of the
 plugin writes to ~/log again. Then update anything outside mneme that names
 ~/log or ~/knowledge (permission rules, notes, docs).

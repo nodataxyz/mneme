@@ -108,6 +108,9 @@ check "the one screen's sections, in order" \
 detail_sections=$(signed_out "$COLLECT" detail 2>&1 | grep -E '^# ' | cut -d, -f1) || true
 check "detail: Done instead of Projects" \
   test "$detail_sections" = $'# Done\n# Running\n# Waiting on you\n# Health'
+week_sections=$(signed_out "$COLLECT" machine week 2>&1 | grep -E '^# ' | cut -d, -f1) || true
+check "a period on the machine gives the detail: only Done reads it" \
+  test "$week_sections" = "$detail_sections"
 
 # Waiting on you
 check "managed notebook listed" contains "### nodataxyz/project · $store/project/TODO.md"
@@ -128,8 +131,10 @@ check "signed in: every pull request group read" pull_requests_read
 check "stale backup" contains "- backup: last success 3 d ago, see ~/.cache/memex/log/run.log"
 check "stashed knowledge write" \
   contains "- knowledge writes: 1 failed or interrupted, in \`git -C ~/memex/knowledge stash list\`"
-check "open and failed proposals" \
-  contains "- knowledge proposals: 1 approved before today, not applied: the next sweep applies them · 2 open (global 1, nodataxyz 1) · 1 failed to apply"
+check "proposals: Health has the stuck and failed, one line each" contains \
+  $'- knowledge proposals: 1 approved before today, not applied: the next sweep applies them\n- knowledge proposals: 1 failed to apply: `/knowledge dream [owner]`'
+check "proposals: the open wait on you, the last group" contains \
+  $'## Knowledge proposals, waiting for your decision\n- 2 open (global 1, nodataxyz 1): `/knowledge dream [owner]`\n# Health'
 for name in notebooks folio-sync "user services"; do
   check "$name checked and read" grep -q "^- $name: " <<<"$output"
   check "$name neither not set up nor not read" lacks "- $name: not "
@@ -224,11 +229,11 @@ output=$(DEBRIEF_USER_LOGIN='' signed_out "$COLLECT" 2>&1) || true
 check "no user login: said in its group" \
   contains $'## Review requested from you\n- not set up: DEBRIEF_USER_LOGIN is not set'
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
-check "no owners: the section says so and reads nothing" \
-  contains $'# Waiting on you\n- not set up: DEBRIEF_OWNERS is not set\n# Health'
+check "no owners: the section says so, the open proposals still wait" \
+  contains $'# Waiting on you\n- not set up: DEBRIEF_OWNERS is not set\n## Knowledge proposals, waiting for your decision\n- 2 open (global 1, nodataxyz 1)'
 output=$(DEBRIEF_OWNERS='' MEMEX_BACKUP_DIR='' signed_out "$COLLECT" 2>&1) || true
 check "no backup setting: not set up" \
-  contains "- backup: not set up: no MEMEX_BACKUP_DIR, transcripts exist only on this host"
+  contains "- backup: not set up: no MEMEX_BACKUP_DIR, memex's stores and auto memory exist only on this host"
 rm -r "$HOME/memex/log" "$HOME/memex/knowledge"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
 check "memex absent: not set up, not a failure" contains $'- backup: not set up: no memex log on this host\n- knowledge writes: not set up: no ~/memex/knowledge store\n- knowledge proposals: not set up: no ~/memex/knowledge store'
@@ -238,7 +243,11 @@ output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
 check "memex in an older layout: a problem, not not set up" \
   contains "- memex layout: ~/log/entries.jsonl in an older layout: memex writes nothing"
 check "memex in an older layout: its other checks left out" lacks "- backup:"
-rm -r "$HOME/log"
+mkdir -p "$HOME/memex/log" && touch "$HOME/memex/log/entries.jsonl"
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+check "old log written after the move: restart the Claude processes, not migrate" \
+  contains "- memex layout: ~/log/entries.jsonl in an older layout: an old memex wrote it after the move"
+rm -r "$HOME/log" "$HOME/memex/log"
 mkdir -p "$HOME/memex/.git"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
 check "memex as the knowledge store (recall layout): a problem" \
@@ -283,15 +292,24 @@ touch -d '60 days ago' "$store/old/.notebook"
 touch "$store/tool/.notebook"
 tool=$HOME/src/GitHub/nodataxyz/tool
 git init -q "$tool"
-printf '# Tool\n\n[![badge](x)](y)\nThe tool does one thing,\nwell. And more.\n' >"$tool/README.md"
+printf '# Tool\n' >"$tool/README.md"
 git -C "$tool" add README.md
-git -C "$tool" commit -q -m "Add the README"
+GIT_COMMITTER_DATE=$(date -d '12 days ago' -R) git -C "$tool" commit -q -m "Add the README"
 git -C "$tool" -c user.name='dependabot[bot]' commit -q --allow-empty -m "Bump a dependency"
 echo "work in progress" >>"$tool/README.md"
 git -C "$tool" stash -q
-# A quiet clone whose sibling (its name plus "-site") has a session today.
+# Clones worked on today and 3 days ago.
+for name in fresh recent; do
+  mkdir -p "$store/$name" && touch "$store/$name/.notebook"
+  git init -q "$HOME/src/GitHub/nodataxyz/$name"
+done
+git -C "$HOME/src/GitHub/nodataxyz/fresh" commit -q --allow-empty -m today
+GIT_COMMITTER_DATE=$(date -d '3 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/recent" commit -q --allow-empty -m earlier
+# A quiet clone whose sibling (its name plus "-site") has a session today, and whose
+# notebook changed today.
 mkdir -p "$store/calm"
 touch -d '60 days ago' "$store/calm/.notebook"
+echo "A link, rewritten." >"$store/calm/calm.md"
 calm=$HOME/src/GitHub/nodataxyz/calm
 git init -q "$calm"
 GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$calm" commit -q --allow-empty -m old
@@ -301,26 +319,35 @@ printf '{"type":"user","cwd":"%s"}\n' "$calm-site" >"$sibling/s.jsonl"
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "projects: the PROJECTS.md checks clean" \
   "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" projects check "$store/PROJECTS.md"
-check "projects: nearest deadline first, its goal, untagged open items" contains \
-  $'## nodataxyz · '"$store"$'\n- project · The project\'s goal · last activity 0 d ago · in the period: 0 commits, 0 sessions · open items: 4 · listed Active'
+# project's clone has neither commits nor sessions: its notebook's edits do not count.
+check "projects: older, nearest deadline first, with age and open items" contains \
+  $'\n- Older: project (no activity found, 4 open), client-x (10 d), tool (12 d)\n'
 check "projects: a deliverable with its days and tasks" \
-  contains "  - soon: Due soon · due $soon (3 d) · open tasks: 2"
-check "projects: a month counts from its first day" contains "  - late: Past due · due 2020-01-01 ("
-check "projects: a #project note, listed Active though quiet, its goal from the note" \
-  contains "- client-x (note) · What we know · last activity 10 d ago"
-check "projects: README's first sentence, commits in the period" \
-  contains "- tool · The tool does one thing, well · last activity 0 d ago · in the period: 1 commits"
+  contains "- Due: project › soon: Due soon · due $soon (3 d) · 2 open tasks"
+check "projects: a month counts from its first day" contains "- Due: project › late: Past due · due 2020-01-01 ("
 check "projects: quiet and paused on one line each" \
-  contains $'- quiet: calm, old\n- paused: held (waiting for a release)'
-check "projects: a sibling clone's sessions are not its own" screen_lacks "- calm ·"
+  contains $'- Quiet: calm, old\n- Paused: held (waiting for a release)'
+# calm's sibling session and notebook edit, tool's bot commit and stash: all today.
+check "projects: today's work only; a sibling's sessions, notebook edits, bots and the stash are no work" \
+  contains $'## nodataxyz · '"$store"$'\n- Today: fresh\n- This week: recent\n- Older:'
+check "projects: Due lines by date, the late one first" \
+  contains $' open tasks\n- Due: project › soon: '
+check "projects: ages count calendar days" python3 -I -c '
+import sys
+from datetime import datetime
+sys.path.insert(0, sys.argv[1])
+from projects import days_since
+now = datetime(2026, 1, 2, 0, 5).astimezone()
+assert days_since(datetime(2026, 1, 1, 23, 55).astimezone(), now) == 1
+assert days_since(datetime(2026, 1, 2, 0, 1).astimezone(), now) == 0
+assert days_since(datetime(2026, 1, 3, 9, 0).astimezone(), now) == 0, "a clock ahead"
+' "$(dirname "$COLLECT")"
 check "at risk: a paused project's items wait with it" screen_lacks "Held back"
 check "projects: a notebook of another store's layout shown too" contains "## nodataxyz · $HOME/notes/nodataxyz/notebooks"
 check "at risk: due soon with open tasks, a paused project's among them" \
   contains "- nodataxyz/project/soon: due in 3 d, 2 open tasks"
 check "at risk: a PROJECTS.md line naming no home" \
   contains "- $store/PROJECTS.md: ghost has neither a notebook nor a #project note"
-check "projects: bots' and the stash's commits are no activity" \
-  contains "- tool · The tool does one thing, well · last activity 0 d ago · in the period: 1 commits"
 check "at risk: past-due deliverable" contains "- nodataxyz/project/late: past due since 2020-01-01"
 check "at risk: past-due item" contains "- item due 2020-01-01: Overdue work · $store/project/TODO.md:"
 check "at risk: a committed project gone quiet" contains "- nodataxyz/client-x: no activity for 10 d"

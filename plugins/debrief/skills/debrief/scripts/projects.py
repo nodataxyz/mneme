@@ -4,25 +4,23 @@ Projects are computed, not listed by hand (memo's todo SKILL.md, Projects): in e
 notebook store of DEBRIEF_OWNERS, every notebook folder and every reference note
 tagged #project at the store's root. The store's PROJECTS.md adds what no data
 shows: a project's section (Active: shown even when quiet; Paused, Done: hidden),
-its goal and due date, its deliverables.
+its due date, its deliverables, what a paused project waits for.
 
 Per project, read-only:
-  - activity: the latest of its clone's commits (local and remote
-    branches, bots and the stash left out), its
-    transcripts' writes (any session in its clone's folder or below: reading
-    each transcript over ACTIVE_DAYS would cost seconds), and its notebook's
-    files or its note; "in the period": the clone's commits and the period's
-    sessions (counted by the caller, without short or test sessions);
-  - goal: PROJECTS.md's, else the first sentence of the clone's README (or of
-    the note);
+  - activity: with a clone, the latest of its commits (local and remote
+    branches, bots and the stash left out) and its transcripts' writes (any
+    session in its clone's folder or below: reading each transcript over
+    ACTIVE_DAYS would cost seconds); without one, its notebook's files or its
+    note; counted in calendar days;
   - open items: its TODO.md's untagged open items under You, Now and Next;
     a deliverable's open tasks: the store's open items tagged [<tag>];
   - CI: each workflow's latest run on the clone's default branch (gh), shown
     projects only.
 
-Shown: listed Active, or with activity in the last ACTIVE_DAYS days; ordered by
-nearest deadline (the project's or a deliverable's), then latest activity. The
-quiet and the paused are one line each.
+Shown: listed Active, or with activity in the last ACTIVE_DAYS days; one line per
+group of last work (today, this week, older), each ordered by nearest deadline (the
+project's or a deliverable's), then latest activity; then the deliverables by due
+date, the quiet (not shown) and the paused, a line each.
 
 At risk: a deliverable due within DUE_SOON_DAYS days with open tasks; past-due
 projects, deliverables and items; a project the user committed to (listed Active)
@@ -48,9 +46,9 @@ from waiting import (
 )
 
 ACTIVE_DAYS = 30
-QUIET_DAYS = 7
+LAST_WORK_GROUPS = ("Today", "This week", "Older")  # describe's, in this order
+QUIET_DAYS = 7  # also the "older" group of last work, shown with its age
 DUE_SOON_DAYS = 7
-GOAL_CHARS = 100
 # Runs read per repository: enough to hold each workflow's latest.
 RUNS_READ = 20
 # memo's todo.sh owns these formats; this reads them as its check does.
@@ -88,13 +86,13 @@ class Project:
     home: Path  # its notebook folder or its note
     clone: Path | None
     section: str | None = None  # in PROJECTS.md; None: not listed
-    goal: str = ""
+    goal: str = (
+        ""  # PROJECTS.md's; on the screen only a paused project's (what it waits for)
+    )
     due: date | None = None
     deliverables: list[Deliverable] = field(default_factory=list)
     open_items: int = 0
     last_activity: datetime | None = None
-    period_commits: int = 0
-    period_sessions: int = 0
     failed_run: str = ""
     ci_not_read: str = ""  # why gh could not be read
 
@@ -113,9 +111,15 @@ class Project:
             return False
         is_recent = (
             self.last_activity is not None
-            and (now - self.last_activity).days < ACTIVE_DAYS
+            and days_since(self.last_activity, now) < ACTIVE_DAYS
         )
         return self.section == "Active" or is_recent
+
+
+def days_since(moment: datetime, now: datetime) -> int:
+    """Calendar days from moment to now, in now's time zone: yesterday evening is 1."""
+    days = (now.date() - moment.astimezone(now.tzinfo).date()).days
+    return max(0, days)  # a commit dated ahead (another clock) is today's
 
 
 def parse_due(text: str) -> tuple[str, date | None]:
@@ -146,26 +150,6 @@ def find_clone(owner: str, name: str) -> Path | None:
     """The one clone of <owner>/<name>; none, or several, is no clone."""
     clones = clones_named(owner, name)
     return clones[0] if len(clones) == 1 else None
-
-
-def first_sentence(path: Path) -> str:
-    """The first sentence of a README's or note's first paragraph of prose."""
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError):
-        return ""
-    if lines[:1] == ["---"]:  # frontmatter (a note's `created:`), as notes.sh reads it
-        end = next((n for n, line in enumerate(lines[1:], 1) if line == "---"), None)
-        lines = lines[end + 1 :] if end else []
-    paragraph: list[str] = []
-    for line in lines:
-        text = line.strip()
-        if paragraph and not text:
-            break
-        if text and not text.startswith(("#", "<", "[!", "!", "|", "```", "---")):
-            paragraph.append(text)
-    sentence = re.split(r"\.(?:\s|$)", " ".join(paragraph), maxsplit=1)[0]
-    return sentence if len(sentence) <= GOAL_CHARS else sentence[: GOAL_CHARS - 1] + "…"
 
 
 def is_project_note(note: Path) -> bool:
@@ -299,8 +283,9 @@ def last_session(clone: Path) -> datetime | None:
     return latest_change([t for folder in folders for t in folder.glob("*.jsonl")])
 
 
-def read_commit_times(clone: Path, since: datetime) -> list[datetime]:
-    """Its commit times since <since>, as Done selects them, bots' left out."""
+def latest_commit(clone: Path) -> datetime | None:
+    """Its latest commit in COMMITS_LOOKBACK_DAYS days, as Done selects them, bots' left out."""
+    since = datetime.now().astimezone() - timedelta(days=COMMITS_LOOKBACK_DAYS)
     log = git(
         clone,
         "log",
@@ -308,41 +293,30 @@ def read_commit_times(clone: Path, since: datetime) -> list[datetime]:
         f"--since={since.isoformat()}",
         "--format=%cI%x09%an",
     )
-    return [
+    times = [
         datetime.fromisoformat(moment)
         for moment, _, author in (line.partition("\t") for line in log.splitlines())
         if not author.endswith(BOT_SUFFIX)
     ]
+    return max(times, default=None)  # --all lists by date, not strictly
 
 
-def read_activity(project: Project, start: datetime, end: datetime) -> None:
-    """Set its last activity and the period's commits."""
-    home = project.home
-    # Its notes and items, not folio's markers.
-    files = (
-        [home]
-        if home.is_file()
-        else [path for path in home.rglob("[!.]*") if path.is_file()]
-    )
-    moments = [latest_change(files)]
+def read_activity(project: Project) -> None:
+    """Set its last activity."""
     if project.clone:
-        lookback = datetime.now().astimezone() - timedelta(days=COMMITS_LOOKBACK_DAYS)
-        commits = read_commit_times(project.clone, min(start, lookback))
-        moments.append(max(commits, default=None))
-        moments.append(last_session(project.clone))
-        project.period_commits = sum(start <= moment < end for moment in commits)
-    project.last_activity = max((m for m in moments if m), default=None)
-
-
-def read_goal(project: Project) -> None:
-    """PROJECTS.md's goal, else its note's or its clone's README's first sentence."""
-    if project.goal or project.section in HIDDEN_SECTIONS:
-        return  # a paused line's text is what it waits for, never its README
-    if project.home.is_file():
-        project.goal = first_sentence(project.home)
-    elif project.clone:
-        readme = next(iter(sorted(project.clone.glob("README*"))), None)
-        project.goal = first_sentence(readme) if readme else ""
+        # Its commits and sessions: its notebook also changes with work elsewhere
+        # (a note moved across notebooks rewrites the links of every other).
+        moments = [latest_commit(project.clone), last_session(project.clone)]
+        project.last_activity = max((m for m in moments if m), default=None)
+    else:
+        # No clone: its notes and items are its work (not folio's markers).
+        home = project.home
+        files = (
+            [home]
+            if home.is_file()
+            else [p for p in home.rglob("[!.]*") if p.is_file()]
+        )
+        project.last_activity = latest_change(files)
 
 
 def read_failed_run(project: Project) -> None:
@@ -383,30 +357,21 @@ def read_failed_run(project: Project) -> None:
     )
 
 
-def render_project(project: Project, now: datetime) -> list[str]:
-    """Its line, then one per deliverable."""
-    today = now.date()
+def describe(project: Project, now: datetime) -> tuple[str, str]:
+    """Its group of last work, and its name with its age when older, open items, date."""
     last = project.last_activity
-    parts = [
-        f"- {project.name}" + ("" if project.home.is_dir() else " (note)"),
-        project.goal or "no goal",
-        f"last activity {(now - last).days} d ago" if last else "no activity found",
-        (
-            f"in the period: {project.period_commits} commits,"
-            f" {project.period_sessions} sessions"
-        ),
-        f"open items: {project.open_items}",
-    ]
-    if project.section == "Active":
-        parts.append("listed Active")
+    days = days_since(last, now) if last else None
+    details = []
+    if days is None or days >= QUIET_DAYS:
+        group = "Older"
+        details.append(f"{days} d" if days is not None else "no activity found")
+    else:
+        group = "Today" if days == 0 else "This week"
+    if project.open_items:
+        details.append(f"{project.open_items} open")
     if project.due:
-        parts.append(format_due(project.due, today))
-    return [" · ".join(parts)] + [
-        f"  - {deliverable.tag}: {deliverable.outcome}"
-        f" · {format_due(deliverable.due, today)}"
-        f" · open tasks: {deliverable.open_tasks}"
-        for deliverable in project.deliverables
-    ]
+        details.append(format_due(project.due, now.date()))
+    return group, f"{project.name} ({', '.join(details)})" if details else project.name
 
 
 def assess_risks(project: Project, now: datetime) -> list[str]:
@@ -430,7 +395,7 @@ def assess_risks(project: Project, now: datetime) -> list[str]:
     if project.is_committed():
         if project.last_activity is None:
             risks.append(f"{label}: no activity found")
-        elif (quiet_days := (now - project.last_activity).days) >= QUIET_DAYS:
+        elif (quiet_days := days_since(project.last_activity, now)) >= QUIET_DAYS:
             risks.append(f"{label}: no activity for {quiet_days} d")
     if project.failed_run:
         risks.append(f"{label}: CI {project.failed_run}")
@@ -449,27 +414,43 @@ def render_store(
         ),
     )
     lines = [f"## {owner} · {store}"]
-    risks = []
+    groups: dict[str, list[str]] = {group: [] for group in LAST_WORK_GROUPS}
     for project in shown:
-        lines += render_project(project, now)
-        risks += assess_risks(project, now)
+        group, text = describe(project, now)
+        groups[group].append(text)
+    lines += [
+        f"- {group}: {', '.join(names)}" for group, names in groups.items() if names
+    ]
+    deliverables = sorted(
+        (
+            (project, deliverable)
+            for project in shown
+            for deliverable in project.deliverables
+        ),
+        key=lambda pair: pair[1].due or date.max,
+    )
+    lines += [
+        f"- Due: {project.name} › {deliverable.tag}: {deliverable.outcome}"
+        f" · {format_due(deliverable.due, now.date())}"
+        f" · {deliverable.open_tasks} open tasks"
+        for project, deliverable in deliverables
+    ]
+    risks = [risk for project in shown for risk in assess_risks(project, now)]
     quiet = [p.name for p in projects if not p.section and not p.is_shown(now)]
     if quiet:
-        lines.append("- quiet: " + ", ".join(quiet))
+        lines.append("- Quiet: " + ", ".join(quiet))
     paused = [
         f"{p.name} ({p.goal})" if p.goal else p.name
         for p in projects
         if p.section == "Paused"
     ]
     if paused:
-        lines.append("- paused: " + ", ".join(paused))
+        lines.append("- Paused: " + ", ".join(paused))
     return lines, risks
 
 
-def collect_projects(
-    start: datetime, end: datetime, sessions_by_clone: dict[Path, int]
-) -> list[str]:
-    """The Projects and At risk sections, for the period [start, end)."""
+def collect_projects() -> list[str]:
+    """The Projects and At risk sections, as of now."""
     owners = read_setting("DEBRIEF_OWNERS")
     if not owners:
         return ["# Projects", "- not set up: DEBRIEF_OWNERS is not set", "# At risk"]
@@ -486,19 +467,15 @@ def collect_projects(
             risks += read_items(store, projects, now.date())
             stores.append((owner, store, list(projects.values())))
     every = [project for _, _, projects in stores for project in projects]
-    for project in every:
-        read_goal(project)
-        if project.clone:
-            project.period_sessions = sessions_by_clone.get(project.clone, 0)
     # Mostly waiting on git and gh: one pool for every store's projects.
     with ThreadPoolExecutor() as pool:
         visible = [p for p in every if p.section not in HIDDEN_SECTIONS]
-        list(pool.map(lambda project: read_activity(project, start, end), visible))
+        list(pool.map(read_activity, visible))
         list(pool.map(read_failed_run, [p for p in every if p.is_shown(now)]))
     lines = [
         (
-            f"# Projects, shown: listed Active or active in {ACTIVE_DAYS} d;"
-            " nearest deadline first, then latest activity"
+            f"# Projects, shown: listed Active or active in {ACTIVE_DAYS} d; by last"
+            " work, then nearest deadline, then latest activity; Due: by date"
         )
     ]
     for owner, store, projects in stores:

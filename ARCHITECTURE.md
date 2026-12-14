@@ -13,7 +13,7 @@ nothing changes without the user's approval. See `README.md`.
 ## Model
 
 ```
-Claude transcripts   raw, append-only, the only source of truth
+Claude transcripts   raw, append-only, the source until deleted (Retention)
   └─► log            episodic: what happened, per session          (derived)
         └─► knowledge  semantic: linked facts inferred from the log  (derived)
 
@@ -72,15 +72,15 @@ notebooks and no memory enables `memo` only.
 
 - **One write pipeline**: transcript → log entry → knowledge update. Log entries
   are written at session end and compaction; the daily sweep logs what was missed,
-  files the log's new facts into knowledge, then backs everything up (see Backup).
+  files the log's new facts into knowledge, then backs the stores up (see Backup).
 - **One search backend**: `log` searches the log, then raw transcripts.
   `knowledge find` searches the store first, then calls the same backend.
 - **note → knowledge**: no direct path. A note's findings reach knowledge only
   through the log of the session that worked on it.
 - **log → todo**: log entries never hold next steps; open items go to `TODO.md`.
 - **knowledge → you**: consolidation proposals stay in the knowledge store,
-  listed by `/knowledge dream` and counted by `/debrief`'s Health. knowledge
-  writes no `TODO.md`: its global layer has no project.
+  listed by `/knowledge dream` and counted in `/debrief`'s Waiting on you.
+  knowledge writes no `TODO.md`: its global layer has no project.
 - **The `TODO.md` format is an interface** owned by memo's `todo` (see todo);
   `debrief` reads it, never copies it.
 
@@ -130,7 +130,7 @@ skills/log/
   scripts/write.sh    writer: one entry for a transcript's unlogged lines
   scripts/extract.sh  deterministic digest of a transcript part
   scripts/sweep.sh    catch-up: every transcript idle an hour or more
-  scripts/backup.sh   encrypted backup of transcripts, log and knowledge
+  scripts/backup.sh   encrypted backup of log, knowledge, retro and auto memory
   scripts/logged-line.sh  last line already covered, per session
   scripts/common.sh   shared paths, PATH and detach (log and knowledge scripts)
   write-prompt.md     instructions for the writer's model run
@@ -407,7 +407,7 @@ history records them.
   with a tag), and tasks (`TODO.md` items: tagged with a deliverable, or the project's
   ongoing work). A task may work for another project's deliverable in the same store.
   Projects are computed, not listed: debrief finds them in the store, with their
-  activity, goal and order (nearest deadline, then latest activity); `PROJECTS.md`
+  activity and order; `PROJECTS.md`
   holds only what no data shows: deliverables and deadlines, recorded by the session
   that hears them, and pauses and Done, on the user's word.
 - When adding an item, the user may name an existing note to link. todo never
@@ -444,8 +444,9 @@ knowledge is derived. `folio check` flags only folders there.
 ## debrief
 
 One read-only report on where dixie stands. On the machine, one screen by default:
-Projects, Needs you (the top of Waiting on you), At risk (with Health's problems),
-Running; `detail`, or one repository, gives Done instead of Projects and At risk.
+Projects, Needs you (the top of Waiting on you, open knowledge proposals included), At
+risk (with Health's other problems), Running; `detail`, or one repository, gives
+Done instead of Projects and At risk.
 One script, `skills/debrief/scripts/collect.py`, prints the sections as a compact
 dump; the skill turns it into the report.
 
@@ -461,12 +462,12 @@ skills/debrief/
 
 | Section | What | Sources |
 |---|---|---|
-| Projects | per owner: its projects (notebooks, `#project` notes) listed Active or active in 30 days, nearest deadline first, then latest activity; goal, what moved in the period, open items, deliverables with days left and open tasks; the quiet and the paused on one line | the notebook stores, `PROJECTS.md`, `TODO.md`, git (branches; bots and the stash left out), transcripts' folders |
+| Projects | per owner: its projects (notebooks, `#project` notes) listed Active or active in 30 days, one line per group of last work (today, this week, older with its age: a clone's commits and sessions, else its notebook's edits; calendar days), nearest deadline first, then latest activity; names with open items and due dates; deliverables with days left and open tasks; the quiet and the paused on one line | the notebook stores, `PROJECTS.md`, `TODO.md`, git (branches; bots and the stash left out), transcripts' folders |
 | At risk | deliverables due within 7 days with open tasks, past-due projects, deliverables and items, projects listed Active quiet for 7 days, a workflow's failed latest run on a shown project's default branch, `PROJECTS.md` lines naming no home | the same, `gh run list` |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
 | Running | live sessions: folder, kind, status, tmux pane, ages, latest recap | `claude agents --json`, the process tree, transcripts |
-| Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the `You` items of the owners' `TODO.md` files | `gh search prs`, the notebook stores |
-| Health | memex's stores in an older layout (then the checks of a store not moved yet are left out), backup age, stashed knowledge writes, open or failed dream proposals, approved ones an apply left, `folio check`, `folio-sync`, failed user units | memex's state, `~/memex/knowledge`, folio, `systemctl --user` |
+| Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the `You` items of the owners' `TODO.md` files; on the machine, open dream proposals | `gh search prs`, the notebook stores, `~/memex/knowledge` |
+| Health | memex's stores in an older layout (then the checks of a store not moved yet are left out), backup age, stashed knowledge writes, failed dream proposals, approved ones an apply left, `folio check`, `folio-sync`, failed user units | memex's state, `~/memex/knowledge`, folio, `systemctl --user` |
 
 - **Two scopes: the machine or one repository.** A repository is named
   (`<name>`, `<owner>/<name>` or a path, looked up in both home layouts) or is
@@ -474,8 +475,8 @@ skills/debrief/
   machine is. A repository's report limits Done, Running (sessions in its clone)
   and Waiting on you (its GitHub repositories, its notebook) to it, and has no
   Health: dixie's stores are the machine's. The period (default today) applies
-  to Done and to what moved in Projects; the rest is the state now. No session scope: Claude Code's recap
-  covers one session.
+  to Done only, so on the machine a period gives the detail; the rest is the state
+  now. No session scope: Claude Code's recap covers one session.
 - **Separation**: inside a clone, `/debrief` covers that clone only; the
   machine or another repository is refused there, so one owner's session never
   sees another owner's work. The machine's report shows every owner at once:
@@ -534,18 +535,18 @@ is a proposal for the user.
 
 ## Backup
 
-Transcripts are the only source of truth and live on one host. The log and
-knowledge can be rebuilt from them, but only through model runs, and not
-identically. The sweep backs them up with retro's reports, encrypted, after
-filing knowledge.
+Transcripts live on one host and expire (Retention). The log and knowledge can be
+rebuilt from them only while they last, through model runs, and not identically.
+The sweep backs up the stores, encrypted, after filing knowledge.
 
-- **What**: `~/.claude/projects` (transcripts, subagent runs, auto memory),
-  `~/memex/log`, `~/memex/knowledge` with its git history, and `~/memex/retro`
-  (the reports outlive the transcripts they count). folio's stores are not in
-  it: their remotes are their backup, and `memo` works without `memex`.
-- **How**: `log/scripts/backup.sh` packs the files changed since the last success
-  (by ctime), compresses them with `zstd` and encrypts them with `age`, on the
-  host. The archive is committed to a git clone as `<host>/<UTC time>.tar.zst.age`
+- **What**: `~/memex/log`, `~/memex/knowledge` with its git history,
+  `~/memex/retro` (the reports outlive the transcripts they count) and Claude
+  Code's auto memory (`~/.claude/projects/*/memory`). Not the transcripts: one
+  host's grew the backup by 98 MB in 15 days. folio's stores are not in it: their
+  remotes are their backup, and `memo` works without `memex`.
+- **How**: `log/scripts/backup.sh` packs, in full, the files changed since the
+  last success (by ctime), compresses them with `zstd` and encrypts them with
+  `age`, on the host. The archive is committed to a git clone as `<host>/<UTC time>.tar.zst.age`
   and pushed. Outside the host only dates and sizes are visible: paths, which name
   clients, are inside the encryption.
 - **Keys**: encrypting needs public keys only, so the secret key can stay off the
@@ -556,8 +557,6 @@ filing knowledge.
   `MEMEX_BACKUP_RECIPIENTS` (an age recipients file: `age1…` or `ssh-ed25519`
   lines), set in Claude Code's `env` settings so hooks see them. Unset: no backup,
   and the run log says so.
-- **Incremental**: a transcript still growing is packed again in full each day;
-  compression keeps that cheap (62 MB of transcripts → 5 MB).
 - **Failures**: the marker `~/.cache/memex/log/last-backup` advances only after a
   push, so a failed run is retried whole the next day. A run cut short (a
   shutdown) is finished by the next one: it deletes a half-written `.partial`,
@@ -579,7 +578,8 @@ filing knowledge.
   `log/` and `knowledge/` at the home's root, or the knowledge store itself at
   `memex/`. The archives after the move hold every store again under
   `memex/{log,knowledge,retro}`: once all are restored, delete `~/log`,
-  `~/knowledge` and everything else in `~/memex`.
+  `~/knowledge` and everything else in `~/memex`. Archives from before 2026-12-14
+  also hold transcripts, restored into `~/.claude/projects`.
 
 ## Migration
 
@@ -590,11 +590,14 @@ From the previous layout, once per host, with the scripts in `migrate/`.
   rename leaves the files' ctime as it was, so it touches their ctime (`chmod`)
   and the next backup packs them again under their new paths. Order, once the
   release is on main (the script checks main and refuses before): stop the
-  sessions, migrate, update the plugin, restart; memex refuses to write while a
-  store is in an older layout. Should an old plugin write `~/log` or `~/knowledge`
-  after a move, the script refuses: move them to `~/tmp`; the log rebuilds what
-  they held from the transcripts (it resumes each session after the last line
-  `~/memex/log` holds).
+  sessions, migrate, update the plugin, restart every Claude process, Remote
+  Control servers included (a server hands the plugins it started with to each
+  session it starts, so one left running writes `~/log` again); memex refuses to
+  write while a store is in an older layout. Should an old plugin write `~/log` or
+  `~/knowledge` after a move, every hook refuses, and `/debrief`'s Health says so:
+  restart what still runs the old plugin, then move them to `~/tmp`; the log
+  rebuilds what they held from the transcripts (it resumes each session after the
+  last line `~/memex/log` holds).
 - `memex.sh` (removed; run it from a worktree of its last revision, since it finds
   the store's rules beside it: `git worktree add <dir> cc75fba^`, then
   `bash <dir>/migrate/memex.sh`): `~/memex` → `~/knowledge`;
