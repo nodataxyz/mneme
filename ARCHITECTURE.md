@@ -466,14 +466,15 @@ skills/debrief/
   SKILL.md            /debrief [machine|<repository>] [period] [detail]: collect, then report
   scripts/collect.py  entry point: Done and Running, then the modules below
   scripts/projects.py Projects and At risk
-  scripts/repositories.py  clones and transcripts: one definition for every section
+  scripts/repositories.py  clones and transcripts' folder: one definition for every section
+  scripts/transcripts.py   typed prompts and sessions of work, for Done and Projects
   scripts/waiting.py  Waiting on you
   scripts/health.py   Health
 ```
 
 | Section | What | Sources |
 |---|---|---|
-| Projects | per owner: its projects (notebooks, `#project` notes) listed Active or active in 30 days, one line per group of last work (today, this week, older with its age: a clone's commits and sessions, else its notebook's edits; calendar days), nearest deadline first, then latest activity; names with open items and due dates; deliverables with days left and open tasks; the quiet and the paused on one line | the notebook stores, `PROJECTS.md`, `TODO.md`, git (branches; bots and the stash left out), transcripts' folders |
+| Projects | per owner: its projects (notebooks, `#project` notes) listed Active or active in 30 days, one line per group of last work (today, this week, older with its age, in calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its home and no other project's), nearest deadline first, then latest activity; names with open items and due dates; deliverables with days left and open tasks; the quiet and the paused on one line | the notebook stores, `PROJECTS.md`, `TODO.md`, git (branches; bots and the stash left out; the stores' history), transcripts |
 | At risk | deliverables due within 7 days with open tasks, past-due projects, deliverables and items, projects listed Active quiet for 7 days, a workflow's failed latest run on a shown project's default branch, `PROJECTS.md` lines naming no home | the same, `gh run list` |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
 | Running | live sessions: folder, kind, status, tmux pane, ages, latest recap | `claude agents --json`, the process tree, transcripts |

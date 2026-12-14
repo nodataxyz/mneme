@@ -7,11 +7,14 @@ shows: a project's section (Active: shown even when quiet; Paused, Done: hidden)
 its due date, its deliverables, what a paused project waits for.
 
 Per project, read-only:
-  - activity: with a clone, the latest of its commits (local and remote
-    branches, bots and the stash left out) and its transcripts' writes (any
-    session in its clone's folder or below: reading each transcript over
-    ACTIVE_DAYS would cost seconds); without one, its notebook's files or its
-    note; counted in calendar days;
+  - activity, counted in calendar days, the latest of:
+      - with a clone, its commits (local and remote branches, bots and the stash
+        left out) and its sessions of work (transcripts.is_work: typed into, two
+        minutes or longer), in the clone or any of its worktrees;
+      - its notebook work: the notebook store's commits touching its home (its
+        notebook or its note) and no other project's. A commit touching several
+        (a note moved across notebooks, a sync of edits made in several) is no
+        one's; file times are never read: a pull or a move rewrites them;
   - open items: its TODO.md's untagged open items under You, Now and Next;
     a deliverable's open tasks: the store's open items tagged [<tag>];
   - CI: each workflow's latest run on the clone's default branch (gh), shown
@@ -36,7 +39,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from health import run_command
-from repositories import COMMIT_REFS, GITHUB_REMOTE, TRANSCRIPTS_DIR, clones_named
+from repositories import COMMIT_REFS, GITHUB_REMOTE, clones_named
+from transcripts import latest_work
 from waiting import (
     TODO_MARKER,
     find_stores,
@@ -64,11 +68,10 @@ HIDDEN_SECTIONS = ("Paused", "Done")
 # A workflow run's conclusions that mean it failed (not success, skipped, neutral,
 # cancelled, or waiting for an approval).
 FAILED_CONCLUSIONS = ("failure", "timed_out", "startup_failure")
-# Commits read back at most for a project's last activity (older: "no activity found").
-COMMITS_LOOKBACK_DAYS = 90
+# Commits and transcripts read back first for a project's last activity; a clone's
+# whole history is read only when it has no commit in that time.
+ACTIVITY_LOOKBACK_DAYS = 90
 BOT_SUFFIX = "[bot]"  # a bot's author name, as GitHub's apps sign
-# Lines read at most to find a transcript's working folder.
-CWD_LINES = 200
 
 
 @dataclass
@@ -239,60 +242,10 @@ def read_items(store: Path, projects: dict[str, Project], today: date) -> list[s
     return past_due
 
 
-def latest_change(paths: list[Path]) -> datetime | None:
-    """The latest modification time of paths; those gone since listed are skipped."""
-    times = []
-    for path in paths:
-        try:
-            times.append(path.stat().st_mtime)
-        except OSError:
-            continue  # deleted since the glob (Claude Code's cleanup, an editor)
-    return datetime.fromtimestamp(max(times)).astimezone() if times else None
-
-
-def transcript_folder(folder: Path) -> Path | None:
-    """The working folder of a transcript folder's sessions, from a record's cwd."""
-    for transcript in folder.glob("*.jsonl"):
-        try:
-            with transcript.open(encoding="utf-8", errors="replace") as lines:
-                for _, line in zip(range(CWD_LINES), lines, strict=False):
-                    record = json.loads(line) if '"cwd"' in line else None
-                    if isinstance(record, dict) and record.get("cwd"):
-                        return Path(record["cwd"])
-        except (OSError, ValueError):  # gone, or a line being written
-            continue
-    return None
-
-
-def last_session(clone: Path) -> datetime | None:
-    """The latest transcript write of a session in clone or a folder below it."""
-    # Claude Code names a folder after its path, every other character a "-":
-    # other paths share a name or its start (a.b and a_b; mneme-site for mneme),
-    # so the sessions' cwd decides; a folder of its exact name with none, its own.
-    prefix = re.sub(r"[^A-Za-z0-9]", "-", str(clone))
-
-    def is_own(folder: Path) -> bool:
-        if folder.name != prefix and not folder.name.startswith(prefix + "-"):
-            return False
-        cwd = transcript_folder(folder)
-        return cwd.is_relative_to(clone) if cwd else folder.name == prefix
-
-    folders = [
-        folder for folder in TRANSCRIPTS_DIR.glob(f"{prefix}*") if is_own(folder)
-    ]
-    return latest_change([t for folder in folders for t in folder.glob("*.jsonl")])
-
-
-def latest_commit(clone: Path) -> datetime | None:
-    """Its latest commit in COMMITS_LOOKBACK_DAYS days, as Done selects them, bots' left out."""
-    since = datetime.now().astimezone() - timedelta(days=COMMITS_LOOKBACK_DAYS)
-    log = git(
-        clone,
-        "log",
-        *COMMIT_REFS,
-        f"--since={since.isoformat()}",
-        "--format=%cI%x09%an",
-    )
+def read_latest_commit(clone: Path, *limits: str) -> datetime | None:
+    """Its latest commit within limits (git log options), as Done selects them, bots'
+    left out."""
+    log = git(clone, "log", *COMMIT_REFS, *limits, "--format=%cI%x09%an")
     times = [
         datetime.fromisoformat(moment)
         for moment, _, author in (line.partition("\t") for line in log.splitlines())
@@ -301,22 +254,62 @@ def latest_commit(clone: Path) -> datetime | None:
     return max(times, default=None)  # --all lists by date, not strictly
 
 
-def read_activity(project: Project) -> None:
-    """Set its last activity."""
-    if project.clone:
-        # Its commits and sessions: its notebook also changes with work elsewhere
-        # (a note moved across notebooks rewrites the links of every other).
-        moments = [latest_commit(project.clone), last_session(project.clone)]
-        project.last_activity = max((m for m in moments if m), default=None)
-    else:
-        # No clone: its notes and items are its work (not folio's markers).
-        home = project.home
-        files = (
-            [home]
-            if home.is_file()
-            else [p for p in home.rglob("[!.]*") if p.is_file()]
+def latest_commit(clone: Path, since: datetime) -> datetime | None:
+    """Its latest commit: since first; a clone quiet longer reads its whole history."""
+    recent = read_latest_commit(clone, f"--since={since.isoformat()}")
+    return recent or read_latest_commit(clone)
+
+
+def read_notebook_work(
+    store: Path, projects: dict[str, Project]
+) -> dict[str, datetime]:
+    """Per project name, the store's latest commit touching its home and no other's."""
+    # A home by the first part of a path in the store: a notebook folder, or <name>.md.
+    names = {project.home.name: name for name, project in projects.items()}
+    log = git(store, "log", "--no-renames", "--name-only", "--format=%x1e%cI")
+    latest: dict[str, datetime] = {}
+    # Not split(...)[1:]: git() strips the first separator, whitespace to Python.
+    for commit in filter(None, log.split("\x1e")):
+        moment, *paths = commit.strip().splitlines()
+        touched = {
+            names[home] for path in paths if (home := path.split("/")[0]) in names
+        }
+        if len(touched) == 1:  # not PROJECTS.md, other notes or folio's markers alone
+            name = touched.pop()
+            when = datetime.fromisoformat(moment)
+            latest[name] = max(latest.get(name, when), when)
+    return latest
+
+
+def read_activity(projects: list[Project], now: datetime) -> None:
+    """Set the last activity of projects, every store's at once."""
+    since = now - timedelta(days=ACTIVITY_LOOKBACK_DAYS)
+    clones = sorted({project.clone for project in projects if project.clone})
+    stores: dict[Path, dict[str, Project]] = {}
+    for project in projects:  # a home is its store's folder or note
+        stores.setdefault(project.home.parent, {})[project.name] = project
+    # Mostly waiting on git: one pool for every store and clone.
+    with ThreadPoolExecutor() as pool:
+        sessions = pool.submit(latest_work, set(clones), since)
+        work = {
+            store: pool.submit(read_notebook_work, store, named)
+            for store, named in stores.items()
+        }
+        commits = dict(
+            zip(
+                clones,
+                pool.map(lambda clone: latest_commit(clone, since), clones),
+                strict=True,
+            )
         )
-        project.last_activity = latest_change(files)
+        for project in projects:
+            moments = [work[project.home.parent].result().get(project.name)]
+            if project.clone:
+                moments += [
+                    commits[project.clone],
+                    sessions.result().get(project.clone),
+                ]
+            project.last_activity = max((m for m in moments if m), default=None)
 
 
 def read_failed_run(project: Project) -> None:
@@ -467,10 +460,8 @@ def collect_projects() -> list[str]:
             risks += read_items(store, projects, now.date())
             stores.append((owner, store, list(projects.values())))
     every = [project for _, _, projects in stores for project in projects]
-    # Mostly waiting on git and gh: one pool for every store's projects.
-    with ThreadPoolExecutor() as pool:
-        visible = [p for p in every if p.section not in HIDDEN_SECTIONS]
-        list(pool.map(read_activity, visible))
+    read_activity([p for p in every if p.section not in HIDDEN_SECTIONS], now)
+    with ThreadPoolExecutor() as pool:  # mostly waiting on gh
         list(pool.map(read_failed_run, [p for p in every if p.is_shown(now)]))
     lines = [
         (

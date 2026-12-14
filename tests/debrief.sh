@@ -276,12 +276,22 @@ cat >"$store/PROJECTS.md" <<PROJECTS
   - late: Past due. due 2020-01
 - client-x
 - ghost: listed, but its notebook is gone.
+- ancient
 
 ## Paused
 - held: waiting for a release.
 PROJECTS
 printf -- '---\ncreated: 2026-12-01\n---\n# Client X\n\n#project #client\n\nWhat we know.\n' >"$store/client-x.md"
-touch -d '10 days ago' "$store/client-x.md"
+# Commit <paths...> to the store <days> ago: its notebook work.
+commit_notes() {
+  local days=$1 when
+  shift
+  when=$(date -d "$days days ago" -R)
+  git -C "$store" add -- "$@"
+  GIT_AUTHOR_DATE=$when GIT_COMMITTER_DATE=$when git -C "$store" commit -q -m notes -- "$@"
+}
+commit_notes 10 client-x.md
+touch "$store/client-x.md"  # a pull's or a move's file time: no work
 cat >>"$store/project/TODO.md" <<'TODO'
 
 ## Next
@@ -310,31 +320,58 @@ for name in fresh recent; do
 done
 git -C "$HOME/src/GitHub/nodataxyz/fresh" commit -q --allow-empty -m today
 GIT_COMMITTER_DATE=$(date -d '3 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/recent" commit -q --allow-empty -m earlier
-# A quiet clone whose sibling (its name plus "-site") has a session today, and whose
-# notebook changed today.
+# A quiet clone whose sibling (its name plus "-site") has a session today, with a
+# session too short to be work, and whose notebook changed today along another's (a
+# note moved across notebooks).
 mkdir -p "$store/calm"
 touch -d '60 days ago' "$store/calm/.notebook"
 echo "A link, rewritten." >"$store/calm/calm.md"
+echo "A note moved here." >"$store/old/moved.md"
+commit_notes 0 calm/calm.md old/moved.md
 calm=$HOME/src/GitHub/nodataxyz/calm
 git init -q "$calm"
 GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$calm" commit -q --allow-empty -m old
-sibling=$HOME/.claude/projects/${calm//[^A-Za-z0-9]/-}-site
-mkdir -p "$sibling"
-printf '{"type":"user","cwd":"%s"}\n' "$calm-site" >"$sibling/s.jsonl"
+# Writes a transcript of a session in folder $1, typed into $2 ago, last written now.
+write_session() {
+  local folder=$HOME/.claude/projects/${1//[^A-Za-z0-9]/-}
+  mkdir -p "$folder"
+  printf '{"type":"user","origin":{"kind":"human"},"cwd":"%s","timestamp":"%s","message":{"content":"work"}}\n' \
+    "$1" "$(date -u -d "$2 ago" +%FT%TZ)" >"$folder/$RANDOM.jsonl"
+}
+write_session "$calm-site" '10 minutes'
+write_session "$calm" '30 seconds'
+# A clone quiet for 60 days but worked on today in a worktree beside it.
+mkdir -p "$store/branched" && touch "$store/branched/.notebook"
+branched=$HOME/src/GitHub/nodataxyz/branched
+git init -q "$branched"
+GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$branched" commit -q --allow-empty -m old
+git -C "$branched" worktree add -q "$branched-feature"
+write_session "$branched-feature" '10 minutes'
+# A clone last committed 40 days ago, whose notebook alone changed 2 days ago.
+mkdir -p "$store/planned" && touch "$store/planned/.notebook"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' >"$store/planned/TODO.md"
+commit_notes 2 planned/TODO.md
+git init -q "$HOME/src/GitHub/nodataxyz/planned"
+GIT_COMMITTER_DATE=$(date -d '40 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/planned" commit -q --allow-empty -m old
+# A clone committed to, last committed 120 days ago: past the first lookback.
+mkdir -p "$store/ancient" && touch "$store/ancient/.notebook"
+git init -q "$HOME/src/GitHub/nodataxyz/ancient"
+GIT_COMMITTER_DATE=$(date -d '120 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/ancient" commit -q --allow-empty -m old
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "projects: the PROJECTS.md checks clean" \
   "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" projects check "$store/PROJECTS.md"
-# project's clone has neither commits nor sessions: its notebook's edits do not count.
+# project's clone has neither commits nor sessions, and no store commit of its own.
 check "projects: older, nearest deadline first, with age and open items" contains \
-  $'\n- Older: project (no activity found, 6 open), client-x (10 d), tool (12 d)\n'
+  $'\n- Older: project (no activity found, 6 open), client-x (10 d), tool (12 d), ancient (120 d)\n'
 check "projects: a deliverable with its days and tasks" \
   contains "- Due: project › soon: Due soon · due $soon (3 d) · 2 open tasks"
 check "projects: a month counts from its first day" contains "- Due: project › late: Past due · due 2020-01-01 ("
 check "projects: quiet and paused on one line each" \
   contains $'- Quiet: calm, old\n- Paused: held (waiting for a release)'
-# calm's sibling session and notebook edit, tool's bot commit and stash: all today.
-check "projects: today's work only; a sibling's sessions, notebook edits, bots and the stash are no work" \
-  contains $'## nodataxyz · '"$store"$'\n- Today: fresh\n- This week: recent\n- Older:'
+# calm's sibling and short sessions and shared store commit, tool's bot commit and
+# stash, client-x's file time: all today.
+check "projects: today's work only; a sibling's or short session, a commit shared with another notebook, file times, bots and the stash are no work" \
+  contains $'## nodataxyz · '"$store"$'\n- Today: branched, fresh\n- This week: planned, recent\n- Older:'
 check "projects: Due lines by date, the late one first" \
   contains $' open tasks\n- Due: project › soon: '
 check "projects: ages count calendar days" python3 -I -c '
@@ -356,6 +393,7 @@ check "at risk: a PROJECTS.md line naming no home" \
 check "at risk: past-due deliverable" contains "- nodataxyz/project/late: past due since 2020-01-01"
 check "at risk: past-due item" contains "- item due 2020-01-01: Overdue work · $store/project/TODO.md:"
 check "at risk: a committed project gone quiet" contains "- nodataxyz/client-x: no activity for 10 d"
+check "at risk: quiet past the first lookback, its age still read" contains "- nodataxyz/ancient: no activity for 120 d"
 check "at risk: a quiet project nobody committed to is not" screen_lacks "nodataxyz/old:"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
 check "projects: no owners, not set up" contains $'# Projects\n- not set up: DEBRIEF_OWNERS is not set'

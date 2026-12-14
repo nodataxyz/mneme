@@ -47,7 +47,6 @@ import re
 import subprocess
 import sys
 from collections import defaultdict
-from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -63,11 +62,17 @@ from repositories import (
     github_names,
     run,
 )
+from transcripts import (
+    is_typed_prompt,
+    is_work,
+    parse_timestamp,
+    read_records,
+    typed_content,
+)
 from waiting import collect_waiting
 
 MACHINE = "machine"
 DETAIL = "detail"
-SHORT_SESSION = timedelta(minutes=2)
 TEST_FOLDERS = (Path("/tmp"), Path.home() / "tmp")
 # The scopes before repositories: a usage error that names the new form.
 OLD_SCOPES = ("repo", "session")
@@ -130,11 +135,11 @@ class Session:
     last_recap: tuple[datetime, str] | None = None
 
     def is_kept(self) -> bool:
-        """Typed into, long enough, and not a test run."""
-        if not (self.is_interactive and self.start and self.end):
+        """A session of work (transcripts.is_work), and not a test run."""
+        if not (self.start and self.end):
             return False
         is_test = any(Path(self.cwd).is_relative_to(folder) for folder in TEST_FOLDERS)
-        return not is_test and self.end - self.start >= SHORT_SESSION
+        return not is_test and is_work(self.is_interactive, self.start, self.end)
 
 
 @dataclass(frozen=True)
@@ -181,10 +186,6 @@ def parse_period(words: list[str], today: date) -> Window:
     return Window(local_midnight(first), local_midnight(last + timedelta(days=1)))
 
 
-def parse_timestamp(text: str) -> datetime:
-    return datetime.fromisoformat(text).astimezone()
-
-
 def format_time(moment: datetime) -> str:
     return moment.strftime("%Y-%m-%d %H:%M")
 
@@ -209,34 +210,6 @@ def prompt_text(content: str | list) -> str:
     text = join_text_blocks(content)
     tags = dict(COMMAND_TAG.findall(text))
     return f"{tags['name']} {tags.get('args', '')}" if "name" in tags else text
-
-
-def is_typed_prompt(record: dict) -> bool:
-    """A prompt the user typed (ARCHITECTURE.md, Typed prompts): a user record, or one
-    queued while Claude worked, from a human; not a `claude -p` run's."""
-    if record.get("type") == "attachment":
-        record = record.get("attachment") or {}
-        if record.get("type") != "queued_command":
-            return False
-    elif record.get("type") != "user" or record.get("promptSource") == "sdk":
-        return False
-    return (record.get("origin") or {}).get("kind") == "human"
-
-
-def typed_content(record: dict) -> str | list:
-    """A typed prompt's content: a string, or blocks (text beside an image)."""
-    if record.get("type") == "attachment":
-        return record["attachment"].get("prompt", "")
-    return (record.get("message") or {}).get("content", "")
-
-
-def read_records(path: Path) -> Iterable[dict]:
-    with path.open() as transcript:
-        for line in transcript:
-            try:
-                yield json.loads(line)
-            except json.JSONDecodeError:
-                continue  # a line being written right now
 
 
 def read_session(path: Path, window: Window | None) -> Session:

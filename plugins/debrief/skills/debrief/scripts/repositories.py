@@ -1,4 +1,4 @@
-"""Clones and transcripts as the debrief sections find them: one definition each."""
+"""Clones and the transcripts' folder as the debrief sections find them: one definition each."""
 
 import re
 import subprocess
