@@ -281,12 +281,14 @@ def read_notebook_work(
     return latest
 
 
-def read_activity(projects: list[Project], now: datetime) -> None:
-    """Set the last activity of projects, every store's at once."""
+def read_activity(every: list[Project], now: datetime) -> None:
+    """Set the last activity of every project neither paused nor done, every store's
+    at once; the others' homes still make a store commit no one's."""
     since = now - timedelta(days=ACTIVITY_LOOKBACK_DAYS)
+    projects = [p for p in every if p.section not in HIDDEN_SECTIONS]
     clones = sorted({project.clone for project in projects if project.clone})
     stores: dict[Path, dict[str, Project]] = {}
-    for project in projects:  # a home is its store's folder or note
+    for project in every:  # a home is its store's folder or note
         stores.setdefault(project.home.parent, {})[project.name] = project
     # Mostly waiting on git: one pool for every store and clone.
     with ThreadPoolExecutor() as pool:
@@ -474,7 +476,7 @@ def collect_projects() -> ProjectsReport:
             risks += read_items(store, projects, now.date())
             stores.append((owner, store, list(projects.values())))
     every = [project for _, _, projects in stores for project in projects]
-    read_activity([p for p in every if p.section not in HIDDEN_SECTIONS], now)
+    read_activity(every, now)
     with ThreadPoolExecutor() as pool:  # mostly waiting on gh
         list(pool.map(read_failed_run, [p for p in every if p.is_shown(now)]))
     lines = ["# Projects"]

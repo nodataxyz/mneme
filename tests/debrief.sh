@@ -112,7 +112,7 @@ check "one screen: dated title" contains "# Debrief, $(hostname), now ($(date +%
 # Signed out: the pull requests are not read; the proposals, then the You items,
 # questions first, answered and ticked ones left out.
 check "needs you: proposals as one item, then the You items, questions first" contains \
-  $'# Needs you\n1. 2 open (global 1, nodataxyz 1) knowledge proposals · `/knowledge dream [owner]`\n2. ? A question for the user, folded onto one line. Recommended: yes. · '"$store/project/TODO.md"$'\n3. ! An action'
+  $'# Needs you\n1. Knowledge proposals: 2 open (global 1, nodataxyz 1) · `/knowledge dream [owner]`\n2. ? A question for the user, folded onto one line. Recommended: yes. · '"$store/project/TODO.md"$'\n3. ! An action'
 check "needs you: groups not read, one line" contains $'\n- not read: '
 check "at risk: health's problems" contains "- backup: last success 3 d ago, see ~/.cache/memex/log/run.log"
 check "at risk: folio check's findings by kind" \
@@ -139,7 +139,7 @@ assert lines[1:7] == [
     "1. o/a#1 Fix · u1",
     "2. o/b: 2 Dependabot pull requests (#2, #4) · https://github.com/o/b/pulls/app%2Fdependabot",
     "3. o/c#3 Doc · u3",
-    "4. 1 open (global 1) knowledge proposals · `/knowledge dream [owner]`",
+    "4. Knowledge proposals: 1 open (global 1) · `/knowledge dream [owner]`",
     "5. ? First question · p",
     "… and 2 more: `/debrief detail`",
 ], lines
@@ -370,6 +370,10 @@ touch -d '60 days ago' "$store/calm/.notebook"
 echo "A link, rewritten." >"$store/calm/calm.md"
 echo "A note moved here." >"$store/old/moved.md"
 commit_notes 0 calm/calm.md old/moved.md
+# Today too, a commit shared by a recent project and a paused one: no one's work.
+echo "A note moved here." >"$store/recent/moved.md"
+echo "A note moved away." >"$store/held/moved.md"
+commit_notes 0 recent/moved.md held/moved.md
 calm=$HOME/src/GitHub/nodataxyz/calm
 git init -q "$calm"
 GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$calm" commit -q --allow-empty -m old
@@ -389,6 +393,11 @@ git init -q "$branched"
 GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$branched" commit -q --allow-empty -m old
 git -C "$branched" worktree add -q "$branched-feature"
 write_session "$branched-feature" '10 minutes'
+# A clone quiet for 60 days, worked on today in a worktree inside it, removed since.
+mkdir -p "$store/pruned" && touch "$store/pruned/.notebook"
+git init -q "$HOME/src/GitHub/nodataxyz/pruned"
+GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/pruned" commit -q --allow-empty -m old
+write_session "$HOME/src/GitHub/nodataxyz/pruned/.claude/worktrees/gone" '20 minutes'
 # A clone last committed 40 days ago, whose notebook alone changed 2 days ago.
 mkdir -p "$store/planned" && touch "$store/planned/.notebook"
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' >"$store/planned/TODO.md"
@@ -410,10 +419,11 @@ check "projects: a deliverable with its days and tasks" \
 check "projects: a month counts from its first day" contains "- Due: project › late: Past due · due 2020-01-01 ("
 check "projects: quiet and paused on one line each" \
   contains $'- Quiet: calm, old\n- Paused: held (waiting for a release)'
-# calm's sibling and short sessions and shared store commit, tool's bot commit and
+# calm's sibling and short sessions and shared store commit, recent's commit shared
+# with a paused project, a removed worktree's session (pruned: work), tool's bot commit and
 # stash, client-x's file time: all today.
 check "projects: today's work only; a sibling's or short session, a commit shared with another notebook, file times, bots and the stash are no work" \
-  contains $'**nodataxyz** · ~/GitHub/nodataxyz/notebooks\n- Today: branched, fresh\n- This week: planned, recent\n- Older:'
+  contains $'**nodataxyz** · ~/GitHub/nodataxyz/notebooks\n- Today: pruned, branched, fresh\n- This week: planned, recent\n- Older:'
 check "projects: Due lines by date, the late one first" \
   contains $' open tasks\n- Due: project › soon: '
 check "projects: ages count calendar days" python3 -I -c '

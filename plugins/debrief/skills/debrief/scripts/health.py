@@ -107,7 +107,9 @@ def describe_open_proposals() -> str:
     """The open dream proposals, as "<n> open (<layer> <n>, …)"; "" when none."""
     proposals, _ = read_proposals()  # a read failure is Health's to report
     open_by_layer = Counter(
-        str(p.get("layer")) for p in proposals if p.get("status") == "open"
+        str(p.get("layer") or "no layer")
+        for p in proposals
+        if p.get("status") == "open"
     )
     if not open_by_layer:
         return ""

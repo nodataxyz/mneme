@@ -247,7 +247,8 @@ def read_session(path: Path, window: Window | None) -> Session:
             continue
         message = record.get("message") or {}
         if is_prompt:
-            end_turn()
+            if kind != "attachment":  # one queued mid-turn leaves the turn open
+                end_turn()
             text = prompt_text(typed_content(record))
             session.turns.append(f"you: {clip(text, PROMPT_CHARS)}")
         elif kind == "assistant":
@@ -562,7 +563,8 @@ def render_live_session(
         else ""
     )
     if is_compact:
-        parts = [f"`{shorten_home(session.cwd)}`", session.name, own]
+        folder = f"`{shorten_home(session.cwd)}`" if session.cwd else ""
+        parts = [folder, session.name, own]
         parts += [session.status, active]
     else:
         title = f'"{written.title}"' if written and written.title else ""

@@ -96,7 +96,10 @@ def read_start(path: Path, clones: set[Path]) -> tuple[Path, datetime] | None:
             if start is None and record.get("timestamp"):
                 start = parse_timestamp(record["timestamp"])
             if root is None and record.get("cwd"):
-                root = find_repo_root(record["cwd"])
+                # A worktree since removed: its clone, when it was inside one.
+                root = find_repo_root(record["cwd"]) or next(
+                    (c for c in clones if Path(record["cwd"]).is_relative_to(c)), None
+                )
                 if root not in clones:
                     return None  # another folder's session: read no further
             if root and start and HUMAN_MARKER in line and is_typed_prompt(record):

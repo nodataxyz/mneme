@@ -389,7 +389,7 @@ def needs_you_items(waiting: Waiting, order: list[str]) -> list[str]:
         item for group in waiting.pull_requests for item in pull_request_items(group)
     ]
     if waiting.proposals:
-        items.append(f"{waiting.proposals} knowledge proposals · {DREAM_COMMAND}")
+        items.append(f"Knowledge proposals: {waiting.proposals} · {DREAM_COMMAND}")
     rank = {name: index for index, name in enumerate(order)}
     files = sorted(
         (group for group in waiting.todo_files if group.items),
@@ -420,7 +420,7 @@ def render_needs_you(waiting: Waiting, order: list[str]) -> list[str]:
     unread = [
         group.note
         for group in waiting.pull_requests + waiting.todo_files
-        if group.note.startswith(("not set up", "not read"))
+        if group.note.startswith(("not set up", "not read", "incomplete"))
     ]
     unread += [note for note in (waiting.note, waiting.pull_request_note) if note]
     if unread:

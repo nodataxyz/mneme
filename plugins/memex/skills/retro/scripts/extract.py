@@ -651,7 +651,8 @@ def extract_file(
                 if cat := interrupt_category(content):
                     emit("interrupt", ts, n, category=cat)
                     last_interrupt = ts
-                elif not r.get("isMeta"):  # a built-in command (/clear): no prompt
+                elif agent == "main" and origin is None and not r.get("isMeta"):
+                    # A built-in command (/clear): no prompt, still a command.
                     for c in COMMAND_RE.findall(content):
                         emit("command", ts, n, skill=c.strip())
                 continue
