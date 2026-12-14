@@ -385,22 +385,26 @@ commit_notes 0 recent/moved.md held/moved.md
 calm=$HOME/src/GitHub/nodataxyz/calm
 git init -q "$calm"
 GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$calm" commit -q --allow-empty -m old
-# Writes a transcript of a session in folder $1, typed into $2 ago, last written now.
+# Writes a transcript of a session in folder $1, prompted $2 ago, last written now;
+# the prompt typed, or of origin $3 (peer: relayed by another session).
 write_session() {
   local folder=$HOME/.claude/projects/${1//[^A-Za-z0-9]/-}
   mkdir -p "$folder"
-  printf '{"type":"user","origin":{"kind":"human"},"cwd":"%s","timestamp":"%s","message":{"content":"work"}}\n' \
-    "$1" "$(date -u -d "$2 ago" +%FT%TZ)" >"$folder/$RANDOM.jsonl"
+  local origin='{"kind":"human"}'
+  [[ ${3:-} == peer ]] && origin='{"kind":"peer","from":"uds:/run/user/1/cc-socks/1.sock"}'
+  printf '{"type":"user","origin":%s,"cwd":"%s","timestamp":"%s","message":{"content":"work"}}\n' \
+    "$origin" "$1" "$(date -u -d "$2 ago" +%FT%TZ)" >"$folder/$RANDOM.jsonl"
 }
 write_session "$calm-site" '10 minutes'
 write_session "$calm" '30 seconds'
-# A clone quiet for 60 days but worked on today in a worktree beside it.
+# A clone quiet for 60 days but worked on today in a worktree beside it, by a
+# session another one drove.
 mkdir -p "$store/branched" && touch "$store/branched/.notebook"
 branched=$HOME/src/GitHub/nodataxyz/branched
 git init -q "$branched"
 GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$branched" commit -q --allow-empty -m old
 git -C "$branched" worktree add -q "$branched-feature"
-write_session "$branched-feature" '10 minutes'
+write_session "$branched-feature" '10 minutes' peer
 # A clone quiet for 60 days, worked on today in a worktree inside it, removed since.
 mkdir -p "$store/pruned" && touch "$store/pruned/.notebook"
 git init -q "$HOME/src/GitHub/nodataxyz/pruned"
@@ -428,7 +432,8 @@ check "projects: a month counts from its first day" contains "- Due: project ›
 check "projects: quiet and paused on one line each" \
   contains $'- Quiet: calm, old\n- Paused: held (waiting for a release)'
 # calm's sibling and short sessions and shared store commit, recent's commit shared
-# with a paused project, a removed worktree's session (pruned: work), tool's bot commit and
+# with a paused project, a removed worktree's session (pruned: work), a relayed
+# session (branched: work), tool's bot commit and
 # stash, client-x's file time: all today.
 check "projects: today's work only; a sibling's or short session, a commit shared with another notebook, file times, bots and the stash are no work" \
   contains $'**nodataxyz** · ~/GitHub/nodataxyz/notebooks\n- Today: pruned, branched, fresh\n- This week: planned, recent\n- Older:'
@@ -457,26 +462,39 @@ check "at risk: quiet past the first lookback, its age still read" contains "- n
 check "at risk: a quiet project nobody committed to is not" screen_lacks "nodataxyz/old:"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
 check "projects: no owners, not set up" contains $'# Projects\n- not set up: DEBRIEF_OWNERS is not set'
-check "sessions: typed prompts, with an image or queued; not a claude -p run's" python3 -I -c '
+check "sessions: typed prompts, with an image or queued, and relayed ones; not a claude -p run's, a subagent's hand-back nor a task notification" python3 -I -c '
 import json, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from collect import read_session
 human = {"kind": "human"}
+peer = {"kind": "peer", "from": "uds:/run/user/1/cc-socks/1.sock", "name": "/debrief",
+        "body": "a task"}
+remote = {"kind": "peer", "from": "bridge:session_1", "name": "remote"}
+subagent = {"kind": "peer", "from": "a0749a6efeb0218d7", "name": "Explore"}
 records = [
-    {"type": "user", "origin": human, "timestamp": "2026-01-01T10:00:00Z",
-     "message": {"content": [{"type": "image"}, {"type": "text", "text": "look"}]}},
-    {"type": "attachment", "timestamp": "2026-01-01T10:01:00Z",
-     "attachment": {"type": "queued_command", "prompt": "also this", "origin": human}},
     {"type": "user", "origin": human, "promptSource": "sdk",
-     "timestamp": "2026-01-01T10:02:00Z", "message": {"content": "scripted"}},
+     "timestamp": "2026-01-01T10:00:00Z", "message": {"content": "scripted"}},
+    {"type": "user", "origin": subagent, "promptSource": "system",
+     "timestamp": "2026-01-01T10:00:10Z", "message": {"content": "hand-back"}},
+    {"type": "user", "origin": {"kind": "task-notification"}, "promptSource": "system",
+     "timestamp": "2026-01-01T10:00:30Z", "message": {"content": "task done"}},
+    {"type": "user", "origin": human, "timestamp": "2026-01-01T10:01:00Z",
+     "message": {"content": [{"type": "image"}, {"type": "text", "text": "look"}]}},
+    {"type": "attachment", "timestamp": "2026-01-01T10:02:00Z",
+     "attachment": {"type": "queued_command", "prompt": "also this", "origin": human}},
+    {"type": "user", "origin": peer, "promptSource": "system",
+     "timestamp": "2026-01-01T10:03:00Z",
+     "message": {"content": "<cross-session-message>a task</cross-session-message>"}},
+    {"type": "attachment", "timestamp": "2026-01-01T10:04:00Z",
+     "attachment": {"type": "queued_command", "prompt": "and this", "origin": remote}},
 ]
 path = Path.home() / "session.jsonl"  # the test home, removed at exit
 path.write_text("\n".join(json.dumps(record) for record in records))
 turns = read_session(path, None).turns
-assert turns == ["you: look", "you: also this"], turns
-path.write_text(json.dumps(records[2]))
-assert not read_session(path, None).is_interactive, "a claude -p run"
+assert turns == ["you: look", "you: also this", "relayed: a task", "relayed: and this"], turns
+path.write_text("\n".join(json.dumps(record) for record in records[:3]))
+assert not read_session(path, None).is_prompted, "a claude -p run, a hand-back, a task notification"
 ' "$(dirname "$COLLECT")"
 check "sessions: short and test runs left out" python3 -I -c '
 import sys
@@ -486,7 +504,7 @@ sys.path.insert(0, sys.argv[1])
 from collect import Session
 start = datetime(2026, 1, 1).astimezone()
 def session(cwd, minutes):
-    return Session("id", cwd=cwd, is_interactive=True, start=start, end=start + timedelta(minutes=minutes))
+    return Session("id", cwd=cwd, is_prompted=True, start=start, end=start + timedelta(minutes=minutes))
 assert session("/home/x/src", 5).is_kept()
 assert not session("/home/x/src", 1).is_kept(), "short"
 assert not session("/tmp/run", 5).is_kept(), "/tmp"

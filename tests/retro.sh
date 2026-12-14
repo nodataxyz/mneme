@@ -199,4 +199,42 @@ check "summary counts the week's main sessions" 1 \
 check "summary has the counts table" 1 "$(grep -c '^### Counts by kind and signature' <<<"$summary")"
 check "summary lists the flagged spots" 1 "$(grep -c '^### Flagged spots' <<<"$summary")"
 
+# price.py: one response a model card, each counted once across files and lines.
+priced=$HOME/priced/-src-GitHub-owner-repo
+mkdir -p "$priced/session-p/subagents" "$priced/session-p/remote-control"
+# Opus 5.5, its two content blocks on two lines: 1M each of input, output, cache read,
+# 5-minute and 1-hour cache writes: 4 + 20 + 0.20 + 5 + 8 = 37.20.
+opus='{"type":"assistant","requestId":"req_1","timestamp":"2026-12-10T10:00:00Z","message":{"id":"msg_1","model":"claude-opus-5-5","usage":{"input_tokens":1000000,"output_tokens":1000000,"cache_read_input_tokens":1000000,"cache_creation_input_tokens":2000000,"cache_creation":{"ephemeral_5m_input_tokens":1000000,"ephemeral_1h_input_tokens":1000000},"speed":"standard"}}}'
+cat >"$priced/session-p.jsonl" <<JSONL
+$opus
+$opus
+{"type":"assistant","requestId":"req_2","timestamp":"2026-12-10T10:01:00Z","message":{"id":"msg_2","model":"claude-haiku-5-5","usage":{"input_tokens":200000,"output_tokens":1000000}}}
+{"type":"assistant","requestId":"req_3","timestamp":"2026-12-10T10:02:00Z","message":{"id":"msg_3","model":"claude-haiku-5-5","usage":{"input_tokens":100000,"output_tokens":1000000}}}
+{"type":"assistant","timestamp":"2026-12-10T10:03:00Z","message":{"id":"msg_4","model":"<synthetic>","usage":{"input_tokens":1}}}
+{"type":"assistant","requestId":"req_5","timestamp":"2026-12-06T23:59:00Z","message":{"id":"msg_5","model":"claude-opus-5-5","usage":{"output_tokens":1000000}}}
+JSONL
+# Remote control's copy of the session: no response twice.
+printf '%s\n' "$opus" >"$priced/session-p/remote-control/session-p.jsonl"
+# A subagent on Sonnet 5.5, an older usage with no TTL breakdown: 2 + 2.50 = 4.50.
+cat >"$priced/session-p/subagents/agent-p.jsonl" <<'JSONL'
+{"type":"assistant","requestId":"req_6","timestamp":"2026-12-13T23:59:00Z","message":{"id":"msg_6","model":"claude-sonnet-5-5","usage":{"input_tokens":1000000,"cache_creation_input_tokens":1000000}}}
+JSONL
+prices=$("$SCRIPTS/price.py" --week 2026-W50 --root "$HOME/priced")
+check "price: each response once, at its rates" "| claude-opus-5-5 | 1 | 1.00M | 2.00M | 1.00M | 1.00M | 37.20 |" \
+  "$(grep 'claude-opus' <<<"$prices")"
+check "price: Haiku 5.5's long-prompt card past 100K tokens: 2.60 + 0.51" \
+  "| claude-haiku-5-5 | 2 | 0.30M | 0.00M | 0.00M | 2.00M | 3.11 |" "$(grep 'claude-haiku' <<<"$prices")"
+check "price: subagents counted, an untyped cache write as 5 minutes" \
+  "| claude-sonnet-5-5 | 1 | 1.00M | 1.00M | 0.00M | 0.00M | 4.50 |" "$(grep 'claude-sonnet' <<<"$prices")"
+check "price: the total, no synthetic message, none outside the week" \
+  "| total | 4 | 2.30M | 3.00M | 1.00M | 3.00M | 44.81 |" "$(tail -1 <<<"$prices")"
+printf '%s\n' '{"type":"assistant","requestId":"req_7","timestamp":"2026-12-10T10:00:00Z","message":{"id":"msg_7","model":"claude-new-9","usage":{"input_tokens":1}}}' \
+  >"$priced/session-q.jsonl"
+check "price: an unknown model stops it" $'price.py: no price for model \'claude-new-9\': add it to RATES_BY_MODEL\n1' \
+  "$("$SCRIPTS/price.py" --week 2026-W50 --root "$HOME/priced" 2>&1 >/dev/null; echo "$?")"
+printf '%s\n' '{"type":"assistant","requestId":"req_7","timestamp":"2026-12-10T10:00:00Z","message":{"id":"msg_7","model":"claude-opus-5-5","usage":{"input_tokens":1,"speed":"fast"}}}' \
+  >"$priced/session-q.jsonl"
+check "price: fast mode stops it" $'price.py: speed \'fast\' is not priced (fast mode): add its rates\n1' \
+  "$("$SCRIPTS/price.py" --week 2026-W50 --root "$HOME/priced" 2>&1 >/dev/null; echo "$?")"
+
 ((failures == 0)) || { echo "$failures check(s) failed"; exit 1; }

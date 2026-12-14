@@ -606,11 +606,11 @@ def extract_file(
             sender = r.get("origin") or {}
             origin = sender.get("kind")
             if origin == "peer":
-                # Another session's message, from `uds:` (local) or `bridge:`
-                # (remote): its sender's name and the time, never the body. A
-                # subagent's hand-back (senderTaskId) is not another session.
-                if not sender.get("senderTaskId"):
-                    scheme = str(sender.get("from") or "?").partition(":")[0]
+                # Another session's message (ARCHITECTURE.md, Typed prompts:
+                # relayed): its sender's name and the time, never the body. A
+                # subagent's hand-back, a bare agent id, is not another session.
+                scheme, is_address, _ = str(sender.get("from") or "").partition(":")
+                if is_address:
                     name = redact(str(sender.get("name") or "?"), 60)
                     emit("peer", ts, n, category=scheme, target=name)
                 continue

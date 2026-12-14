@@ -8,8 +8,12 @@ from pathlib import Path
 from repositories import TRANSCRIPTS_DIR, find_repo_root
 
 SHORT_SESSION = timedelta(minutes=2)
-# The marker a typed prompt's line holds: lines without it are not parsed.
-HUMAN_MARKER = '"human"'
+# A prompt's origins (ARCHITECTURE.md, Typed prompts): typed by the user, or
+# relayed, sent by another Claude session (a task from ~/ops).
+TYPED, RELAYED = "human", "peer"
+# The markers a prompt's line holds (its origin's kind): lines without one are not
+# parsed.
+TYPED_MARKER, RELAYED_MARKER = '"human"', '"peer"'
 
 
 def parse_timestamp(text: str) -> datetime:
@@ -51,42 +55,55 @@ def find_transcript(session_id: str) -> Path | None:
     return next(TRANSCRIPTS_DIR.glob(f"*/{session_id}.jsonl"), None)
 
 
-def is_typed_prompt(record: dict) -> bool:
-    """A prompt the user typed (ARCHITECTURE.md, Typed prompts): a user record, or one
-    queued while Claude worked, from a human; not a `claude -p` run's."""
+def prompt_origin(record: dict) -> str | None:
+    """TYPED or RELAYED for a prompt (ARCHITECTURE.md, Typed prompts, relayed ones
+    included): a user record, or one queued while Claude worked; not a `claude -p`
+    run's. None for any other record."""
     if record.get("type") == "attachment":
         record = record.get("attachment") or {}
         if record.get("type") != "queued_command":
-            return False
+            return None
     elif record.get("type") != "user" or record.get("promptSource") == "sdk":
-        return False
-    return (record.get("origin") or {}).get("kind") == "human"
+        return None
+    origin = record.get("origin") or {}
+    match origin.get("kind"):
+        case "human":
+            return TYPED
+        case "peer" if ":" in str(origin.get("from", "")):  # a session's address
+            return RELAYED
+    return None
 
 
-def typed_content(record: dict) -> str | list:
-    """A typed prompt's content: a string, or blocks (text beside an image)."""
+def prompt_content(record: dict) -> str | list:
+    """A prompt's content: a string, or blocks (text beside an image); a relayed
+    one's message without its wrapper, when its origin carries it."""
     if record.get("type") == "attachment":
-        return record["attachment"].get("prompt", "")
-    return (record.get("message") or {}).get("content", "")
+        record = record["attachment"]
+        content = record.get("prompt", "")
+    else:
+        content = (record.get("message") or {}).get("content", "")
+    return (record.get("origin") or {}).get("body") or content
 
 
 def is_work(start: datetime, end: datetime) -> bool:
-    """A session typed into (the caller checks) is work when SHORT_SESSION or longer:
+    """A session prompted (the caller checks) is work when SHORT_SESSION or longer:
     a quick probe is not."""
     return end - start >= SHORT_SESSION
 
 
 def read_start(path: Path, clones: set[Path]) -> tuple[Path, datetime] | None:
-    """(its clone, its first record's time) when typed into in one of clones; else None.
+    """(its clone, its first record's time) when prompted in one of clones; else None.
 
-    Reads up to its first typed prompt only: the end is the transcript's last write."""
-    root, start, is_typed_into = None, None, False
+    Reads up to its first prompt only: the end is the transcript's last write."""
+    root, start, is_prompted = None, None, False
     with path.open(encoding="utf-8", errors="replace") as transcript:
         for line in transcript:
             is_needed = (
                 start is None
                 or (root is None and '"cwd"' in line)
-                or (not is_typed_into and HUMAN_MARKER in line)
+                or (
+                    not is_prompted and (TYPED_MARKER in line or RELAYED_MARKER in line)
+                )
             )
             if not is_needed:  # most lines: tool calls and results, left unparsed
                 continue
@@ -104,8 +121,8 @@ def read_start(path: Path, clones: set[Path]) -> tuple[Path, datetime] | None:
                 )
                 if root not in clones:
                     return None  # another folder's session: read no further
-            is_typed_into = is_typed_into or is_typed_prompt(record)
-            if root and start and is_typed_into:
+            is_prompted = is_prompted or prompt_origin(record) is not None
+            if root and start and is_prompted:
                 return root, start
     return None
 
