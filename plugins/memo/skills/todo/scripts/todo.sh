@@ -44,9 +44,9 @@ readonly NAME='[A-Za-z0-9._-]+'
 readonly TAG='[a-z0-9-]+'
 readonly DELIVERABLE_PATTERN="^[[:space:]]+-[[:space:]]($TAG):[[:space:]](.+)\$"
 # An answer: " → <answer>" that the user writes on a You item's last line, right after
-# the end of its text (a period, question or exclamation mark, or a closing
-# parenthesis); an arrow inside the text ("Settings → Users") is no answer.
-readonly ANSWER_PATTERN='[.?!)][[:space:]]+→[[:space:]]+[^[:space:]]'
+# the end of its text (a period, question or exclamation mark, or a due date); an
+# arrow inside the text ("Settings → Users", "foo() → bar") is no answer.
+readonly ANSWER_PATTERN='([.?!]|due [0-9]{4}-[0-9]{2}(-[0-9]{2})?)[[:space:]]+→[[:space:]]+[^[:space:]]'
 printf -v TODAY '%(%F)T' -1
 readonly TODAY
 
@@ -296,7 +296,7 @@ check_todo() {
         ;;
       "  "*)
         $is_after_item || report_error "$line_number" "indented detail without an item above it"
-        you_item_last_line=$line
+        [[ -z ${line//[[:space:]]/} ]] || you_item_last_line=$line
         ;;
       *)
         report_error "$line_number" 'expected "## <Section>", "- [ ] <item>", indented detail or a blank line'

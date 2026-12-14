@@ -44,7 +44,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from health import DREAM_COMMAND, describe_open_proposals, run_command
-from repositories import STORE_MARKER
+from repositories import STORE_MARKER, shorten_home
 
 # An owner's notebook stores, as folio finds them: ~/<host>/<owner>/notebooks beside
 # the clones, ~/notes/<owner>/notebooks in its layout by role; folio marks each one.
@@ -62,8 +62,9 @@ TODO_DETAIL_INDENT = "  "
 NEEDS_YOU_SHOWN = 5
 DEPENDABOT = "dependabot"  # in its login: dependabot[bot], app/dependabot
 PROPOSALS_GROUP = "## Knowledge proposals, waiting for your decision"
-# " → <answer>" right after the end of an item's text, on its last line.
-TODO_ANSWER = re.compile(r"[.?!)]\s+→\s+\S")
+# " → <answer>" right after the end of an item's text (its final punctuation or due
+# date), on its last line.
+TODO_ANSWER = re.compile(r"([.?!]|due \d{4}-\d{2}(-\d{2})?)\s+→\s+\S")
 
 
 def read_setting(name: str) -> list[str]:
@@ -372,6 +373,8 @@ def pull_request_items(group: Group) -> list[str]:
     return [
         line
         if isinstance(line, str)
+        else f"{line[0].text} · {line[0].link}"
+        if len(line) == 1
         else (
             f"{line[0].repository}: {len(line)} Dependabot pull requests"
             f" ({', '.join(f'#{item.number}' for item in line)})"
@@ -395,13 +398,9 @@ def needs_you_items(waiting: Waiting, order: list[str]) -> list[str]:
         (group for group in waiting.todo_files if group.items),
         key=lambda group: (rank.get(group.project, len(rank)), group.project),
     )
-    for mark in ("?", "!"):
-        items += [
-            f"{item.text} · {item.link}"
-            for group in files
-            for item in group.items
-            if item.text.startswith(mark)
-        ]
+    you_items = [item for group in files for item in group.items]
+    you_items.sort(key=lambda item: not item.text.startswith("?"))  # stable
+    items += [f"{item.text} · {shorten_home(item.link)}" for item in you_items]
     return items
 
 
@@ -417,11 +416,8 @@ def render_needs_you(waiting: Waiting, order: list[str]) -> list[str]:
         lines.append(f"… and {len(items) - NEEDS_YOU_SHOWN} more: `/debrief detail`")
     if not items:
         lines.append("Nothing waits on you.")
-    unread = [
-        group.note
-        for group in waiting.pull_requests + waiting.todo_files
-        if group.note.startswith(("not set up", "not read", "incomplete"))
-    ]
+    unread = [group.note for group in waiting.pull_requests + waiting.todo_files]
+    unread = [note for note in unread if note]
     unread += [note for note in (waiting.note, waiting.pull_request_note) if note]
     if unread:
         lines.append(f"- {'; '.join(dict.fromkeys(unread))}: `/debrief detail`")

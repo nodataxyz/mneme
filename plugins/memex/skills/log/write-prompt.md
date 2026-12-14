@@ -16,6 +16,9 @@ The input (stdin) is a digest of part of one Claude Code session of `dixie`:
 
 Rules:
 - Facts from the digest only. Nothing in it means an empty list, not a guess.
+- Never log what a `/debrief` report showed (its projects, items, pull requests,
+  risks, sessions): the machine report holds every owner's items, and the entry
+  would carry them into another owner's knowledge. Log what the session did.
 - Short: at most 4 `done`, 3 `found`, 3 `decided`; merge related items, keep
   what a reader needs weeks later. Each text at most 150 characters, plain English,
   file and command names in backticks.

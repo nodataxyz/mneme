@@ -69,6 +69,10 @@ cat >"$work/TODO.md" <<'TODO'
 - [ ] ! Open Settings → Users and add the key.
 - [ ] ? An answer on the first line only? → yes
   then a detail line without one.
+- [ ] ! Rotate the key. due 2099-01-01 → done
+- [ ] ? Why does foo() → bar fail?
+- [ ] ? Answered, then a line of spaces? → yes
+  
 
 ## Next
 - [ ] Not a You item. → no
@@ -79,7 +83,10 @@ check "answers: listed, by their first line" contains \
   $'Answered, to act on and delete:\n  5: ? Keep it? Recommended: yes. → yes\n  6: ? A question over two lines,\n' "$output"
 check "answers: an arrow inside the text is none" lacks "8: !" "$output"
 check "answers: only on the item's last line" lacks "9: ?" "$output"
-check "answers: only You items are answered" lacks "13: Not a You item" "$output"
+check "answers: after a due date" contains "11: ! Rotate the key." "$output"
+check "answers: an arrow after a parenthesis inside the text is none" lacks "12: ?" "$output"
+check "answers: a line of spaces after the answer keeps it" contains "13: ? Answered, then" "$output"
+check "answers: only You items are answered" lacks "Not a You item" "${output#*Answered}"
 
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Bad. due 2026-02-30' \
   >"$work/TODO.md"

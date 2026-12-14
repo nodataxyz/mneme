@@ -266,7 +266,15 @@ def read_notebook_work(
     """Per project name, the store's latest commit touching its home and no other's."""
     # A home by the first part of a path in the store: a notebook folder, or <name>.md.
     names = {project.home.name: name for name, project in projects.items()}
-    log = git(store, "log", "--no-renames", "--name-only", "--format=%x1e%cI")
+    log = git(
+        store,
+        "-c",
+        "core.quotePath=false",
+        "log",
+        "--no-renames",
+        "--name-only",
+        "--format=%x1e%cI",
+    )
     latest: dict[str, datetime] = {}
     # filter: git() strips the output, the first \x1e with it (whitespace to Python).
     for commit in filter(None, log.split("\x1e")):

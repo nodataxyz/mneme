@@ -80,13 +80,13 @@ def read_start(path: Path, clones: set[Path]) -> tuple[Path, datetime] | None:
     """(its clone, its first record's time) when typed into in one of clones; else None.
 
     Reads up to its first typed prompt only: the end is the transcript's last write."""
-    root, start = None, None
+    root, start, is_typed_into = None, None, False
     with path.open(encoding="utf-8", errors="replace") as transcript:
         for line in transcript:
             is_needed = (
                 start is None
                 or (root is None and '"cwd"' in line)
-                or (root is not None and HUMAN_MARKER in line)
+                or (not is_typed_into and HUMAN_MARKER in line)
             )
             if not is_needed:  # most lines: tool calls and results, left unparsed
                 continue
@@ -102,7 +102,8 @@ def read_start(path: Path, clones: set[Path]) -> tuple[Path, datetime] | None:
                 )
                 if root not in clones:
                     return None  # another folder's session: read no further
-            if root and start and HUMAN_MARKER in line and is_typed_prompt(record):
+            is_typed_into = is_typed_into or is_typed_prompt(record)
+            if root and start and is_typed_into:
                 return root, start
     return None
 

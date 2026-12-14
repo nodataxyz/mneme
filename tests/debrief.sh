@@ -112,12 +112,19 @@ check "one screen: dated title" contains "# Debrief, $(hostname), now ($(date +%
 # Signed out: the pull requests are not read; the proposals, then the You items,
 # questions first, answered and ticked ones left out.
 check "needs you: proposals as one item, then the You items, questions first" contains \
-  $'# Needs you\n1. Knowledge proposals: 2 open (global 1, nodataxyz 1) · `/knowledge dream [owner]`\n2. ? A question for the user, folded onto one line. Recommended: yes. · '"$store/project/TODO.md"$'\n3. ! An action'
+  $'# Needs you\n1. Knowledge proposals: 2 open (global 1, nodataxyz 1) · `/knowledge dream [owner]`\n2. ? A question for the user, folded onto one line. Recommended: yes. · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n3. ! An action'
 check "needs you: groups not read, one line" contains $'\n- not read: '
 check "at risk: health's problems" contains "- backup: last success 3 d ago, see ~/.cache/memex/log/run.log"
 check "at risk: folio check's findings by kind" \
   contains "- notebooks: stray folder (2): ~/GitHub/nodataxyz/notebooks/binary, ~/GitHub/nodataxyz/notebooks/unmanaged; \`folio check\`"
 check "at risk: health's ok lines left out" screen_lacks "- memex layout: ok"
+check "at risk: a failed unit named ok… is a problem" python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from health import health_problems
+findings = [("user services", "okta.service failed"), ("backup", "ok, last success 0 d ago")]
+assert health_problems(findings) == ["- user services: okta.service failed"]
+' "$(dirname "$COLLECT")"
 # shellcheck disable=SC2016 # Python code: its backquotes are text
 check "needs you: order, Dependabot grouped, the first 5, the rest counted" python3 -I -c '
 import sys
@@ -129,6 +136,7 @@ bot = "dependabot[bot]"
 pull_requests = [Group("## Review requested", [
     pull_request("o/a", 1, "Fix", "me"), pull_request("o/b", 2, "Bump x", bot),
     pull_request("o/c", 3, "Doc", "me"), pull_request("o/b", 4, "Bump y", bot),
+    pull_request("o/d", 5, "Bump z", bot),
 ])]
 def todo(project, *items):
     return Group(f"### {project} · p", [Item(item, "p") for item in items], project=project)
@@ -139,9 +147,9 @@ assert lines[1:7] == [
     "1. o/a#1 Fix · u1",
     "2. o/b: 2 Dependabot pull requests (#2, #4) · https://github.com/o/b/pulls/app%2Fdependabot",
     "3. o/c#3 Doc · u3",
-    "4. Knowledge proposals: 1 open (global 1) · `/knowledge dream [owner]`",
-    "5. ? First question · p",
-    "… and 2 more: `/debrief detail`",
+    "4. o/d#5 Bump z · u5",
+    "5. Knowledge proposals: 1 open (global 1) · `/knowledge dream [owner]`",
+    "… and 3 more: `/debrief detail`",
 ], lines
 assert render_needs_you(Waiting(), [])[1:] == ["Nothing waits on you."]
 ' "$(dirname "$COLLECT")"

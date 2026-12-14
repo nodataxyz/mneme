@@ -277,8 +277,9 @@ deterministic parts (`scope`, `init`, `find`, `check`).
 - **Confined model run**: one headless Sonnet run per layer and batch of 25 items
   (Haiku when Sonnet's safeguards refuse), following `file-prompt.md`. Its working directory is the layer; it may edit only
   there and read only there and in global, so other owners' layers stay out of
-  reach. Every `remember` is filed; other facts only if durable, and never
-  `/debrief`'s output (its machine report holds every owner's items).
+  reach. Every `remember` is filed; other facts only if durable. `/debrief`'s
+  output is never filed: its machine report holds every owner's items, so the log
+  writer leaves it out of entries, and the filer refuses it again.
 - **Gate**: names, `wkref check` and upward links pass, and nothing changed
   outside the layer. Pass: commit (local only). Fail, or no answer from the model:
   the attempt (the whole store's changes) goes to `git stash`, the scope retries
@@ -406,8 +407,8 @@ history records them.
   `TODO.md`.
 - Long item detail goes in a detail file under `<notebook>/todo/`, linked from
   the item, and deleted with it.
-- **Answers**: the user answers a `You` item on its own line (` → yes` after its
-  text). Answered, it waits for Claude: `check` lists it, debrief no longer shows
+- **Answers**: the user answers a `You` item on its line (` → yes` after its
+  final punctuation or due date, on its last line). Answered, it waits for Claude: `check` lists it, debrief no longer shows
   it, and the session that acts on it deletes it.
 - **Deadlines**: an optional `due YYYY-MM-DD` (or `YYYY-MM`) on an item's line. A
   date going by is listed by `check`, never a format error.
@@ -536,9 +537,9 @@ is a proposal for the user.
   `found` as blocker candidates, `decided` to skip what is settled, `topic` to
   group sessions. The knowledge store is not read.
 - **Scope.** Main transcripts by default; `--subagents` adds the subagents of the
-  week's sessions (most of the bytes, little of the friction). Sessions are keyed by
-  folder as memex's `home_key` keys them (`<Host>/<owner>/<repo>`, any host by
-  role). Files last modified before the week are not
+  week's sessions (most of the bytes, little of the friction). A clone is keyed
+  `<Host>/<owner>/<repo>` as memex's `home_key` keys it (any host by role); other
+  folders by their first folder under home, coarser than `home_key`. Files last modified before the week are not
   opened, so a run stays flat as transcripts accumulate. Sessions started under
   `~/tmp` or `/tmp`, or (the older rule) in any `tmp/` folder, are tests and left
   out; sessions started by another one with at most two prompts are listed as

@@ -239,7 +239,7 @@ def collect_health() -> list[str]:
 
 def is_problem(state: str) -> bool:
     """A finding to act on: neither ok nor a check that could not run."""
-    return not state.startswith(("ok", "not set up", "not read"))
+    return not (state == "ok" or state.startswith(("ok, ", "not set up:", "not read:")))
 
 
 def health_problems(findings: list[tuple[str, str]]) -> list[str]:

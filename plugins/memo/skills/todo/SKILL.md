@@ -65,10 +65,10 @@ exit 2, relay its message and stop: it names the command to run (`/todo init`,
 - `You` items start with `?` (question, with the recommended answer when there is one)
   or `!` (action).
 - An answer: the user writes ` → <answer>` at the end of a `You` item, on its last
-  line, right after its final period, question or exclamation mark or closing
-  parenthesis (`- [ ] ? Keep it? Recommended: yes. → yes`). The item is answered:
+  line, right after its final period, question or exclamation mark, or its due date
+  (`- [ ] ? Keep it? Recommended: yes. → yes`). The item is answered:
   it waits for Claude, not the user, and `/debrief` no longer shows it. An arrow
-  inside the text (`Settings → Users`) is no answer.
+  inside the text (`Settings → Users`, `foo() → bar`) is no answer.
 - `Now` holds one item at most.
 - A deadline: `due YYYY-MM-DD` at the end of the item's line, before an optional
   final period (`- [ ] Ship v1. due 2026-12-20`); elsewhere on the line it is plain

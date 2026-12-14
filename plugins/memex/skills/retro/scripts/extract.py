@@ -358,8 +358,9 @@ def ms_between(a: str | None, b: str | None) -> int | None:
 
 
 def repo_key(cwd: str | None) -> str | None:
-    """Where a session ran: `<Host>/<owner>/<repo>` for a clone in either layout (any
-    host under ~/src, as memex's home_key), `scratch/<topic>`, a folder of home, `~`,
+    """Where a session ran: `<Host>/<owner>/<repo>` for a clone by role (any host under
+    ~/src, as memex's home_key) or beside the code (HOSTS only), `scratch/<topic>`,
+    else home's first folder (coarser than home_key: retro groups by place), `~`,
     `/tmp`; None elsewhere."""
     if not cwd:
         return None
@@ -378,8 +379,7 @@ def repo_key(cwd: str | None) -> str | None:
             return f"scratch/{parts[1]}"
         if parts[0] in HOSTS or root != CLONE_ROOTS[-1]:
             return "/".join(parts[:3])
-        if root == CLONE_ROOTS[-1]:
-            return parts[0]
+        return parts[0]
     return "~" if str(p) == HOME else None
 
 
