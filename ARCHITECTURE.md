@@ -270,7 +270,8 @@ deterministic parts (`scope`, `init`, `find`, `check`).
 - **Confined model run**: one headless Sonnet run per layer and batch of 25 items
   (Haiku when Sonnet's safeguards refuse), following `file-prompt.md`. Its working directory is the layer; it may edit only
   there and read only there and in global, so other owners' layers stay out of
-  reach. Every `remember` is filed; other facts only if durable.
+  reach. Every `remember` is filed; other facts only if durable, and never
+  `/debrief`'s output (its machine report holds every owner's items).
 - **Gate**: names, `wkref check` and upward links pass, and nothing changed
   outside the layer. Pass: commit (local only). Fail, or no answer from the model:
   the attempt (the whole store's changes) goes to `git stash`, the scope retries
