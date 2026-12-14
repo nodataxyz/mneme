@@ -25,8 +25,8 @@ Sources, read-only:
   - The `You` items of each TODO.md managed by memo's `todo`, in the owners'
     notebook stores (~/*/<owner>/notebooks/<notebook>/TODO.md, a store being
     marked by folio's .folio), or the repository's own notebook (`folio
-    --dir` in its clone); questions first; ticked items are left out: the user
-    has answered them.
+    --dir` in its clone); questions first; ticked and answered items are left
+    out: they wait on Claude.
   - On the machine, open dream proposals in dixie's knowledge store
     (health.collect_open_proposals): they need no DEBRIEF_OWNERS.
 
@@ -36,10 +36,11 @@ cannot be read, a `not read` line: neither is raised.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from health import collect_open_proposals, run_command
@@ -57,6 +58,8 @@ TODO_MARKER = "<!-- managed by /todo -->"
 TODO_USER_SECTION = "You"
 TODO_OPEN_ITEM = "- [ ] "
 TODO_DETAIL_INDENT = "  "
+# " → <answer>" right after the end of an item's text, on its last line.
+TODO_ANSWER = re.compile(r"[.?!)]\s+→\s+\S")
 
 
 def read_setting(name: str) -> list[str]:
@@ -151,6 +154,11 @@ class OpenItem:
     title: str  # its own line after "- [ ] "
     text: str  # the title, detail lines folded in
     line: int
+    last_line: str  # its last line in the file: the title's, or a detail line's
+
+    def is_answered(self) -> bool:
+        """The user wrote an answer after its text: it waits on Claude."""
+        return bool(TODO_ANSWER.search(self.last_line))
 
 
 def read_open_items(todo_file: Path) -> list[OpenItem]:
@@ -167,20 +175,21 @@ def read_open_items(todo_file: Path) -> list[OpenItem]:
             is_in_open_item = line.startswith(TODO_OPEN_ITEM)
             if is_in_open_item:
                 text = line.removeprefix(TODO_OPEN_ITEM).strip()
-                items.append(OpenItem(section, text, text, number))
+                items.append(OpenItem(section, text, text, number, text))
         elif is_in_open_item and line.startswith(TODO_DETAIL_INDENT) and line.strip():
-            last = items[-1]
-            folded = f"{last.text} {line.strip()}"
-            items[-1] = OpenItem(last.section, last.title, folded, last.line)
+            detail = line.strip()
+            items[-1] = replace(
+                items[-1], text=f"{items[-1].text} {detail}", last_line=detail
+            )
     return items
 
 
 def read_user_items(todo_file: Path) -> list[str]:
-    """The open items of <todo_file>'s You section, each on one line, questions first."""
+    """The unanswered open items of <todo_file>'s You section, one line each, questions first."""
     items = [
         item.text
         for item in read_open_items(todo_file)
-        if item.section == TODO_USER_SECTION
+        if item.section == TODO_USER_SECTION and not item.is_answered()
     ]
     return sorted(items, key=lambda item: not item.startswith("?"))
 

@@ -42,6 +42,10 @@ readonly NAME='[A-Za-z0-9._-]+'
 # for it), start with "[<tag>] " (after "? " or "! " under You).
 readonly TAG='[a-z0-9-]+'
 readonly DELIVERABLE_PATTERN="^[[:space:]]+-[[:space:]]($TAG):[[:space:]](.+)\$"
+# An answer: " → <answer>" that the user writes on a You item's last line, right after
+# the end of its text (a period, question or exclamation mark, or a closing
+# parenthesis); an arrow inside the text ("Settings → Users") is no answer.
+readonly ANSWER_PATTERN='[.?!)][[:space:]]+→[[:space:]]+[^[:space:]]'
 printf -v TODAY '%(%F)T' -1
 readonly TODAY
 
@@ -213,14 +217,22 @@ finish_check() {
   echo "$checked_file: ok"
 }
 
-# Checks a TODO.md; prints each error with its line number, then ticked and past-due
-# items.
+# Checks a TODO.md; prints each error with its line number, then ticked, answered and
+# past-due items.
 check_todo() {
   checked_file="$1"
   require_managed "$checked_file" "/todo init"
   check_title "$TODO_TITLE"
   local now_item_count=0 line_number=0 is_after_item=false line text body
-  local ticked_items=() past_due_items=() tagged_items=() unknown_tags=()
+  local ticked_items=() answered_items=() past_due_items=() tagged_items=() unknown_tags=()
+  # The open You item being read: "<line>: <text>", and its last line so far.
+  local you_item="" you_item_last_line=""
+
+  # Lists the open You item just read when its last line holds an answer.
+  end_you_item() {
+    [[ -z $you_item || ! $you_item_last_line =~ $ANSWER_PATTERN ]] || answered_items+=("$you_item")
+    you_item=""
+  }
 
   while IFS= read -r line || [[ -n $line ]]; do
     line_number=$((line_number + 1))
@@ -228,12 +240,17 @@ check_todo() {
     case $line in
       "") ;;
       "## "*)
+        end_you_item
         enter_section "$line_number" "${line#"## "}" "${TODO_SECTIONS[@]}"
         is_after_item=false
         ;;
       "- [ ] "* | "- [x] "*)
+        end_you_item
         [[ -n $section ]] || report_error "$line_number" "item before any section"
         text=${line:6}
+        if [[ $section == You && $line == "- [ ] "* ]]; then
+          you_item="$line_number: $text" you_item_last_line=$line
+        fi
         if [[ $line == "- [x] "* ]]; then
           ticked_items+=("$line_number: $text")
         else
@@ -252,15 +269,18 @@ check_todo() {
         ;;
       "  "*)
         $is_after_item || report_error "$line_number" "indented detail without an item above it"
+        you_item_last_line=$line
         ;;
       *)
         report_error "$line_number" 'expected "## <Section>", "- [ ] <item>", indented detail or a blank line'
         ;;
     esac
   done <"$checked_file"
+  end_you_item
 
   ((${#tagged_items[@]} == 0)) || find_unknown_tags "$checked_file" "${tagged_items[@]}"
   print_list "Ticked, to act on and delete:" "${ticked_items[@]}"
+  print_list "Answered, to act on and delete:" "${answered_items[@]}"
   print_list "Past due:" "${past_due_items[@]}"
   print_list "Tags naming no deliverable in PROJECTS.md:" "${unknown_tags[@]}"
   finish_check

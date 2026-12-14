@@ -64,6 +64,11 @@ exit 2, relay its message and stop: it names the command to run (`/todo init`,
   the item. Never create a note for an item.
 - `You` items start with `?` (question, with the recommended answer when there is one)
   or `!` (action).
+- An answer: the user writes ` → <answer>` at the end of a `You` item, on its last
+  line, right after its final period, question or exclamation mark or closing
+  parenthesis (`- [ ] ? Keep it? Recommended: yes. → yes`). The item is answered:
+  it waits for Claude, not the user, and `/debrief` no longer shows it. An arrow
+  inside the text (`Settings → Users`) is no answer.
 - `Now` holds one item at most.
 - A deadline: `due YYYY-MM-DD` at the end of the item's line, before an optional
   final period (`- [ ] Ship v1. due 2026-12-20`); elsewhere on the line it is plain
@@ -72,8 +77,8 @@ exit 2, relay its message and stop: it names the command to run (`/todo init`,
   the report as PDF.`, after `? ` or `! ` under `You`. Untagged items are the
   project's ongoing work. Any `TODO.md` of the store may work for any of its
   deliverables.
-- `check` lists, without failing: past-due items, and tags naming no deliverable in
-  the store's `PROJECTS.md` (none outside a store).
+- `check` lists, without failing: ticked and answered items, past-due items, and tags
+  naming no deliverable in the store's `PROJECTS.md` (none outside a store).
 - No `Done` section: a finished item is deleted; the store's git history records it
   (a local `notes/` keeps no history).
 
@@ -161,14 +166,14 @@ Run `projects check` after every edit.
   Nothing open: say so.
 - **Add:** when work leaves something open, add it to the right section before moving
   on. An unanswered question goes under `You` before the session ends.
-- **Answer:** the user answers on the item's line (`→ yes`), ticks it (`[x]`), or answers
-  in the session. Act on it, then delete the item.
+- **Answer:** the user answers on the item's line (` → yes`, see Format), ticks it
+  (`[x]`), or answers in the session. Act on it, then delete the item.
 - **Finish:** delete the item; if it was `Now`, move the first `Next` item up. Delete
   its detail file in `todo/` too, after moving any lasting content to the project's
   `README.md` or `ARCHITECTURE.md`. A linked note is left as it is.
 - **Reorder:** move items when priorities change. Never reword the user's items.
 - **Check / fix:** `todo.sh check [file]` prints each format error with its line number
-  and lists ticked items waiting for removal. Fix by hand, keeping the wording, and
+  and lists ticked and answered items, to act on and delete. Fix by hand, keeping the wording, and
   rerun until it passes.
 
 Run `check` after every edit of a `TODO.md`. Never commit a store: folio's `folio-sync` service

@@ -399,6 +399,9 @@ history records them.
   `TODO.md`.
 - Long item detail goes in a detail file under `<notebook>/todo/`, linked from
   the item, and deleted with it.
+- **Answers**: the user answers a `You` item on its own line (` → yes` after its
+  text). Answered, it waits for Claude: `check` lists it, debrief no longer shows
+  it, and the session that acts on it deletes it.
 - **Deadlines**: an optional `due YYYY-MM-DD` (or `YYYY-MM`) on an item's line. A
   date going by is listed by `check`, never a format error.
 - **Projects and deliverables**: one `PROJECTS.md` per owner, at the root of its
@@ -467,7 +470,7 @@ skills/debrief/
 | At risk | deliverables due within 7 days with open tasks, past-due projects, deliverables and items, projects listed Active quiet for 7 days, a workflow's failed latest run on a shown project's default branch, `PROJECTS.md` lines naming no home | the same, `gh run list` |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
 | Running | live sessions: folder, kind, status, tmux pane, ages, latest recap | `claude agents --json`, the process tree, transcripts |
-| Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the `You` items of the owners' `TODO.md` files; on the machine, open dream proposals | `gh search prs`, the notebook stores, `~/memex/knowledge` |
+| Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the `You` items of the owners' `TODO.md` files, answered ones left out; on the machine, open dream proposals | `gh search prs`, the notebook stores, `~/memex/knowledge` |
 | Health | memex's stores in an older layout (then the checks of a store not moved yet are left out), backup age, stashed knowledge writes, failed dream proposals, approved ones an apply left, `folio check`, `folio-sync`, failed user units | memex's state, `~/memex/knowledge`, folio, `systemctl --user` |
 
 - **Two scopes: the machine or one repository.** A repository is named

@@ -57,6 +57,30 @@ check "todo: future due not listed" lacks "Later work" "$output"
 check "todo: due inside the line is text" lacks "was late" "$output"
 check "todo: ticked item not past due" lacks "11: Done" "${output#*Past due:}"
 
+# TODO.md: answers written by the user at the end of a You item.
+cat >"$work/TODO.md" <<'TODO'
+<!-- managed by /todo -->
+# TODO
+
+## You
+- [ ] ? Keep it? Recommended: yes. → yes
+- [ ] ? A question over two lines,
+  answered on its last one? → no, later
+- [ ] ! Open Settings → Users and add the key.
+- [ ] ? An answer on the first line only? → yes
+  then a detail line without one.
+
+## Next
+- [ ] Not a You item. → no
+TODO
+run_todo check "$work/TODO.md"
+check "answers: not errors" exits 0 "$status"
+check "answers: listed, by their first line" contains \
+  $'Answered, to act on and delete:\n  5: ? Keep it? Recommended: yes. → yes\n  6: ? A question over two lines,\n' "$output"
+check "answers: an arrow inside the text is none" lacks "8: !" "$output"
+check "answers: only on the item's last line" lacks "9: ?" "$output"
+check "answers: only You items are answered" lacks "13: Not a You item" "$output"
+
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Bad. due 2026-02-30' \
   >"$work/TODO.md"
 run_todo check "$work/TODO.md"

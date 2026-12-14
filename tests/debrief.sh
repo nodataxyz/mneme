@@ -38,6 +38,9 @@ cat >"$store/project/TODO.md" <<'TODO'
 - [x] ! An action the user ticked.
 - [ ] ? A question for the user,
   folded onto one line. Recommended: yes.
+- [ ] ? A question the user answered,
+  on its last line. Recommended: yes. → yes
+- [ ] ! Open Settings → Users: an arrow inside the text.
 
 ## Now
 - [ ] The agent's own item.
@@ -116,6 +119,8 @@ check "a period on the machine gives the detail: only Done reads it" \
 check "managed notebook listed" contains "### nodataxyz/project · $store/project/TODO.md"
 check "questions before actions" contains $'- ? A question for the user, folded onto one line. Recommended: yes.\n- ! An action only the user can do.'
 check "ticked item left out" lacks "ticked"
+check "answered item left out" lacks "A question the user answered"
+check "an arrow inside an item's text is no answer" contains "- ! Open Settings → Users"
 check "other TODO sections left out" lacks "agent's own item"
 check "unmanaged TODO.md left out" lacks "An item of an unmanaged file"
 check "unreadable TODO.md reported, the rest still read" contains "- not read: $store/binary/TODO.md: "
@@ -321,7 +326,7 @@ check "projects: the PROJECTS.md checks clean" \
   "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" projects check "$store/PROJECTS.md"
 # project's clone has neither commits nor sessions: its notebook's edits do not count.
 check "projects: older, nearest deadline first, with age and open items" contains \
-  $'\n- Older: project (no activity found, 4 open), client-x (10 d), tool (12 d)\n'
+  $'\n- Older: project (no activity found, 6 open), client-x (10 d), tool (12 d)\n'
 check "projects: a deliverable with its days and tasks" \
   contains "- Due: project › soon: Due soon · due $soon (3 d) · 2 open tasks"
 check "projects: a month counts from its first day" contains "- Due: project › late: Past due · due 2020-01-01 ("
