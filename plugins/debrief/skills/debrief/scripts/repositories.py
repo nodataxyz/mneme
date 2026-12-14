@@ -5,14 +5,14 @@ import subprocess
 from functools import cache
 from pathlib import Path
 
-from waiting import STORE_MARKER
-
 TRANSCRIPTS_DIR = Path.home() / ".claude/projects"
 # A clone, in either home layout (memex's CLONE_ROOTS in log/scripts/common.sh):
 # ~/src/<Host>/<owner>/<name> or ~/<Host>/<owner>/<name>.
 CLONE_PATTERNS = ("src/*/{owner}/{name}", "*/{owner}/{name}")
 # The commits a report reads: every ref but the stash (its commits are no work done).
 COMMIT_REFS = ("--exclude=refs/stash", "--all")
+# folio's marker of a notebook store (a git clone too, but no repository's).
+STORE_MARKER = ".folio"
 GITHUB_REMOTE = re.compile(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$")
 
 
@@ -58,6 +58,12 @@ def clones_named(owner: str, name: str) -> list[Path]:
         for path in Path.home().glob(pattern.format(owner=owner, name=name))
     }
     return sorted(path for path in candidates if is_clone(path))
+
+
+def shorten_home(path: str) -> str:
+    """A path under home as ~/…; others unchanged."""
+    home = str(Path.home())
+    return "~" + path.removeprefix(home) if path.startswith(home + "/") else path
 
 
 @cache

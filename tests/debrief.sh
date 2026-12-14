@@ -122,13 +122,16 @@ check "at risk: health's ok lines left out" screen_lacks "- memex layout: ok"
 check "needs you: order, Dependabot grouped, the first 5, the rest counted" python3 -I -c '
 import sys
 sys.path.insert(0, sys.argv[1])
-from waiting import Group, Waiting, render_needs_you
-pull_requests = [
-    Group("## Review requested", ["o/a#1 Fix", "o/b#2 Bump x", "o/c#3 Doc", "o/b#4 Bump y"],
-          ["u1", "u2", "u3", "u4"], authors=["me", "dependabot[bot]", "me", "dependabot[bot]"]),
-]
+from waiting import Group, Item, Waiting, render_needs_you
+def pull_request(repository, number, title, author):
+    return Item(f"{repository}#{number} {title}", f"u{number}", repository, number, author)
+bot = "dependabot[bot]"
+pull_requests = [Group("## Review requested", [
+    pull_request("o/a", 1, "Fix", "me"), pull_request("o/b", 2, "Bump x", bot),
+    pull_request("o/c", 3, "Doc", "me"), pull_request("o/b", 4, "Bump y", bot),
+])]
 def todo(project, *items):
-    return Group(f"### {project} · p", list(items), ["p"] * len(items), project=project)
+    return Group(f"### {project} · p", [Item(item, "p") for item in items], project=project)
 todo_files = [todo("o/quiet", "? Quiet question"), todo("o/first", "! First action", "? First question")]
 waiting = Waiting(pull_requests=pull_requests, todo_files=todo_files, proposals="1 open (global 1)")
 lines = render_needs_you(waiting, ["o/first"])

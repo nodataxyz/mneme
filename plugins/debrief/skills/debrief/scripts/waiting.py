@@ -28,7 +28,7 @@ Sources, read-only:
     --dir` in its clone); questions first; ticked and answered items are left
     out: they wait on Claude.
   - On the machine, open dream proposals in dixie's knowledge store
-    (health.collect_open_proposals): they need no DEBRIEF_OWNERS.
+    (health.describe_open_proposals): they need no DEBRIEF_OWNERS.
 
 A setting or store missing is a `not set up` line in its group; a source that
 cannot be read, a `not read` line: neither is raised.
@@ -43,12 +43,12 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from health import DREAM_COMMAND, PROPOSALS_GROUP, describe_open_proposals, run_command
+from health import DREAM_COMMAND, describe_open_proposals, run_command
+from repositories import STORE_MARKER
 
 # An owner's notebook stores, as folio finds them: ~/<host>/<owner>/notebooks beside
 # the clones, ~/notes/<owner>/notebooks in its layout by role; folio marks each one.
 STORE_PATTERN = "*/{owner}/notebooks"
-STORE_MARKER = ".folio"
 # Most pull requests read per GitHub query.
 SEARCH_LIMIT = 100
 # memo's todo.sh owns the TODO.md format; this reads, as its check does: the
@@ -61,6 +61,7 @@ TODO_DETAIL_INDENT = "  "
 # Items shown on the one screen; the rest are counted.
 NEEDS_YOU_SHOWN = 5
 DEPENDABOT = "dependabot"  # in its login: dependabot[bot], app/dependabot
+PROPOSALS_GROUP = "## Knowledge proposals, waiting for your decision"
 # " → <answer>" right after the end of an item's text, on its last line.
 TODO_ANSWER = re.compile(r"[.?!)]\s+→\s+\S")
 
@@ -101,15 +102,23 @@ def describe_pull_request(pull_request: dict) -> str:
 
 
 @dataclass
+class Item:
+    """One thing waiting: a pull request, or a TODO.md's You item."""
+
+    text: str  # a pull request's "<repository>#<number> <title>", or the item's
+    link: str  # its URL, or its TODO.md's path
+    repository: str = ""  # a pull request's: owner/name, its number, its author
+    number: int = 0
+    author: str = ""
+
+
+@dataclass
 class Group:
     """A group of Waiting on you: its heading, items, and what kept it from being read."""
 
     heading: str  # "## …" or, a TODO.md's, "### <owner>/<notebook> · <path>"
-    items: list[str] = field(default_factory=list)  # their text
-    links: list[str] = field(default_factory=list)  # each item's URL or path
+    items: list[Item] = field(default_factory=list)
     note: str = ""  # "not set up: …", "not read: …" or "incomplete: …"
-    # Pull requests only: the author of each item.
-    authors: list[str] = field(default_factory=list)
     project: str = ""  # a TODO.md's only: <owner>/<notebook>
 
 
@@ -158,9 +167,15 @@ def read_pull_request_groups(
             for pull_request in pull_requests:
                 if pull_request["url"] not in listed_urls:
                     listed_urls.add(pull_request["url"])
-                    group.items.append(describe_pull_request(pull_request))
-                    group.links.append(pull_request["url"])
-                    group.authors.append(pull_request["author"]["login"])
+                    group.items.append(
+                        Item(
+                            describe_pull_request(pull_request),
+                            pull_request["url"],
+                            pull_request["repository"]["nameWithOwner"],
+                            pull_request["number"],
+                            pull_request["author"]["login"],
+                        )
+                    )
     return groups
 
 
@@ -220,8 +235,11 @@ def read_user_group(label: str, todo_file: Path) -> Group | None:
         return Group("", note=f"not read: {todo_file}: {error}")
     if not items:
         return None
-    links = [str(todo_file)] * len(items)
-    return Group(f"### {label} · {todo_file}", items, links, project=label)
+    return Group(
+        f"### {label} · {todo_file}",
+        [Item(item, str(todo_file)) for item in items],
+        project=label,
+    )
 
 
 def find_stores(owner: str) -> list[Path]:
@@ -234,8 +252,8 @@ def find_stores(owner: str) -> list[Path]:
 
 
 def no_store(owner: str) -> str:
-    """The line saying the owner has no store."""
-    return f"- not set up: no notebook store at ~/{STORE_PATTERN.format(owner=owner)}"
+    """Why the owner has no store: a `not set up` note."""
+    return f"not set up: no notebook store at ~/{STORE_PATTERN.format(owner=owner)}"
 
 
 def read_store_groups(owners: list[str]) -> list[Group]:
@@ -244,7 +262,7 @@ def read_store_groups(owners: list[str]) -> list[Group]:
     for owner in owners:
         stores = find_stores(owner)
         if not stores:
-            groups.append(Group("", note=no_store(owner).removeprefix("- ")))
+            groups.append(Group("", note=no_store(owner)))
         for store in stores:
             for todo_file in sorted(store.glob("*/TODO.md")):
                 label = f"{owner}/{todo_file.parent.name}"
@@ -324,16 +342,14 @@ def collect_waiting(waiting: Waiting) -> list[str]:
             lines.append(group.heading)
             lines += [f"- {group.note}"] if group.note else []
             lines += [
-                f"- {item} · by {author} · {link}"
-                for item, author, link in zip(
-                    group.items, group.authors, group.links, strict=True
-                )
+                f"- {item.text} · by {item.author} · {item.link}"
+                for item in group.items
             ]
         lines.append("## You items in the notebooks")
         for group in waiting.todo_files:
             lines += [group.heading] if group.heading else []
             lines += [f"- {group.note}"] if group.note else []
-            lines += [f"- {item}" for item in group.items]
+            lines += [f"- {item.text}" for item in group.items]
     if waiting.proposals is not None:
         lines.append(PROPOSALS_GROUP)
     if waiting.proposals:
@@ -344,21 +360,25 @@ def collect_waiting(waiting: Waiting) -> list[str]:
 def pull_request_items(group: Group) -> list[str]:
     """A group's items, "<text> · <link>"; a repository's Dependabot pull requests as
     one, in the place of the first."""
-    numbers: dict[str, list[str]] = {}  # repository: its Dependabot pull requests
-    for item, author in zip(group.items, group.authors, strict=True):
-        if DEPENDABOT in author:
-            repository, _, rest = item.partition("#")
-            numbers.setdefault(repository, []).append("#" + rest.split()[0])
-    items = []
-    for item, author, link in zip(group.items, group.authors, group.links, strict=True):
-        if DEPENDABOT not in author:
-            items.append(f"{item} · {link}")
-        elif found := numbers.pop(repository := item.partition("#")[0], None):
-            items.append(
-                f"{repository}: {len(found)} Dependabot pull requests"
-                f" ({', '.join(found)}) · https://github.com/{repository}/pulls/app%2Fdependabot"
-            )
-    return items
+    dependabot: dict[str, list[Item]] = {}  # by repository, in order
+    lines: list[str | list[Item]] = []
+    for item in group.items:
+        if DEPENDABOT not in item.author:
+            lines.append(f"{item.text} · {item.link}")
+        elif item.repository in dependabot:
+            dependabot[item.repository].append(item)
+        else:
+            lines.append(dependabot.setdefault(item.repository, [item]))
+    return [
+        line
+        if isinstance(line, str)
+        else (
+            f"{line[0].repository}: {len(line)} Dependabot pull requests"
+            f" ({', '.join(f'#{item.number}' for item in line)})"
+            f" · https://github.com/{line[0].repository}/pulls/app%2Fdependabot"
+        )
+        for line in lines
+    ]
 
 
 def needs_you_items(waiting: Waiting, order: list[str]) -> list[str]:
@@ -377,10 +397,10 @@ def needs_you_items(waiting: Waiting, order: list[str]) -> list[str]:
     )
     for mark in ("?", "!"):
         items += [
-            f"{item} · {link}"
+            f"{item.text} · {item.link}"
             for group in files
-            for item, link in zip(group.items, group.links, strict=True)
-            if item.startswith(mark)
+            for item in group.items
+            if item.text.startswith(mark)
         ]
     return items
 

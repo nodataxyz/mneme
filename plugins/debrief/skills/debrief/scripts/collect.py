@@ -56,22 +56,24 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from health import collect_health, health_problems, read_health, shorten_home
+from health import collect_health, health_problems, read_health
 from projects import ProjectsReport, collect_projects
 from repositories import (
     COMMIT_REFS,
-    TRANSCRIPTS_DIR,
     clones_named,
     find_repo_root,
     github_names,
     run,
+    shorten_home,
 )
 from transcripts import (
+    find_transcript,
     is_typed_prompt,
     is_work,
     parse_timestamp,
     read_records,
     typed_content,
+    written_since,
 )
 from waiting import collect_waiting, read_waiting, render_needs_you
 
@@ -139,11 +141,11 @@ class Session:
     last_recap: tuple[datetime, str] | None = None
 
     def is_kept(self) -> bool:
-        """A session of work (transcripts.is_work), and not a test run."""
-        if not (self.start and self.end):
+        """Typed into, a session of work (transcripts.is_work), and not a test run."""
+        if not (self.is_interactive and self.start and self.end):
             return False
         is_test = any(Path(self.cwd).is_relative_to(folder) for folder in TEST_FOLDERS)
-        return not is_test and is_work(self.is_interactive, self.start, self.end)
+        return not is_test and is_work(self.start, self.end)
 
 
 @dataclass(frozen=True)
@@ -270,20 +272,14 @@ def read_session(path: Path, window: Window | None) -> Session:
 def read_sessions(window: Window) -> list[Session]:
     """Every interactive transcript with activity in the window, by start."""
     sessions = []
-    for path in TRANSCRIPTS_DIR.glob("*/*.jsonl"):
+    for _, path in written_since(window.start):
         try:
-            if path.stat().st_mtime >= window.start.timestamp():
-                sessions.append(read_session(path, window))
+            sessions.append(read_session(path, window))
         except FileNotFoundError:
-            continue  # deleted since the glob (Claude Code's cleanup)
+            continue  # deleted since listed (Claude Code's cleanup)
     kept = [session for session in sessions if session.is_kept()]
     # The filter above leaves only sessions with a start.
     return sorted(kept, key=lambda session: session.start or window.start)
-
-
-def find_transcript(session_id: str) -> Path | None:
-    """The session's transcript, or None if nothing was written yet."""
-    return next(TRANSCRIPTS_DIR.glob(f"*/{session_id}.jsonl"), None)
 
 
 def find_clones(argument: str) -> list[Path]:
@@ -559,22 +555,20 @@ def render_live_session(
         last_write = transcript.stat().st_mtime if transcript else None
     except FileNotFoundError:  # cleaned up since: the session without its details
         written = last_write = None
-    parts = [
-        f"`{shorten_home(session.cwd)}`" if is_compact else session.cwd,
-        session.name,
-        "this session" if is_own else "",
-        "" if is_compact else session.kind,
-        session.status,
-    ]
-    if not is_compact:
-        parts.append(f"tmux {pane}" if pane else "no tmux")
-        parts.append(
-            f"up {format_age(now - session.started)}" if session.started else ""
-        )
-    if written and last_write:
-        active = now - datetime.fromtimestamp(last_write).astimezone()
-        parts.append(f"active {format_age(active)} ago")
-        parts.append(f'"{written.title}"' if written.title and not is_compact else "")
+    own = "this session" if is_own else ""
+    active = (
+        f"active {format_age(now - datetime.fromtimestamp(last_write).astimezone())} ago"
+        if written and last_write
+        else ""
+    )
+    if is_compact:
+        parts = [f"`{shorten_home(session.cwd)}`", session.name, own]
+        parts += [session.status, active]
+    else:
+        title = f'"{written.title}"' if written and written.title else ""
+        up = f"up {format_age(now - session.started)}" if session.started else ""
+        parts = [session.cwd, session.name, own, session.kind, session.status]
+        parts += [f"tmux {pane}" if pane else "no tmux", up, active, title]
     lines = ["- " + " · ".join(part for part in parts if part)]
     if written and written.last_recap:
         recap_time, recap = written.last_recap
@@ -737,13 +731,12 @@ def collect_one_screen(session_id: str | None) -> list[str]:
             lines += render_needs_you(waiting.result(), report.order)
         except Exception as error:  # noqa: BLE001
             lines += not_read("# Needs you", error)
-        lines += ["# At risk", *report.risks]
+        risks = report.risks
         try:
-            lines += health_problems(health.result())
+            risks += health_problems(health.result())
         except Exception as error:  # noqa: BLE001
-            lines.append(f"- health: not read: {describe_failure(error)}")
-        if lines[-1] == "# At risk":
-            lines.append("Nothing at risk.")
+            risks.append(f"- health: not read: {describe_failure(error)}")
+        lines += ["# At risk", *(risks or ["Nothing at risk."])]
         try:
             lines += running.result()
         except Exception as error:  # noqa: BLE001

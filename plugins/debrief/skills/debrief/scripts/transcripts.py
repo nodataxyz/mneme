@@ -16,16 +16,39 @@ def parse_timestamp(text: str) -> datetime:
     return datetime.fromisoformat(text).astimezone()
 
 
+def parse_record(line: str) -> dict | None:
+    """A transcript line's record; None for a line being written right now."""
+    try:
+        record = json.loads(line)
+    except json.JSONDecodeError:
+        return None
+    return record if isinstance(record, dict) else None
+
+
 def read_records(path: Path) -> Iterable[dict]:
-    """A transcript's records; a line being written right now is skipped."""
+    """A transcript's records."""
     with path.open(encoding="utf-8", errors="replace") as transcript:
         for line in transcript:
-            try:
-                record = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(record, dict):
+            if (record := parse_record(line)) is not None:
                 yield record
+
+
+def written_since(since: datetime) -> list[tuple[datetime, Path]]:
+    """Every transcript last written since, with that time."""
+    written = []
+    for path in TRANSCRIPTS_DIR.glob("*/*.jsonl"):
+        try:
+            moment = datetime.fromtimestamp(path.stat().st_mtime).astimezone()
+        except FileNotFoundError:
+            continue  # deleted since the glob (Claude Code's cleanup)
+        if moment >= since:
+            written.append((moment, path))
+    return written
+
+
+def find_transcript(session_id: str) -> Path | None:
+    """The session's transcript, or None if nothing was written yet."""
+    return next(TRANSCRIPTS_DIR.glob(f"*/{session_id}.jsonl"), None)
 
 
 def is_typed_prompt(record: dict) -> bool:
@@ -47,10 +70,10 @@ def typed_content(record: dict) -> str | list:
     return (record.get("message") or {}).get("content", "")
 
 
-def is_work(is_typed_into: bool, start: datetime, end: datetime) -> bool:
-    """A session of work: typed into, and SHORT_SESSION or longer (`claude -p` runs and
-    quick probes are not)."""
-    return is_typed_into and end - start >= SHORT_SESSION
+def is_work(start: datetime, end: datetime) -> bool:
+    """A session typed into (the caller checks) is work when SHORT_SESSION or longer:
+    a quick probe is not."""
+    return end - start >= SHORT_SESSION
 
 
 def read_start(path: Path, clones: set[Path]) -> tuple[Path, datetime] | None:
@@ -67,11 +90,8 @@ def read_start(path: Path, clones: set[Path]) -> tuple[Path, datetime] | None:
             )
             if not is_needed:  # most lines: tool calls and results, left unparsed
                 continue
-            try:
-                record = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(record, dict):
+            record = parse_record(line)
+            if record is None:
                 continue
             if start is None and record.get("timestamp"):
                 start = parse_timestamp(record["timestamp"])
@@ -87,20 +107,14 @@ def read_start(path: Path, clones: set[Path]) -> tuple[Path, datetime] | None:
 def latest_work(clones: set[Path], since: datetime) -> dict[Path, datetime]:
     """Each clone's latest session of work (worktrees included), from transcripts
     written since: its last write."""
-    written = []
-    for path in TRANSCRIPTS_DIR.glob("*/*.jsonl"):
-        try:
-            moment = datetime.fromtimestamp(path.stat().st_mtime).astimezone()
-        except FileNotFoundError:
-            continue  # deleted since the glob (Claude Code's cleanup)
-        if moment >= since:
-            written.append((moment, path))
     latest: dict[Path, datetime] = {}
-    for end, path in sorted(written, reverse=True):  # newest first: one per clone
+    for end, path in sorted(written_since(since), reverse=True):  # one per clone
+        if not (waiting := clones - latest.keys()):
+            break
         try:
-            started = read_start(path, clones - latest.keys())
+            started = read_start(path, waiting)
         except OSError:
             continue  # gone since
-        if started and is_work(True, started[1], end):
+        if started and is_work(started[1], end):
             latest[started[0]] = end
     return latest

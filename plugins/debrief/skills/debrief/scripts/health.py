@@ -10,7 +10,7 @@ without the other, and the backup is optional) or `not read` (a failure):
   - knowledge writes: changes the writers moved to `git stash` in ~/memex/knowledge
     (a failed gate, no answer from the model, an interrupted run);
   - knowledge proposals: dream proposals approved and not applied yet, or failed
-    (the open ones wait on the user: Waiting on you, collect_open_proposals);
+    (the open ones wait on the user: Waiting on you, describe_open_proposals);
   - notebooks: `folio check` (notebooks gone astray, stores that do not sync);
   - folio-sync: the systemd user unit that syncs the notebook stores;
   - user services: other systemd user units that failed.
@@ -25,6 +25,8 @@ import subprocess
 import time
 from collections import Counter
 from pathlib import Path
+
+from repositories import shorten_home
 
 # memex's paths, owned by its log/scripts/common.sh and knowledge/scripts/dream.sh.
 LOG_ENTRIES = Path.home() / "memex/log/entries.jsonl"
@@ -88,7 +90,6 @@ def check_knowledge_writes() -> list[str]:
 
 
 DREAM_COMMAND = "`/knowledge dream [owner]`"  # the user's decision
-PROPOSALS_GROUP = "## Knowledge proposals, waiting for your decision"
 
 
 def read_proposals() -> tuple[list[dict], str]:
@@ -263,9 +264,3 @@ def health_problems(findings: list[tuple[str, str]]) -> list[str]:
         if names:
             lines.append(f"- {word}: {', '.join(names)}: `/debrief detail`")
     return lines
-
-
-def shorten_home(path: str) -> str:
-    """A path under home as ~/…; others unchanged."""
-    home = str(Path.home())
-    return "~" + path.removeprefix(home) if path.startswith(home + "/") else path

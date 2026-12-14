@@ -38,8 +38,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from health import run_command, shorten_home
-from repositories import COMMIT_REFS, GITHUB_REMOTE, clones_named
+from health import run_command
+from repositories import COMMIT_REFS, GITHUB_REMOTE, clones_named, shorten_home
 from transcripts import latest_work
 from waiting import (
     TODO_MARKER,
@@ -268,7 +268,7 @@ def read_notebook_work(
     names = {project.home.name: name for name, project in projects.items()}
     log = git(store, "log", "--no-renames", "--name-only", "--format=%x1e%cI")
     latest: dict[str, datetime] = {}
-    # Not split(...)[1:]: git() strips the first separator, whitespace to Python.
+    # filter: git() strips the output, the first \x1e with it (whitespace to Python).
     for commit in filter(None, log.split("\x1e")):
         moment, *paths = commit.strip().splitlines()
         touched = {
@@ -408,14 +408,14 @@ def render_store(
         ),
     )
     lines = [f"**{owner}** · {shorten_home(str(store))}"]
-    groups: dict[str, list[str]] = {group: [] for group in LAST_WORK_GROUPS}
-    order: dict[str, list[str]] = {group: [] for group in LAST_WORK_GROUPS}
+    groups: dict[str, list[tuple[Project, str]]] = {g: [] for g in LAST_WORK_GROUPS}
     for project in shown:
         group, text = describe(project, now)
-        groups[group].append(text)
-        order[group].append(f"{owner}/{project.name}")
+        groups[group].append((project, text))
     lines += [
-        f"- {group}: {', '.join(names)}" for group, names in groups.items() if names
+        f"- {group}: {', '.join(text for _, text in described)}"
+        for group, described in groups.items()
+        if described
     ]
     deliverables = sorted(
         (
@@ -442,7 +442,8 @@ def render_store(
     ]
     if paused:
         lines.append("- Paused: " + ", ".join(paused))
-    return lines, risks, [name for names in order.values() for name in names]
+    order = [f"{owner}/{p.name}" for described in groups.values() for p, _ in described]
+    return lines, risks, order
 
 
 @dataclass
@@ -480,7 +481,7 @@ def collect_projects() -> ProjectsReport:
     order: list[str] = []
     for owner, store, projects in stores:
         if store is None:
-            lines += [f"**{owner}**", no_store(owner)]
+            lines += [f"**{owner}**", f"- {no_store(owner)}"]
             continue
         store_lines, store_risks, store_order = render_store(
             owner, store, projects, now

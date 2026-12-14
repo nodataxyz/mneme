@@ -200,10 +200,18 @@ find_unknown_tags() {
   done
 }
 
+# Sets item_tag to the deliverable tag starting item text $1 (after "? " or "! "), else
+# to nothing.
+read_tag() {
+  local body=${1#[?!] }
+  item_tag=""
+  [[ ! $body =~ ^\[($TAG)\]\  ]] || item_tag=${BASH_REMATCH[1]}
+}
+
 # Prints "<tag>\t<TODO.md>:<line>\t<item>" for each open item tagged with a deliverable in
 # the managed TODO.md files of store $1.
 list_tagged_tasks() {
-  local todo_file line line_number body
+  local todo_file line line_number item_tag
   for todo_file in "$1"/*/TODO.md; do
     if [[ ! -f $todo_file ]] || ! is_managed "$todo_file"; then
       continue
@@ -212,10 +220,8 @@ list_tagged_tasks() {
     while IFS= read -r line || [[ -n $line ]]; do
       line_number=$((line_number + 1))
       [[ $line == "- [ ] "* ]] || continue
-      body=${line:6}
-      body=${body#[?!] }
-      [[ ! $body =~ ^\[($TAG)\]\  ]] ||
-        printf '%s\t%s:%s\t%s\n' "${BASH_REMATCH[1]}" "$todo_file" "$line_number" "${line:6}"
+      read_tag "${line:6}"
+      [[ -z $item_tag ]] || printf '%s\t%s:%s\t%s\n' "$item_tag" "$todo_file" "$line_number" "${line:6}"
     done <"$todo_file"
   done
 }
@@ -244,7 +250,7 @@ check_todo() {
   checked_file="$1"
   require_managed "$checked_file" "/todo init"
   check_title "$TODO_TITLE"
-  local now_item_count=0 line_number=0 is_after_item=false line text body
+  local now_item_count=0 line_number=0 is_after_item=false line text item_tag
   local ticked_items=() answered_items=() past_due_items=() tagged_items=() unknown_tags=()
   # The open You item being read: "<line>: <text>", and its last line so far.
   local you_item="" you_item_last_line=""
@@ -276,8 +282,8 @@ check_todo() {
           ticked_items+=("$line_number: $text")
         else
           ! is_past_due "$line_number" "$text" || past_due_items+=("$line_number: $text")
-          body=${text#[?!] }
-          [[ ! $body =~ ^\[($TAG)\]\  ]] || tagged_items+=("$line_number:${BASH_REMATCH[1]}")
+          read_tag "$text"
+          [[ -z $item_tag ]] || tagged_items+=("$line_number:$item_tag")
         fi
         if [[ $section == You && $text != "? "* && $text != "! "* ]]; then
           report_error "$line_number" 'item under You must start with "? " (question) or "! " (action)'
@@ -423,23 +429,21 @@ main() {
       fi
       ;;
     projects)
-      if [[ ${2:-} == tasks ]]; then
-        [[ ${3:-} =~ ^$TAG$ ]] || usage
-        managed_file=${4:-}
-        [[ $managed_file != -* ]] || usage
-        [[ -n $managed_file ]] || managed_file=$(default_projects_path)
-        list_tasks "$3" "$managed_file"
-        return
-      fi
-      managed_file=${3:-}
-      [[ ${2:-} == init || ${2:-} == check ]] || usage
+      case ${2:-} in
+        init | check) managed_file=${3:-} ;;
+        tasks)
+          [[ ${3:-} =~ ^$TAG$ ]] || usage
+          managed_file=${4:-}
+          ;;
+        *) usage ;;
+      esac
       [[ $managed_file != -* ]] || usage
       [[ -n $managed_file ]] || managed_file=$(default_projects_path)
-      if [[ $2 == init ]]; then
-        init_file "$managed_file" "$PROJECTS_TITLE" "${PROJECTS_SECTIONS[@]}"
-      else
-        check_projects "$managed_file"
-      fi
+      case $2 in
+        init) init_file "$managed_file" "$PROJECTS_TITLE" "${PROJECTS_SECTIONS[@]}" ;;
+        check) check_projects "$managed_file" ;;
+        tasks) list_tasks "$3" "$managed_file" ;;
+      esac
       ;;
     *) usage ;;
   esac
