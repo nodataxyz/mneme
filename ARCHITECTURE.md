@@ -590,11 +590,14 @@ From the previous layout, once per host, with the scripts in `migrate/`.
   rename leaves the files' ctime as it was, so it touches their ctime (`chmod`)
   and the next backup packs them again under their new paths. Order, once the
   release is on main (the script checks main and refuses before): stop the
-  sessions, migrate, update the plugin, restart; memex refuses to write while a
-  store is in an older layout. Should an old plugin write `~/log` or `~/knowledge`
-  after a move, the script refuses: move them to `~/tmp`; the log rebuilds what
-  they held from the transcripts (it resumes each session after the last line
-  `~/memex/log` holds).
+  sessions, migrate, update the plugin, restart every Claude process, Remote
+  Control servers included (a server hands the plugins it started with to each
+  session it starts, so one left running writes `~/log` again); memex refuses to
+  write while a store is in an older layout. Should an old plugin write `~/log` or
+  `~/knowledge` after a move, every hook refuses, and `/debrief`'s Health says so:
+  restart what still runs the old plugin, then move them to `~/tmp`; the log
+  rebuilds what they held from the transcripts (it resumes each session after the
+  last line `~/memex/log` holds).
 - `memex.sh` (removed; run it from a worktree of its last revision, since it finds
   the store's rules beside it: `git worktree add <dir> cc75fba^`, then
   `bash <dir>/migrate/memex.sh`): `~/memex` → `~/knowledge`;

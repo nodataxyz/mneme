@@ -238,7 +238,11 @@ output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
 check "memex in an older layout: a problem, not not set up" \
   contains "- memex layout: ~/log/entries.jsonl in an older layout: memex writes nothing"
 check "memex in an older layout: its other checks left out" lacks "- backup:"
-rm -r "$HOME/log"
+mkdir -p "$HOME/memex/log" && touch "$HOME/memex/log/entries.jsonl"
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+check "old log written after the move: restart the Claude processes, not migrate" \
+  contains "- memex layout: ~/log/entries.jsonl in an older layout: an old memex wrote it after the move"
+rm -r "$HOME/log" "$HOME/memex/log"
 mkdir -p "$HOME/memex/.git"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
 check "memex as the knowledge store (recall layout): a problem" \

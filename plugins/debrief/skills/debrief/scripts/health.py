@@ -168,11 +168,14 @@ def check_memex_layout() -> list[str]:
     old = [path for path, test in OLD_LAYOUT if test(Path(path).expanduser())]
     if not old:
         return ["ok"]
-    problem = (
-        f"{', '.join(old)} in an older layout: memex writes nothing until mneme's"
-        " migrate/memex-dir.sh runs (ARCHITECTURE.md, Migration)"
-    )
-    return [problem]
+    if LOG_ENTRIES.exists():
+        fix = (
+            "an old memex wrote it after the move: update the plugins, restart every"
+            " Claude process (Remote Control servers too), move it to ~/tmp"
+        )
+    else:
+        fix = "memex writes nothing until mneme's migrate/memex-dir.sh runs"
+    return [f"{', '.join(old)} in an older layout: {fix} (ARCHITECTURE.md, Migration)"]
 
 
 def collect_health() -> list[str]:
