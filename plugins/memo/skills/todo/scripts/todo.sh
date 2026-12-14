@@ -8,6 +8,7 @@
 #        todo.sh projects init  [file]    create a PROJECTS.md from the template
 #        todo.sh projects check [file]    check its format, list what needs acting on
 #                                         (both lists: the skill's SKILL.md)
+#        todo.sh projects tasks <tag> [file]  list the store's open tasks tagged [<tag>]
 #
 # A TODO.md [file] defaults to TODO.md in the current folder's folio notebook. init
 # creates the notebook when the folder has none: in the owner's notebooks/ store
@@ -30,8 +31,8 @@ readonly STORE_MARKER=.folio      # folio's marker of a notebook store
 readonly NOTEBOOK_MARKER=.notebook  # and of a notebook
 # A deadline ends an item's, project's or deliverable's line: "due YYYY-MM-DD", or
 # "due YYYY-MM" (day not set yet: counted from the month's first day), then an optional
-# period. Checked with GNU date.
-readonly DUE_PATTERN='(^|[[:space:]])due[[:space:]]+([0-9]{4}-[0-9]{2})(-[0-9]{2})?\.?[[:space:]]*$'
+# period, and on a You item the user's answer (" → <answer>"). Checked with GNU date.
+readonly DUE_PATTERN='(^|[[:space:]])due[[:space:]]+([0-9]{4}-[0-9]{2})(-[0-9]{2})?\.?[[:space:]]*(→.*)?$'
 # A project's name: its notebook's folder name, or the name of its reference note at
 # the store's root (<name>.md: a project with no folder, a client's or a research
 # project). A reference note tagged #project is one; other reference notes are not.
@@ -42,6 +43,10 @@ readonly NAME='[A-Za-z0-9._-]+'
 # for it), start with "[<tag>] " (after "? " or "! " under You).
 readonly TAG='[a-z0-9-]+'
 readonly DELIVERABLE_PATTERN="^[[:space:]]+-[[:space:]]($TAG):[[:space:]](.+)\$"
+# An answer: " → <answer>" that the user writes on a You item's last line, right after
+# the end of its text (a period, question or exclamation mark, or a due date); an
+# arrow inside the text ("Settings → Users", "foo() → bar") is no answer.
+readonly ANSWER_PATTERN='([.?!]|(^|[[:space:]])due[[:space:]]+[0-9]{4}-[0-9]{2}(-[0-9]{2})?)[[:space:]]+→[[:space:]]+[^[:space:]]'
 printf -v TODAY '%(%F)T' -1
 readonly TODAY
 
@@ -195,6 +200,32 @@ find_unknown_tags() {
   done
 }
 
+# Sets item_tag to the deliverable tag starting item text $1 (after "? " or "! "), else
+# to nothing.
+read_tag() {
+  local body=${1#[?!] }
+  item_tag=""
+  [[ ! $body =~ ^\[($TAG)\]\  ]] || item_tag=${BASH_REMATCH[1]}
+}
+
+# Prints "<tag>\t<TODO.md>:<line>\t<item>" for each open item tagged with a deliverable in
+# the managed TODO.md files of store $1.
+list_tagged_tasks() {
+  local todo_file line line_number item_tag
+  for todo_file in "$1"/*/TODO.md; do
+    if [[ ! -f $todo_file ]] || ! is_managed "$todo_file"; then
+      continue
+    fi
+    line_number=0
+    while IFS= read -r line || [[ -n $line ]]; do
+      line_number=$((line_number + 1))
+      [[ $line == "- [ ] "* ]] || continue
+      read_tag "${line:6}"
+      [[ -z $item_tag ]] || printf '%s\t%s:%s\t%s\n' "$item_tag" "$todo_file" "$line_number" "${line:6}"
+    done <"$todo_file"
+  done
+}
+
 # Prints <heading> then each further argument indented, when there is any.
 print_list() {
   local heading="$1"
@@ -213,14 +244,22 @@ finish_check() {
   echo "$checked_file: ok"
 }
 
-# Checks a TODO.md; prints each error with its line number, then ticked and past-due
-# items.
+# Checks a TODO.md; prints each error with its line number, then ticked, answered and
+# past-due items.
 check_todo() {
   checked_file="$1"
   require_managed "$checked_file" "/todo init"
   check_title "$TODO_TITLE"
-  local now_item_count=0 line_number=0 is_after_item=false line text body
-  local ticked_items=() past_due_items=() tagged_items=() unknown_tags=()
+  local now_item_count=0 line_number=0 is_after_item=false line text item_tag
+  local ticked_items=() answered_items=() past_due_items=() tagged_items=() unknown_tags=()
+  # The open You item being read: "<line>: <text>", and its last line so far.
+  local you_item="" you_item_last_line=""
+
+  # Lists the open You item just read when its last line holds an answer.
+  end_you_item() {
+    [[ -z $you_item || ! $you_item_last_line =~ $ANSWER_PATTERN ]] || answered_items+=("$you_item")
+    you_item=""
+  }
 
   while IFS= read -r line || [[ -n $line ]]; do
     line_number=$((line_number + 1))
@@ -228,18 +267,23 @@ check_todo() {
     case $line in
       "") ;;
       "## "*)
+        end_you_item
         enter_section "$line_number" "${line#"## "}" "${TODO_SECTIONS[@]}"
         is_after_item=false
         ;;
       "- [ ] "* | "- [x] "*)
+        end_you_item
         [[ -n $section ]] || report_error "$line_number" "item before any section"
         text=${line:6}
+        if [[ $section == You && $line == "- [ ] "* ]]; then
+          you_item="$line_number: $text" you_item_last_line=$line
+        fi
         if [[ $line == "- [x] "* ]]; then
           ticked_items+=("$line_number: $text")
         else
           ! is_past_due "$line_number" "$text" || past_due_items+=("$line_number: $text")
-          body=${text#[?!] }
-          [[ ! $body =~ ^\[($TAG)\]\  ]] || tagged_items+=("$line_number:${BASH_REMATCH[1]}")
+          read_tag "$text"
+          [[ -z $item_tag ]] || tagged_items+=("$line_number:$item_tag")
         fi
         if [[ $section == You && $text != "? "* && $text != "! "* ]]; then
           report_error "$line_number" 'item under You must start with "? " (question) or "! " (action)'
@@ -252,15 +296,18 @@ check_todo() {
         ;;
       "  "*)
         $is_after_item || report_error "$line_number" "indented detail without an item above it"
+        [[ -z ${line//[[:space:]]/} ]] || you_item_last_line=$line
         ;;
       *)
         report_error "$line_number" 'expected "## <Section>", "- [ ] <item>", indented detail or a blank line'
         ;;
     esac
   done <"$checked_file"
+  end_you_item
 
   ((${#tagged_items[@]} == 0)) || find_unknown_tags "$checked_file" "${tagged_items[@]}"
   print_list "Ticked, to act on and delete:" "${ticked_items[@]}"
+  print_list "Answered, to act on and delete:" "${answered_items[@]}"
   print_list "Past due:" "${past_due_items[@]}"
   print_list "Tags naming no deliverable in PROJECTS.md:" "${unknown_tags[@]}"
   finish_check
@@ -272,9 +319,9 @@ check_projects() {
   checked_file="$1"
   require_managed "$checked_file" "/todo projects init"
   check_title "$PROJECTS_TITLE"
-  local store line_number=0 line name project="" tag
+  local store line_number=0 line name project="" tag location
   local -A listed=() deliverables=()
-  local past_due_projects=() without_home=()
+  local past_due_projects=() without_home=() dangling_tasks=()
   store=$(dirname "$checked_file")
 
   while IFS= read -r line || [[ -n $line ]]; do
@@ -338,13 +385,33 @@ check_projects() {
     fi
   done <"$checked_file"
 
+  # Tasks whose deliverable was deleted or renamed: "<TODO.md>:<line>: [<tag>]".
+  while IFS=$'\t' read -r tag location _; do
+    [[ -n ${deliverables[$tag]:-} ]] || dangling_tasks+=("$location: [$tag]")
+  done < <(list_tagged_tasks "$store")
+
   print_list "Past due:" "${past_due_projects[@]}"
   print_list "Neither a notebook nor a #project note in $store:" "${without_home[@]}"
+  print_list "Tasks tagged with no deliverable of this file:" "${dangling_tasks[@]}"
   finish_check
 }
 
+# Lists the open tasks tagged [$1] in the TODO.md files of the store holding PROJECTS.md
+# $2, one "<TODO.md>:<line>: <item>" each; the tag need not name a deliverable any more.
+list_tasks() {
+  local tag="$1" projects_file="$2" task_tag location item found=false
+  require_managed "$projects_file" "/todo projects init"
+  while IFS=$'\t' read -r task_tag location item; do
+    [[ $task_tag == "$tag" ]] || continue
+    echo "$location: $item"
+    found=true
+  done < <(list_tagged_tasks "$(dirname "$projects_file")")
+  $found || echo "no open task tagged [$tag] in $(dirname "$projects_file")"
+}
+
 usage() {
-  echo "usage: todo.sh init [--local|file] | check [file] | projects init|check [file]" >&2
+  echo "usage: todo.sh init [--local|file] | check [file] | projects init|check [file]" \
+    "| projects tasks <tag> [file]" >&2
   exit 64
 }
 
@@ -362,15 +429,21 @@ main() {
       fi
       ;;
     projects)
-      managed_file=${3:-}
-      [[ ${2:-} == init || ${2:-} == check ]] || usage
+      case ${2:-} in
+        init | check) managed_file=${3:-} ;;
+        tasks)
+          [[ ${3:-} =~ ^$TAG$ ]] || usage
+          managed_file=${4:-}
+          ;;
+        *) usage ;;
+      esac
       [[ $managed_file != -* ]] || usage
       [[ -n $managed_file ]] || managed_file=$(default_projects_path)
-      if [[ $2 == init ]]; then
-        init_file "$managed_file" "$PROJECTS_TITLE" "${PROJECTS_SECTIONS[@]}"
-      else
-        check_projects "$managed_file"
-      fi
+      case $2 in
+        init) init_file "$managed_file" "$PROJECTS_TITLE" "${PROJECTS_SECTIONS[@]}" ;;
+        check) check_projects "$managed_file" ;;
+        tasks) list_tasks "$3" "$managed_file" ;;
+      esac
       ;;
     *) usage ;;
   esac

@@ -10,11 +10,12 @@ without the other, and the backup is optional) or `not read` (a failure):
   - knowledge writes: changes the writers moved to `git stash` in ~/memex/knowledge
     (a failed gate, no answer from the model, an interrupted run);
   - knowledge proposals: dream proposals approved and not applied yet, or failed
-    (the open ones wait on the user: Waiting on you, collect_open_proposals);
+    (the open ones wait on the user: Waiting on you, describe_open_proposals);
   - notebooks: `folio check` (notebooks gone astray, stores that do not sync);
   - folio-sync: the systemd user unit that syncs the notebook stores;
   - user services: other systemd user units that failed.
-Infrastructure health is not checked here.
+Infrastructure health is not checked here. On the one screen, its problems join At
+risk (health_problems).
 """
 
 import json
@@ -24,6 +25,8 @@ import subprocess
 import time
 from collections import Counter
 from pathlib import Path
+
+from repositories import shorten_home
 
 # memex's paths, owned by its log/scripts/common.sh and knowledge/scripts/dream.sh.
 LOG_ENTRIES = Path.home() / "memex/log/entries.jsonl"
@@ -87,7 +90,6 @@ def check_knowledge_writes() -> list[str]:
 
 
 DREAM_COMMAND = "`/knowledge dream [owner]`"  # the user's decision
-PROPOSALS_GROUP = "## Knowledge proposals, waiting for your decision"
 
 
 def read_proposals() -> tuple[list[dict], str]:
@@ -101,21 +103,20 @@ def read_proposals() -> tuple[list[dict], str]:
     return [p for p in proposals if isinstance(p, dict)], ""
 
 
-def collect_open_proposals() -> list[str]:
-    """Waiting on you's group of open dream proposals: one line, or none."""
+def describe_open_proposals() -> str:
+    """The open dream proposals, as "<n> open (<layer> <n>, …)"; "" when none."""
     proposals, _ = read_proposals()  # a read failure is Health's to report
     open_by_layer = Counter(
-        p.get("layer") for p in proposals if p.get("status") == "open"
+        str(p.get("layer") or "no layer")
+        for p in proposals
+        if p.get("status") == "open"
     )
     if not open_by_layer:
-        return [PROPOSALS_GROUP]
+        return ""
     layers = ", ".join(
         f"{layer} {count}" for layer, count in sorted(open_by_layer.items())
     )
-    return [
-        PROPOSALS_GROUP,
-        f"- {open_by_layer.total()} open ({layers}): {DREAM_COMMAND}",
-    ]
+    return f"{open_by_layer.total()} open ({layers})"
 
 
 def check_knowledge_proposals() -> list[str]:
@@ -197,8 +198,8 @@ def check_memex_layout() -> list[str]:
     return [f"{', '.join(old)} in an older layout: {fix} (ARCHITECTURE.md, Migration)"]
 
 
-def collect_health() -> list[str]:
-    """The Health section: one `- <check>: <state>` line per finding."""
+def read_health() -> list[tuple[str, str]]:
+    """Every check's findings: (check, state), one per finding."""
     # Why the store or tool a check needs is absent; None when it is there.
     no_knowledge = (
         None if (KNOWLEDGE_DIR / ".git").is_dir() else f"no {KNOWLEDGE} store"
@@ -224,8 +225,44 @@ def collect_health() -> list[str]:
         ("folio-sync", check_folio_sync, no_folio or no_systemd),
         ("user services", check_user_services, no_systemd),
     ]
-    lines = ["# Health"]
-    for name, check, missing in checks:
-        states = [f"not set up: {missing}"] if missing else check()
-        lines += [f"- {name}: {state}" for state in states]
+    return [
+        (name, state)
+        for name, check, missing in checks
+        for state in ([f"not set up: {missing}"] if missing else check())
+    ]
+
+
+def collect_health() -> list[str]:
+    """The Health section: one `- <check>: <state>` line per finding."""
+    return ["# Health", *(f"- {name}: {state}" for name, state in read_health())]
+
+
+def is_problem(state: str) -> bool:
+    """A finding to act on: neither ok nor a check that could not run."""
+    return not (state == "ok" or state.startswith(("ok, ", "not set up:", "not read:")))
+
+
+def health_problems(findings: list[tuple[str, str]]) -> list[str]:
+    """The one screen's At risk lines for Health: each problem, `folio check`'s by
+    kind; then one line naming the checks not set up, one those not read."""
+    lines: list[str] = []
+    notebooks: dict[str, list[str]] = {}  # folio check's findings by kind
+    for name, state in findings:
+        if not is_problem(state):
+            continue
+        # "<path>: <kind>, <detail>" or "<path>: <kind>": the path, home-relative.
+        path, _, finding = state.partition(": ")
+        if name == "notebooks" and finding:
+            kind = finding.split(",")[0]
+            notebooks.setdefault(kind, []).append(shorten_home(path))
+        else:
+            lines.append(f"- {name}: {state}")
+    lines += [
+        f"- notebooks: {kind} ({len(paths)}): {', '.join(paths)}; `folio check`"
+        for kind, paths in notebooks.items()
+    ]
+    for word in ("not set up", "not read"):
+        names = list(dict.fromkeys(n for n, s in findings if s.startswith(word + ":")))
+        if names:
+            lines.append(f"- {word}: {', '.join(names)}: `/debrief detail`")
     return lines

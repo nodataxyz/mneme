@@ -96,6 +96,13 @@ notebooks and no memory enables `memo` only.
   `~/notes/<owner>/notebooks` is named `notes/<owner>/notebooks` in the log (accepted).
 - **Scope from the working directory**: for knowledge, the owner of a clone is the
   scope; scratch topics (`~/scratch/<topic>`) and home are global.
+- **Typed prompts**: what the user typed to Claude is a `user` record whose
+  `origin.kind` is `human`, its content a string or blocks (text beside an image),
+  or a `queued_command` attachment of that origin (a prompt sent while Claude
+  worked, shown to it mid-turn). A `promptSource` of `sdk` marks a `claude -p`
+  run's prompt, and a built-in command (`/clear`) has no origin: neither is typed.
+  log, debrief and retro read them so; log also keeps a `claude -p` run's prompts,
+  since it logs those sessions.
 - **Links**: `[[wikilinks]]` by basename, checked with `wkref`.
 - **Provenance**: dated entries carry `YYYY-MM-DD · host`.
 - **One writer per store per host**, under a lock. Readers are unlimited.
@@ -270,7 +277,9 @@ deterministic parts (`scope`, `init`, `find`, `check`).
 - **Confined model run**: one headless Sonnet run per layer and batch of 25 items
   (Haiku when Sonnet's safeguards refuse), following `file-prompt.md`. Its working directory is the layer; it may edit only
   there and read only there and in global, so other owners' layers stay out of
-  reach. Every `remember` is filed; other facts only if durable.
+  reach. Every `remember` is filed; other facts only if durable. `/debrief`'s
+  output is never filed: its machine report holds every owner's items, so the log
+  writer leaves it out of entries, and the filer refuses it again.
 - **Gate**: names, `wkref check` and upward links pass, and nothing changed
   outside the layer. Pass: commit (local only). Fail, or no answer from the model:
   the attempt (the whole store's changes) goes to `git stash`, the scope retries
@@ -398,6 +407,9 @@ history records them.
   `TODO.md`.
 - Long item detail goes in a detail file under `<notebook>/todo/`, linked from
   the item, and deleted with it.
+- **Answers**: the user answers a `You` item on its line (` → yes` after its
+  final punctuation or due date, on its last line). Answered, it waits for Claude: `check` lists it, debrief no longer shows
+  it, and the session that acts on it deletes it.
 - **Deadlines**: an optional `due YYYY-MM-DD` (or `YYYY-MM`) on an item's line. A
   date going by is listed by `check`, never a format error.
 - **Projects and deliverables**: one `PROJECTS.md` per owner, at the root of its
@@ -447,26 +459,31 @@ One read-only report on where dixie stands. On the machine, one screen by defaul
 Projects, Needs you (the top of Waiting on you, open knowledge proposals included), At
 risk (with Health's other problems), Running; `detail`, or one repository, gives
 Done instead of Projects and At risk.
-One script, `skills/debrief/scripts/collect.py`, prints the sections as a compact
-dump; the skill turns it into the report.
+One script, `skills/debrief/scripts/collect.py`, prints the one screen rendered:
+sorted, grouped (a repository's Dependabot pull requests as one item, `folio
+check`'s findings by kind), capped at five items in Needs you with the rest
+counted, dated; the skill only shortens its items and recaps. The detail is a
+compact dump the skill turns into the report.
 
 ```
 skills/debrief/
   SKILL.md            /debrief [machine|<repository>] [period] [detail]: collect, then report
   scripts/collect.py  entry point: Done and Running, then the modules below
   scripts/projects.py Projects and At risk
-  scripts/repositories.py  clones and transcripts: one definition for every section
+  scripts/repositories.py  clones and transcripts' folder: one definition for every section
+  scripts/transcripts.py   typed prompts and sessions of work, for Done and Projects
   scripts/waiting.py  Waiting on you
   scripts/health.py   Health
 ```
 
 | Section | What | Sources |
 |---|---|---|
-| Projects | per owner: its projects (notebooks, `#project` notes) listed Active or active in 30 days, one line per group of last work (today, this week, older with its age: a clone's commits and sessions, else its notebook's edits; calendar days), nearest deadline first, then latest activity; names with open items and due dates; deliverables with days left and open tasks; the quiet and the paused on one line | the notebook stores, `PROJECTS.md`, `TODO.md`, git (branches; bots and the stash left out), transcripts' folders |
-| At risk | deliverables due within 7 days with open tasks, past-due projects, deliverables and items, projects listed Active quiet for 7 days, a workflow's failed latest run on a shown project's default branch, `PROJECTS.md` lines naming no home | the same, `gh run list` |
+| Projects | per owner: its projects (notebooks, `#project` notes) listed Active or active in 30 days, one line per group of last work (today, this week, older with its age, in calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its home and no other project's), nearest deadline first, then latest activity; names with open items and due dates; deliverables with days left and open tasks; the quiet and the paused on one line | the notebook stores, `PROJECTS.md`, `TODO.md`, git (branches; bots and the stash left out; the stores' history), transcripts |
+| Needs you | the one screen's first 5 of Waiting on you, the rest counted: pull requests by group (a repository's Dependabot ones as one item), the open proposals as one, then the `You` items, questions first, the shown projects' in the Projects order, then the others' | Waiting on you's |
+| At risk | deliverables due within 7 days with open tasks, past-due projects, deliverables and items, projects listed Active quiet for 7 days, a workflow's failed latest run on a shown project's default branch, `PROJECTS.md` lines naming no home; Health's problems | the same, `gh run list`, Health's |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
 | Running | live sessions: folder, kind, status, tmux pane, ages, latest recap | `claude agents --json`, the process tree, transcripts |
-| Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the `You` items of the owners' `TODO.md` files; on the machine, open dream proposals | `gh search prs`, the notebook stores, `~/memex/knowledge` |
+| Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the `You` items of the owners' `TODO.md` files, answered ones left out; on the machine, open dream proposals | `gh search prs`, the notebook stores, `~/memex/knowledge` |
 | Health | memex's stores in an older layout (then the checks of a store not moved yet are left out), backup age, stashed knowledge writes, failed dream proposals, approved ones an apply left, `folio check`, `folio-sync`, failed user units | memex's state, `~/memex/knowledge`, folio, `systemctl --user` |
 
 - **Two scopes: the machine or one repository.** A repository is named
@@ -519,8 +536,10 @@ is a proposal for the user.
   then judges only the flagged spots, through `spot.py`, and joins the log:
   `found` as blocker candidates, `decided` to skip what is settled, `topic` to
   group sessions. The knowledge store is not read.
-- **Scope.** Main transcripts by default; `--subagents` adds subagents (most of the
-  bytes, little of the friction). Files last modified before the week are not
+- **Scope.** Main transcripts by default; `--subagents` adds the subagents of the
+  week's sessions (most of the bytes, little of the friction). A clone is keyed
+  `<Host>/<owner>/<repo>` as memex's `home_key` keys it (any host by role); other
+  folders by their first folder under home, coarser than `home_key`. Files last modified before the week are not
   opened, so a run stays flat as transcripts accumulate. Sessions started under
   `~/tmp` or `/tmp`, or (the older rule) in any `tmp/` folder, are tests and left
   out; sessions started by another one with at most two prompts are listed as

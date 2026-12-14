@@ -358,6 +358,10 @@ def ms_between(a: str | None, b: str | None) -> int | None:
 
 
 def repo_key(cwd: str | None) -> str | None:
+    """Where a session ran: `<Host>/<owner>/<repo>` for a clone by role (any host under
+    ~/src, as memex's home_key) or beside the code (HOSTS only), `scratch/<topic>`,
+    else home's first folder (coarser than home_key: retro groups by place), `~`,
+    `/tmp`; None elsewhere."""
     if not cwd:
         return None
     p = Path(cwd)
@@ -373,10 +377,9 @@ def repo_key(cwd: str | None) -> str | None:
             continue
         if parts[0] == "scratch" and len(parts) > 1:
             return f"scratch/{parts[1]}"
-        if parts[0] in HOSTS:
+        if parts[0] in HOSTS or root != CLONE_ROOTS[-1]:
             return "/".join(parts[:3])
-        if root == CLONE_ROOTS[-1]:
-            return parts[0]
+        return parts[0]
     return "~" if str(p) == HOME else None
 
 
@@ -422,6 +425,29 @@ def result_text(content) -> str:
     return " ".join(x.get("text", "") for x in content or [] if isinstance(x, dict))
 
 
+def is_typed_prompt(r: dict) -> bool:
+    """A prompt the user typed (ARCHITECTURE.md, Typed prompts): a user record, or one
+    queued while Claude worked, from a human; not a `claude -p` run's."""
+    if r.get("type") == "attachment":
+        r = r.get("attachment") or {}
+        if r.get("type") != "queued_command":
+            return False
+    elif r.get("type") != "user" or r.get("promptSource") == "sdk":
+        return False
+    return (r.get("origin") or {}).get("kind") == "human"
+
+
+def text_blocks(content) -> str:
+    """A prompt's text: the string, or its text blocks (an image beside them)."""
+    if isinstance(content, str):
+        return content
+    return "\n".join(
+        x.get("text", "")
+        for x in content or []
+        if isinstance(x, dict) and x.get("type") == "text"
+    )
+
+
 def interrupt_category(text: str) -> str | None:
     """`tool_use` or `turn` for the harness's interrupt marker, else None."""
     if not text.startswith("[Request interrupted"):
@@ -451,7 +477,11 @@ def extract_file(
     derived: list[dict] = []
     m: dict = {"cwd": None, "human_prompts": 0, "title": None}
     n = 0
-    last_turn_line = 0  # the last typed prompt, turn end or answer without a call
+    last_turn_line = 0  # the last typed prompt or turn end
+    # Answers calling nothing end a turn too, but Claude Code writes a message's blocks
+    # on several lines: a text line ends the turn only if no line of its message calls.
+    text_lines: list[tuple[int, str]] = []  # (line, message id) holding text, no call
+    calling_messages: set[str] = set()
     seen_uuids: set[str] = set()
 
     def emit(kind: str, ts: str | None, line: int, **kw):
@@ -533,10 +563,7 @@ def extract_file(
                     target=ext,
                     sig=",".join(codes) or None,
                 )
-            elif (
-                a.get("type") == "queued_command"
-                and (a.get("origin") or {}).get("kind") == "human"
-            ):
+            elif agent == "main" and is_typed_prompt(r):
                 m["human_prompts"] += 1
                 emit("prompt", ts, n)
         elif typ == "assistant":
@@ -567,8 +594,11 @@ def extract_file(
                 )
             content = msg.get("content") or []
             types = {part.get("type") for part in content if isinstance(part, dict)}
-            if "text" in types and "tool_use" not in types:
-                last_turn_line = n  # an answer calling nothing: the turn's end
+            message_id = str(msg.get("id") or f"line {n}")
+            if "tool_use" in types:
+                calling_messages.add(message_id)
+            elif "text" in types:
+                text_lines.append((n, message_id))
             last_activity = ts or last_activity
         elif typ == "user":
             msg = r.get("message") or {}
@@ -584,24 +614,9 @@ def extract_file(
                     name = redact(str(sender.get("name") or "?"), 60)
                     emit("peer", ts, n, category=scheme, target=name)
                 continue
-            if isinstance(content, str):
-                # A subagent's prompts come from its parent, not from the user.
-                human = agent == "main" and (
-                    origin == "human"
-                    or (
-                        origin is None
-                        and not r.get("isMeta")
-                        and r.get("promptSource") != "system"
-                    )
-                )
-                if cat := interrupt_category(content):
-                    emit("interrupt", ts, n, category=cat)
-                    last_interrupt = ts
-                    continue
-                if not human or origin == "task-notification":
-                    continue
-                if content.lstrip().startswith("<") and "<command-name>" not in content:
-                    continue  # system wrappers (local command output, reminders)
+            # A subagent's prompts come from its parent, not from the user.
+            if agent == "main" and is_typed_prompt(r):
+                text = text_blocks(content)
                 m["human_prompts"] += 1
                 last_turn_line = n
                 emit("prompt", ts, n)
@@ -619,11 +634,11 @@ def extract_file(
                         category="after_question" if asked else "idle_turn_end",
                         value=gap,
                     )
-                for c in COMMAND_RE.findall(content):
+                for c in COMMAND_RE.findall(text):
                     emit("command", ts, n, skill=c.strip())
-                body = re.sub(r"<[^>]+>[\s\S]*?</[^>]+>", "", content).strip()
+                body = re.sub(r"<[^>]+>[\s\S]*?</[^>]+>", "", text).strip()
                 cue = CORRECTION_RE.match(body)
-                if cue and "<command-name>" not in content:
+                if cue and "<command-name>" not in text:
                     emit("correction_cue", ts, n, category=cue.group(1).lower().strip())
                 elif (
                     last_interrupt and (ms_between(last_interrupt, ts) or 1e9) < 300_000
@@ -631,6 +646,15 @@ def extract_file(
                     emit("correction_cue", ts, n, category="prompt_after_interrupt")
                 last_interrupt = None
                 turn_open = True
+                continue
+            if isinstance(content, str):
+                if cat := interrupt_category(content):
+                    emit("interrupt", ts, n, category=cat)
+                    last_interrupt = ts
+                elif agent == "main" and origin is None and not r.get("isMeta"):
+                    # A built-in command (/clear): no prompt, still a command.
+                    for c in COMMAND_RE.findall(content):
+                        emit("command", ts, n, skill=c.strip())
                 continue
             for part in content or []:
                 if part.get("type") == "text" and (
@@ -682,6 +706,8 @@ def extract_file(
     # Ended on a pending call: one made after the last typed prompt, turn end or answer
     # calling nothing (a call left unanswered, then the turn's end, is no crash; later
     # notifications, other calls' results or a prompt queued meanwhile hide none).
+    answers = [line for line, message in text_lines if message not in calling_messages]
+    last_turn_line = max([last_turn_line, *answers])
     ends_pending = any(call.line > last_turn_line for call in pending.values())
     for call in pending.values():
         emit("unanswered_call", call.ts, call.line, tool=call.tool, sig=call.sig)
@@ -749,6 +775,7 @@ def main() -> int:
     since, until = parse_period(a)
     a.out.mkdir(parents=True, exist_ok=True)
     n_sess = n_rec = 0
+    main_sessions: set[str] = set()  # read before their subagents (iter_files)
     with (
         (a.out / "sessions.jsonl").open("w") as fs,
         (a.out / "records.jsonl").open("w") as fr,
@@ -756,12 +783,16 @@ def main() -> int:
         for f, agent, session in iter_files(a.root, a.subagents):
             if session in a.exclude_session:
                 continue
+            if agent == "sub" and session not in main_sessions:
+                continue  # its main session wrote nothing in the period: no session
             if f.stat().st_mtime < since.timestamp():  # append-only: nothing new
                 continue
             extracted = extract_file(f, agent, since, until)
             if extracted is None:
                 continue
             meta, records = extracted
+            if agent == "main":
+                main_sessions.add(session)
             base = {
                 "session": session,
                 "agent": agent,

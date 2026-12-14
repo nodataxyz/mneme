@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Print a JSON digest of lines FROM..TO of a Claude Code transcript: the
-# user's prompts, dixie's replies, the commits, issues and memory notes that an
+# user's prompts (typed ones, see ARCHITECTURE.md, Typed prompts, and a `claude -p`
+# run's), dixie's replies, the commits, issues and memory notes that an
 # entry may link, and the facts the user asked knowledge to remember. Deterministic;
 # the model only summarises it.
 # Usage: extract.sh <transcript.jsonl> <from_line> <to_line>
@@ -18,6 +19,16 @@ transcript_part() { sed -n "${FROM_LINE},${TO_LINE}p" "$TRANSCRIPT"; }
 # Skips unparsable lines: the last one may be half-written by a live session.
 messages_json=$(transcript_part | jq -R -s --argjson max "$MAX_TEXT_CHARS" \
   '
+  # A prompt: typed (ARCHITECTURE.md, Typed prompts), or the prompt of a `claude -p` run.
+  def is_prompt:
+    (.type == "user" and (.origin.kind == "human" or .promptSource == "sdk"))
+    or (.type == "attachment" and .attachment.type == "queued_command"
+      and .attachment.origin.kind == "human");
+  # Its text: a string, or its text blocks (an image beside them).
+  def prompt_text:
+    (if .type == "attachment" then .attachment.prompt else .message.content end)
+    | if type == "array" then map(select(.type == "text") | .text) | join("\n")
+      else tostring end;
   [split("\n")[] | fromjson? // empty | select(.isSidechain != true)] as $records
   | {
       session: ($records | map(.sessionId // empty) | first),
@@ -25,12 +36,8 @@ messages_json=$(transcript_part | jq -R -s --argjson max "$MAX_TEXT_CHARS" \
       start: ($records | map(.timestamp // empty) | first),
       end: ($records | map(.timestamp // empty) | last),
       messages: [$records[]
-        | if .type == "user" and (.message.content | type) == "string"
-             and (.origin.kind == "human" or .promptSource == "sdk") then
-            {t: .timestamp, who: "user", text: .message.content[:$max]}
-          elif .type == "attachment" and .attachment.type == "queued_command"
-             and .attachment.origin.kind == "human" then
-            {t: .timestamp, who: "user", text: (.attachment.prompt | tostring)[:$max]}
+        | if is_prompt then
+            {t: .timestamp, who: "user", text: prompt_text[:$max]}
           elif .type == "assistant" then
             .message.content[]? | select(.type == "text")
             | {t: null, who: "dixie", text: .text[:$max]}
@@ -43,9 +50,8 @@ messages_json=$(transcript_part | jq -R -s --argjson max "$MAX_TEXT_CHARS" \
         | .input.file_path // empty | select(test("/\\.claude/projects/[^/]+/memory/"))
         | split("/") | last | rtrimstr(".md")] | unique),
       remember: [$records[]
-        | select(.type == "user" and (.message.content | type) == "string"
-            and .origin.kind == "human")
-        | .message.content
+        | select(is_prompt and .promptSource != "sdk")
+        | prompt_text
         | select(test("<command-name>/((recall:)?memex|(memex:)?knowledge)</command-name>"))
         | capture("<command-args>\\s*remember\\s+(?<text>[\\s\\S]*?)\\s*</command-args>")
         | .text | gsub("\\s+"; " ")]

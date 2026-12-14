@@ -57,6 +57,38 @@ check "todo: future due not listed" lacks "Later work" "$output"
 check "todo: due inside the line is text" lacks "was late" "$output"
 check "todo: ticked item not past due" lacks "11: Done" "${output#*Past due:}"
 
+# TODO.md: answers written by the user at the end of a You item.
+cat >"$work/TODO.md" <<'TODO'
+<!-- managed by /todo -->
+# TODO
+
+## You
+- [ ] ? Keep it? Recommended: yes. → yes
+- [ ] ? A question over two lines,
+  answered on its last one? → no, later
+- [ ] ! Open Settings → Users and add the key.
+- [ ] ? An answer on the first line only? → yes
+  then a detail line without one.
+- [ ] ! Rotate the key. due 2020-01-01 → done
+- [ ] ? Why does foo() → bar fail?
+- [ ] ? Answered, then a line of spaces? → yes
+  
+
+## Next
+- [ ] Not a You item. → no
+TODO
+run_todo check "$work/TODO.md"
+check "answers: not errors" exits 0 "$status"
+check "answers: listed, by their first line" contains \
+  $'Answered, to act on and delete:\n  5: ? Keep it? Recommended: yes. → yes\n  6: ? A question over two lines,\n' "$output"
+check "answers: an arrow inside the text is none" lacks "8: !" "$output"
+check "answers: only on the item's last line" lacks "9: ?" "$output"
+check "answers: after a due date" contains "11: ! Rotate the key." "$output"
+check "answers: the due date before an answer still read" contains $'Past due:\n  11: ! Rotate the key.' "$output"
+check "answers: an arrow after a parenthesis inside the text is none" lacks "12: ?" "$output"
+check "answers: a line of spaces after the answer keeps it" contains "13: ? Answered, then" "$output"
+check "answers: only You items are answered" lacks "Not a You item" "${output#*Answered}"
+
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Bad. due 2026-02-30' \
   >"$work/TODO.md"
 run_todo check "$work/TODO.md"
@@ -199,6 +231,19 @@ check "tags: a future month is not past due" lacks "Past due:" "$output"
 sed -i 's/due 2027-01/due 2020-01/' "$store/alpha/TODO.md"
 run_todo check "$store/alpha/TODO.md"
 check "tags: a month counts from its first day" contains $'Past due:\n  8: [client-a]' "$output"
+run_todo projects check "$store/PROJECTS.md"
+check "dangling: a tag naming no deliverable is no error" exits 0 "$status"
+check "dangling: listed by projects check" contains \
+  $'Tasks tagged with no deliverable of this file:\n  '"$store/alpha/TODO.md:9: [client-c]" "$output"
+check "dangling: known tags not listed" lacks "[client-a]" "$output"
+run_todo projects tasks client-a "$store/PROJECTS.md"
+check "tasks: a deliverable's open tasks, questions included" contains \
+  "$store/alpha/TODO.md:5: ? [client-a] Which day in January?"$'\n'"$store/alpha/TODO.md:8: [client-a] Export" "$output"
+check "tasks: other tags left out" lacks "client-c" "$output"
+run_todo projects tasks client-z "$store/PROJECTS.md"
+check "tasks: ticked ones left out" contains "no open task tagged [client-z]" "$output"
+run_todo projects tasks Client-A "$store/PROJECTS.md"
+check "tasks: not a tag is usage" exits 64 "$status"
 
 mkdir -p "$work/folder/notes"
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] [client-c] In a local notes/.' \

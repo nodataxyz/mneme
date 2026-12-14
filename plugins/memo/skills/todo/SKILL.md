@@ -30,7 +30,7 @@ unmanaged `TODO.md`, except through `convert`.
 
 ## Script
 
-`${CLAUDE_SKILL_DIR}/scripts/todo.sh init [--local|file] | check [file] | projects init|check [file]`.
+`${CLAUDE_SKILL_DIR}/scripts/todo.sh init [--local|file] | check [file] | projects init|check [file] | projects tasks <tag> [file]`.
 Exit 0 ok, 1 format errors, 2 missing / not managed / already exists / no store. On
 exit 2, relay its message and stop: it names the command to run (`/todo init`,
 `/todo projects init` or `/todo convert`). Never create a file unasked.
@@ -64,16 +64,21 @@ exit 2, relay its message and stop: it names the command to run (`/todo init`,
   the item. Never create a note for an item.
 - `You` items start with `?` (question, with the recommended answer when there is one)
   or `!` (action).
+- An answer: the user writes ` → <answer>` at the end of a `You` item, on its last
+  line, right after its final period, question or exclamation mark, or its due date
+  (`- [ ] ? Keep it? Recommended: yes. → yes`). The item is answered:
+  it waits for Claude, not the user, and `/debrief` no longer shows it. An arrow
+  inside the text (`Settings → Users`, `foo() → bar`) is no answer.
 - `Now` holds one item at most.
-- A deadline: `due YYYY-MM-DD` at the end of the item's line, before an optional
-  final period (`- [ ] Ship v1. due 2026-12-20`); elsewhere on the line it is plain
+- A deadline: `due YYYY-MM-DD` at the end of the item's line (before the user's
+  answer, if any), before an optional final period (`- [ ] Ship v1. due 2026-12-20`); elsewhere on the line it is plain
   text. A day not known yet: `due YYYY-MM`, counted from the month's first day.
 - A task for a deliverable (see Projects) starts with its tag: `- [ ] [client-a] Export
   the report as PDF.`, after `? ` or `! ` under `You`. Untagged items are the
   project's ongoing work. Any `TODO.md` of the store may work for any of its
   deliverables.
-- `check` lists, without failing: past-due items, and tags naming no deliverable in
-  the store's `PROJECTS.md` (none outside a store).
+- `check` lists, without failing: ticked and answered items, past-due items, and tags
+  naming no deliverable in the store's `PROJECTS.md` (none outside a store).
 - No `Done` section: a finished item is deleted; the store's git history records it
   (a local `notes/` keeps no history).
 
@@ -121,9 +126,10 @@ data shows. One file per owner: owners stay separate.
   date). No priority marks: the order is computed.
 - `todo.sh projects check` fails on format errors (sections, duplicate names or tags,
   deliverables away from their project or under `Done`) and lists, without failing:
-  past-due active projects and deliverables, and projects with neither a notebook nor
-  a reference note in the store. Report those to the user; never create a notebook to
-  clear them.
+  past-due active projects and deliverables, projects with neither a notebook nor
+  a reference note in the store, and the store's open tasks whose tag names no
+  deliverable of the file (deleted or renamed). Report those to the user; never create
+  a notebook to clear them.
 
 Operations:
 - **Record** a deliverable or a deadline as soon as the user states one, in any
@@ -138,8 +144,9 @@ Operations:
   to `Paused`, with what it waits for; resume moves it back (or deletes it, when it
   carries nothing). Finish moves it to `Done`, its due date replaced by today's date
   in parentheses, its deliverables finished first (see below): `Done` holds none.
-- **deliverable finish**: delete it once its tagged tasks are done or moved (ask the
-  user about the open ones). A project line left carrying nothing is deleted.
+- **deliverable finish**: `todo.sh projects tasks <tag> [file]` lists its open tasks in
+  every `TODO.md` of the store; ask the user about each (done, moved, dropped), then
+  delete the deliverable. A project line left carrying nothing is deleted.
 
 Run `projects check` after every edit.
 
@@ -161,14 +168,14 @@ Run `projects check` after every edit.
   Nothing open: say so.
 - **Add:** when work leaves something open, add it to the right section before moving
   on. An unanswered question goes under `You` before the session ends.
-- **Answer:** the user answers on the item's line (`→ yes`), ticks it (`[x]`), or answers
-  in the session. Act on it, then delete the item.
+- **Answer:** the user answers on the item's line (` → yes`, see Format), ticks it
+  (`[x]`), or answers in the session. Act on it, then delete the item.
 - **Finish:** delete the item; if it was `Now`, move the first `Next` item up. Delete
   its detail file in `todo/` too, after moving any lasting content to the project's
   `README.md` or `ARCHITECTURE.md`. A linked note is left as it is.
 - **Reorder:** move items when priorities change. Never reword the user's items.
 - **Check / fix:** `todo.sh check [file]` prints each format error with its line number
-  and lists ticked items waiting for removal. Fix by hand, keeping the wording, and
+  and lists ticked and answered items, to act on and delete. Fix by hand, keeping the wording, and
   rerun until it passes.
 
 Run `check` after every edit of a `TODO.md`. Never commit a store: folio's `folio-sync` service

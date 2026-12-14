@@ -38,6 +38,9 @@ cat >"$store/project/TODO.md" <<'TODO'
 - [x] ! An action the user ticked.
 - [ ] ? A question for the user,
   folded onto one line. Recommended: yes.
+- [ ] ? A question the user answered,
+  on its last line. Recommended: yes. → yes
+- [ ] ! Open Settings → Users: an arrow inside the text.
 
 ## Now
 - [ ] The agent's own item.
@@ -101,13 +104,61 @@ exits() {
   check "$description ($expected)" test "$code" -eq "$expected"
 }
 
-output=$("$COLLECT" 2>&1) && code=0 || code=$?
-check "exit 0" test "$code" -eq 0
-check "the one screen's sections, in order" \
-  test "$(sections)" = $'# Projects\n# At risk\n# Running\n# Waiting on you\n# Health'
-detail_sections=$(signed_out "$COLLECT" detail 2>&1 | grep -E '^# ' | cut -d, -f1) || true
-check "detail: Done instead of Projects" \
-  test "$detail_sections" = $'# Done\n# Running\n# Waiting on you\n# Health'
+output=$(signed_out "$COLLECT" 2>&1) && code=0 || code=$?
+check "one screen: exit 0" test "$code" -eq 0
+check "one screen: its sections, in order" \
+  test "$(sections)" = $'# Debrief\n# Projects\n# Needs you\n# At risk\n# Running'
+check "one screen: dated title" contains "# Debrief, $(hostname), now ($(date +%F) "
+# Signed out: the pull requests are not read; the proposals, then the You items,
+# questions first, answered and ticked ones left out.
+check "needs you: proposals as one item, then the You items, questions first" contains \
+  $'# Needs you\n1. Knowledge proposals: 2 open (global 1, nodataxyz 1) · `/knowledge dream [owner]`\n2. ? A question for the user, folded onto one line. Recommended: yes. · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n3. ! An action'
+check "needs you: groups not read, one line" contains $'\n- not read: '
+check "at risk: health's problems" contains "- backup: last success 3 d ago, see ~/.cache/memex/log/run.log"
+check "at risk: folio check's findings by kind" \
+  contains "- notebooks: stray folder (2): ~/GitHub/nodataxyz/notebooks/binary, ~/GitHub/nodataxyz/notebooks/unmanaged; \`folio check\`"
+check "at risk: health's ok lines left out" screen_lacks "- memex layout: ok"
+check "at risk: a failed unit named ok… is a problem" python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from health import health_problems
+findings = [("user services", "okta.service failed"), ("backup", "ok, last success 0 d ago")]
+assert health_problems(findings) == ["- user services: okta.service failed"]
+' "$(dirname "$COLLECT")"
+# shellcheck disable=SC2016 # Python code: its backquotes are text
+check "needs you: order, Dependabot grouped, the first 5, the rest counted" python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from waiting import Group, Item, Waiting, render_needs_you
+def pull_request(repository, number, title, author):
+    return Item(f"{repository}#{number} {title}", f"u{number}", repository, number, author)
+bot = "dependabot[bot]"
+pull_requests = [Group("## Review requested", [
+    pull_request("o/a", 1, "Fix", "me"), pull_request("o/b", 2, "Bump x", bot),
+    pull_request("o/c", 3, "Doc", "me"), pull_request("o/b", 4, "Bump y", bot),
+    pull_request("o/d", 5, "Bump z", bot),
+])]
+def todo(project, *items):
+    return Group(f"### {project} · p", [Item(item, "p") for item in items], project=project)
+todo_files = [todo("o/quiet", "? Quiet question"), todo("o/first", "! First action", "? First question")]
+waiting = Waiting(pull_requests=pull_requests, todo_files=todo_files, proposals="1 open (global 1)")
+lines = render_needs_you(waiting, ["o/first"])
+assert lines[1:7] == [
+    "1. o/a#1 Fix · u1",
+    "2. o/b: 2 Dependabot pull requests (#2, #4) · https://github.com/o/b/pulls/app%2Fdependabot",
+    "3. o/c#3 Doc · u3",
+    "4. o/d#5 Bump z · u5",
+    "5. Knowledge proposals: 1 open (global 1) · `/knowledge dream [owner]`",
+    "… and 3 more: `/debrief detail`",
+], lines
+assert render_needs_you(Waiting(), [])[1:] == ["Nothing waits on you."]
+' "$(dirname "$COLLECT")"
+
+output=$("$COLLECT" detail 2>&1) && code=0 || code=$?
+check "detail: exit 0" test "$code" -eq 0
+check "detail: Done instead of Projects, Needs you and At risk" \
+  test "$(sections)" = $'# Debrief\n# Done\n# Running\n# Waiting on you\n# Health'
+detail_sections=$(sections)
 week_sections=$(signed_out "$COLLECT" machine week 2>&1 | grep -E '^# ' | cut -d, -f1) || true
 check "a period on the machine gives the detail: only Done reads it" \
   test "$week_sections" = "$detail_sections"
@@ -116,6 +167,8 @@ check "a period on the machine gives the detail: only Done reads it" \
 check "managed notebook listed" contains "### nodataxyz/project · $store/project/TODO.md"
 check "questions before actions" contains $'- ? A question for the user, folded onto one line. Recommended: yes.\n- ! An action only the user can do.'
 check "ticked item left out" lacks "ticked"
+check "answered item left out" lacks "A question the user answered"
+check "an arrow inside an item's text is no answer" contains "- ! Open Settings → Users"
 check "other TODO sections left out" lacks "agent's own item"
 check "unmanaged TODO.md left out" lacks "An item of an unmanaged file"
 check "unreadable TODO.md reported, the rest still read" contains "- not read: $store/binary/TODO.md: "
@@ -149,8 +202,10 @@ git init -q "$HOME/src/GitHub/dixie6502/local"
 
 output=$("$COLLECT" project 2>&1) && code=0 || code=$?
 check "repository by name: exit 0" test "$code" -eq 0
-check "repository: three sections, no Health" test "$(sections)" = $'# Done\n# Running\n# Waiting on you'
+check "repository: three sections, no Health" test "$(sections)" = $'# Debrief\n# Done\n# Running\n# Waiting on you'
+check "repository: no knowledge proposals, the machine's" lacks "## Knowledge proposals"
 check "repository: Done covers the clone only" contains "# Done, $clone, "
+check "repository: titled with its folder and the day" contains "# Debrief, ~/GitHub/nodataxyz/project, $(date +%F)"
 check "repository: its own notebook's items" \
   contains "### nodataxyz/project · $store/project/TODO.md"
 check "repository: other notebooks left out" lacks "$store/binary"
@@ -207,7 +262,7 @@ for word in repo session; do
   exits "the old $word scope is a usage error" 64 "$COLLECT" "$word"
 done
 
-output=$(signed_out "$COLLECT" 2>&1) && code=0 || code=$?
+output=$(signed_out "$COLLECT" detail 2>&1) && code=0 || code=$?
 check "no gh login: exit 0" test "$code" -eq 0
 for group in "Review requested from dixie6502" "Approved, waiting for your merge" \
   "nodataxyz/mneme, waiting for your go"; do
@@ -219,41 +274,41 @@ check "no gh login: notebooks still read" contains "- ! An action only the user 
 mkdir -p "$HOME/notes/nodataxyz" "$HOME/Other/nodataxyz/notebooks/unmarked"
 cp -r "$store" "$HOME/notes/nodataxyz/notebooks"
 cp "$store/project/TODO.md" "$HOME/Other/nodataxyz/notebooks/unmarked/TODO.md"
-output=$(signed_out "$COLLECT" 2>&1) || true
+output=$(signed_out "$COLLECT" detail 2>&1) || true
 check "store by role read" contains "### nodataxyz/project · $HOME/notes/nodataxyz/notebooks/project/TODO.md"
 check "store beside the clones still read" contains "### nodataxyz/project · $store/project/TODO.md"
 check "unmarked notebooks/ left out" lacks "unmarked"
 
 # Settings missing
-output=$(DEBRIEF_USER_LOGIN='' signed_out "$COLLECT" 2>&1) || true
+output=$(DEBRIEF_USER_LOGIN='' signed_out "$COLLECT" detail 2>&1) || true
 check "no user login: said in its group" \
   contains $'## Review requested from you\n- not set up: DEBRIEF_USER_LOGIN is not set'
-output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
 check "no owners: the section says so, the open proposals still wait" \
   contains $'# Waiting on you\n- not set up: DEBRIEF_OWNERS is not set\n## Knowledge proposals, waiting for your decision\n- 2 open (global 1, nodataxyz 1)'
-output=$(DEBRIEF_OWNERS='' MEMEX_BACKUP_DIR='' signed_out "$COLLECT" 2>&1) || true
+output=$(DEBRIEF_OWNERS='' MEMEX_BACKUP_DIR='' signed_out "$COLLECT" detail 2>&1) || true
 check "no backup setting: not set up" \
   contains "- backup: not set up: no MEMEX_BACKUP_DIR, memex's stores and auto memory exist only on this host"
 rm -r "$HOME/memex/log" "$HOME/memex/knowledge"
-output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
 check "memex absent: not set up, not a failure" contains $'- backup: not set up: no memex log on this host\n- knowledge writes: not set up: no ~/memex/knowledge store\n- knowledge proposals: not set up: no ~/memex/knowledge store'
 check "memex layout ok" contains "- memex layout: ok"
 mkdir -p "$HOME/log" && touch "$HOME/log/entries.jsonl"
-output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
 check "memex in an older layout: a problem, not not set up" \
   contains "- memex layout: ~/log/entries.jsonl in an older layout: memex writes nothing"
 check "memex in an older layout: its other checks left out" lacks "- backup:"
 mkdir -p "$HOME/memex/log" && touch "$HOME/memex/log/entries.jsonl"
-output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
 check "old log written after the move: restart the Claude processes, not migrate" \
   contains "- memex layout: ~/log/entries.jsonl in an older layout: an old memex wrote it after the move"
 rm -r "$HOME/log" "$HOME/memex/log"
 mkdir -p "$HOME/memex/.git"
-output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
 check "memex as the knowledge store (recall layout): a problem" \
   contains "- memex layout: ~/memex/.git in an older layout"
 rm -r "$HOME/memex/.git"
-output=$(PATH=/usr/bin:/bin signed_out python3 "$COLLECT" 2>&1) && code=0 || code=$?
+output=$(PATH=/usr/bin:/bin signed_out python3 "$COLLECT" detail 2>&1) && code=0 || code=$?
 check "folio absent: exit 0, not set up" test "$code" -eq 0 -a \
   "$(grep -c '^- \(notebooks\|folio-sync\): not set up: folio is not installed' <<<"$output")" -eq 2
 
@@ -271,12 +326,22 @@ cat >"$store/PROJECTS.md" <<PROJECTS
   - late: Past due. due 2020-01
 - client-x
 - ghost: listed, but its notebook is gone.
+- ancient
 
 ## Paused
 - held: waiting for a release.
 PROJECTS
 printf -- '---\ncreated: 2026-12-01\n---\n# Client X\n\n#project #client\n\nWhat we know.\n' >"$store/client-x.md"
-touch -d '10 days ago' "$store/client-x.md"
+# Commit <paths...> to the store <days> ago: its notebook work.
+commit_notes() {
+  local days=$1 when
+  shift
+  when=$(date -d "$days days ago" -R)
+  git -C "$store" add -- "$@"
+  GIT_AUTHOR_DATE=$when GIT_COMMITTER_DATE=$when git -C "$store" commit -q -m notes -- "$@"
+}
+commit_notes 10 client-x.md
+touch "$store/client-x.md"  # a pull's or a move's file time: no work
 cat >>"$store/project/TODO.md" <<'TODO'
 
 ## Next
@@ -305,31 +370,68 @@ for name in fresh recent; do
 done
 git -C "$HOME/src/GitHub/nodataxyz/fresh" commit -q --allow-empty -m today
 GIT_COMMITTER_DATE=$(date -d '3 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/recent" commit -q --allow-empty -m earlier
-# A quiet clone whose sibling (its name plus "-site") has a session today, and whose
-# notebook changed today.
+# A quiet clone whose sibling (its name plus "-site") has a session today, with a
+# session too short to be work, and whose notebook changed today along another's (a
+# note moved across notebooks).
 mkdir -p "$store/calm"
 touch -d '60 days ago' "$store/calm/.notebook"
 echo "A link, rewritten." >"$store/calm/calm.md"
+echo "A note moved here." >"$store/old/moved.md"
+commit_notes 0 calm/calm.md old/moved.md
+# Today too, a commit shared by a recent project and a paused one: no one's work.
+echo "A note moved here." >"$store/recent/moved.md"
+echo "A note moved away." >"$store/held/moved.md"
+commit_notes 0 recent/moved.md held/moved.md
 calm=$HOME/src/GitHub/nodataxyz/calm
 git init -q "$calm"
 GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$calm" commit -q --allow-empty -m old
-sibling=$HOME/.claude/projects/${calm//[^A-Za-z0-9]/-}-site
-mkdir -p "$sibling"
-printf '{"type":"user","cwd":"%s"}\n' "$calm-site" >"$sibling/s.jsonl"
+# Writes a transcript of a session in folder $1, typed into $2 ago, last written now.
+write_session() {
+  local folder=$HOME/.claude/projects/${1//[^A-Za-z0-9]/-}
+  mkdir -p "$folder"
+  printf '{"type":"user","origin":{"kind":"human"},"cwd":"%s","timestamp":"%s","message":{"content":"work"}}\n' \
+    "$1" "$(date -u -d "$2 ago" +%FT%TZ)" >"$folder/$RANDOM.jsonl"
+}
+write_session "$calm-site" '10 minutes'
+write_session "$calm" '30 seconds'
+# A clone quiet for 60 days but worked on today in a worktree beside it.
+mkdir -p "$store/branched" && touch "$store/branched/.notebook"
+branched=$HOME/src/GitHub/nodataxyz/branched
+git init -q "$branched"
+GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$branched" commit -q --allow-empty -m old
+git -C "$branched" worktree add -q "$branched-feature"
+write_session "$branched-feature" '10 minutes'
+# A clone quiet for 60 days, worked on today in a worktree inside it, removed since.
+mkdir -p "$store/pruned" && touch "$store/pruned/.notebook"
+git init -q "$HOME/src/GitHub/nodataxyz/pruned"
+GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/pruned" commit -q --allow-empty -m old
+write_session "$HOME/src/GitHub/nodataxyz/pruned/.claude/worktrees/gone" '20 minutes'
+# A clone last committed 40 days ago, whose notebook alone changed 2 days ago.
+mkdir -p "$store/planned" && touch "$store/planned/.notebook"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' >"$store/planned/TODO.md"
+commit_notes 2 planned/TODO.md
+git init -q "$HOME/src/GitHub/nodataxyz/planned"
+GIT_COMMITTER_DATE=$(date -d '40 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/planned" commit -q --allow-empty -m old
+# A clone committed to, last committed 120 days ago: past the first lookback.
+mkdir -p "$store/ancient" && touch "$store/ancient/.notebook"
+git init -q "$HOME/src/GitHub/nodataxyz/ancient"
+GIT_COMMITTER_DATE=$(date -d '120 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/ancient" commit -q --allow-empty -m old
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "projects: the PROJECTS.md checks clean" \
   "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" projects check "$store/PROJECTS.md"
-# project's clone has neither commits nor sessions: its notebook's edits do not count.
+# project's clone has neither commits nor sessions, and no store commit of its own.
 check "projects: older, nearest deadline first, with age and open items" contains \
-  $'\n- Older: project (no activity found, 4 open), client-x (10 d), tool (12 d)\n'
+  $'\n- Older: project (no activity found, 6 open), client-x (10 d), tool (12 d), ancient (120 d)\n'
 check "projects: a deliverable with its days and tasks" \
   contains "- Due: project › soon: Due soon · due $soon (3 d) · 2 open tasks"
 check "projects: a month counts from its first day" contains "- Due: project › late: Past due · due 2020-01-01 ("
 check "projects: quiet and paused on one line each" \
   contains $'- Quiet: calm, old\n- Paused: held (waiting for a release)'
-# calm's sibling session and notebook edit, tool's bot commit and stash: all today.
-check "projects: today's work only; a sibling's sessions, notebook edits, bots and the stash are no work" \
-  contains $'## nodataxyz · '"$store"$'\n- Today: fresh\n- This week: recent\n- Older:'
+# calm's sibling and short sessions and shared store commit, recent's commit shared
+# with a paused project, a removed worktree's session (pruned: work), tool's bot commit and
+# stash, client-x's file time: all today.
+check "projects: today's work only; a sibling's or short session, a commit shared with another notebook, file times, bots and the stash are no work" \
+  contains $'**nodataxyz** · ~/GitHub/nodataxyz/notebooks\n- Today: pruned, branched, fresh\n- This week: planned, recent\n- Older:'
 check "projects: Due lines by date, the late one first" \
   contains $' open tasks\n- Due: project › soon: '
 check "projects: ages count calendar days" python3 -I -c '
@@ -343,7 +445,7 @@ assert days_since(datetime(2026, 1, 2, 0, 1).astimezone(), now) == 0
 assert days_since(datetime(2026, 1, 3, 9, 0).astimezone(), now) == 0, "a clock ahead"
 ' "$(dirname "$COLLECT")"
 check "at risk: a paused project's items wait with it" screen_lacks "Held back"
-check "projects: a notebook of another store's layout shown too" contains "## nodataxyz · $HOME/notes/nodataxyz/notebooks"
+check "projects: a notebook of another store's layout shown too" contains "**nodataxyz** · ~/notes/nodataxyz/notebooks"
 check "at risk: due soon with open tasks, a paused project's among them" \
   contains "- nodataxyz/project/soon: due in 3 d, 2 open tasks"
 check "at risk: a PROJECTS.md line naming no home" \
@@ -351,9 +453,31 @@ check "at risk: a PROJECTS.md line naming no home" \
 check "at risk: past-due deliverable" contains "- nodataxyz/project/late: past due since 2020-01-01"
 check "at risk: past-due item" contains "- item due 2020-01-01: Overdue work · $store/project/TODO.md:"
 check "at risk: a committed project gone quiet" contains "- nodataxyz/client-x: no activity for 10 d"
+check "at risk: quiet past the first lookback, its age still read" contains "- nodataxyz/ancient: no activity for 120 d"
 check "at risk: a quiet project nobody committed to is not" screen_lacks "nodataxyz/old:"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
 check "projects: no owners, not set up" contains $'# Projects\n- not set up: DEBRIEF_OWNERS is not set'
+check "sessions: typed prompts, with an image or queued; not a claude -p run's" python3 -I -c '
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from collect import read_session
+human = {"kind": "human"}
+records = [
+    {"type": "user", "origin": human, "timestamp": "2026-01-01T10:00:00Z",
+     "message": {"content": [{"type": "image"}, {"type": "text", "text": "look"}]}},
+    {"type": "attachment", "timestamp": "2026-01-01T10:01:00Z",
+     "attachment": {"type": "queued_command", "prompt": "also this", "origin": human}},
+    {"type": "user", "origin": human, "promptSource": "sdk",
+     "timestamp": "2026-01-01T10:02:00Z", "message": {"content": "scripted"}},
+]
+path = Path.home() / "session.jsonl"  # the test home, removed at exit
+path.write_text("\n".join(json.dumps(record) for record in records))
+turns = read_session(path, None).turns
+assert turns == ["you: look", "you: also this"], turns
+path.write_text(json.dumps(records[2]))
+assert not read_session(path, None).is_interactive, "a claude -p run"
+' "$(dirname "$COLLECT")"
 check "sessions: short and test runs left out" python3 -I -c '
 import sys
 from datetime import datetime, timedelta

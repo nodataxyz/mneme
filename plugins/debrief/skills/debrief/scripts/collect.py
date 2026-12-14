@@ -3,9 +3,10 @@
 
 Usage: collect.py [machine|<repository>] [period] [detail] [--session <id>]
   (none)        inside a clone, that clone's repository; elsewhere, machine
-  machine       the machine's one screen: Projects, At risk (projects.py),
-                Running, Waiting on you, Health; with detail, Done instead of
-                Projects and At risk. Outside clones only
+  machine       the machine's one screen: Projects (projects.py), Needs you
+                (the top of Waiting on you), At risk (projects.py's risks and
+                Health's problems), Running; with detail, Done, Running, Waiting
+                on you, Health. Outside clones only
   <repository>  one clone, named `<name>`, `<owner>/<name>` or by a path
                 (~/src/<Host>/<owner>/<name> or ~/<Host>/<owner>/<name>);
                 inside a clone, only that clone. A name that reads as a
@@ -21,7 +22,8 @@ Health (health.py) have their sources in their own docstrings.
 Sources of Done and Running, read-only:
   - Claude Code transcripts (~/.claude/projects): the user's prompts, the
     final reply of each turn, recaps (away summaries) and session titles.
-    Sessions without a typed prompt (`claude -p`, SDK runs), shorter than
+    Sessions without a typed prompt (ARCHITECTURE.md, Typed prompts: not
+    `claude -p` or SDK runs), shorter than
     SHORT_SESSION in the period, or started under /tmp or ~/tmp (tests) are
     left out.
   - git: the user's commits (their user.email) on all branches, plus the
@@ -34,39 +36,49 @@ Sources of Done and Running, read-only:
     for its title and latest recap. A pane's screen is never read: it may
     hold secrets.
 
-Prints a compact text dump, one `# ` heading per section, one line per
-item, Done grouped by repository. A source that cannot be read is printed
-in its section instead of stopping the rest.
+Prints a title line (`# Debrief, <host or folder>, <period or now>`), then one
+`# ` heading per section. The one screen is rendered: ordered, grouped, capped
+and counted, the skill only shortening its items and recaps. The others are a
+compact dump, one line per item, Done grouped by repository. A source that
+cannot be read is printed in its section instead of stopping the rest.
 Exit codes: 0 done, 1 bad scope (no such clone, several, or one refused
 inside another clone), 64 usage.
 """
 
 import json
 import re
+import socket
 import subprocess
 import sys
 from collections import defaultdict
-from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from health import collect_health
-from projects import collect_projects
+from health import collect_health, health_problems, read_health
+from projects import ProjectsReport, collect_projects
 from repositories import (
     COMMIT_REFS,
-    TRANSCRIPTS_DIR,
     clones_named,
     find_repo_root,
     github_names,
     run,
+    shorten_home,
 )
-from waiting import collect_waiting
+from transcripts import (
+    find_transcript,
+    is_typed_prompt,
+    is_work,
+    parse_timestamp,
+    read_records,
+    typed_content,
+    written_since,
+)
+from waiting import collect_waiting, read_waiting, render_needs_you
 
 MACHINE = "machine"
 DETAIL = "detail"
-SHORT_SESSION = timedelta(minutes=2)
 TEST_FOLDERS = (Path("/tmp"), Path.home() / "tmp")
 # The scopes before repositories: a usage error that names the new form.
 OLD_SCOPES = ("repo", "session")
@@ -129,11 +141,11 @@ class Session:
     last_recap: tuple[datetime, str] | None = None
 
     def is_kept(self) -> bool:
-        """Typed into, long enough, and not a test run."""
+        """Typed into, a session of work (transcripts.is_work), and not a test run."""
         if not (self.is_interactive and self.start and self.end):
             return False
         is_test = any(Path(self.cwd).is_relative_to(folder) for folder in TEST_FOLDERS)
-        return not is_test and self.end - self.start >= SHORT_SESSION
+        return not is_test and is_work(self.start, self.end)
 
 
 @dataclass(frozen=True)
@@ -180,10 +192,6 @@ def parse_period(words: list[str], today: date) -> Window:
     return Window(local_midnight(first), local_midnight(last + timedelta(days=1)))
 
 
-def parse_timestamp(text: str) -> datetime:
-    return datetime.fromisoformat(text).astimezone()
-
-
 def format_time(moment: datetime) -> str:
     return moment.strftime("%Y-%m-%d %H:%M")
 
@@ -208,21 +216,6 @@ def prompt_text(content: str | list) -> str:
     text = join_text_blocks(content)
     tags = dict(COMMAND_TAG.findall(text))
     return f"{tags['name']} {tags.get('args', '')}" if "name" in tags else text
-
-
-def is_typed_prompt(record: dict) -> bool:
-    """A prompt the user wrote, not a tool result or harness message."""
-    origin = record.get("origin") or {}
-    return record.get("type") == "user" and origin.get("kind") == "human"
-
-
-def read_records(path: Path) -> Iterable[dict]:
-    with path.open() as transcript:
-        for line in transcript:
-            try:
-                yield json.loads(line)
-            except json.JSONDecodeError:
-                continue  # a line being written right now
 
 
 def read_session(path: Path, window: Window | None) -> Session:
@@ -254,8 +247,9 @@ def read_session(path: Path, window: Window | None) -> Session:
             continue
         message = record.get("message") or {}
         if is_prompt:
-            end_turn()
-            text = prompt_text(message.get("content", ""))
+            if kind != "attachment":  # one queued mid-turn leaves the turn open
+                end_turn()
+            text = prompt_text(typed_content(record))
             session.turns.append(f"you: {clip(text, PROMPT_CHARS)}")
         elif kind == "assistant":
             text = join_text_blocks(message.get("content", ""))
@@ -279,20 +273,14 @@ def read_session(path: Path, window: Window | None) -> Session:
 def read_sessions(window: Window) -> list[Session]:
     """Every interactive transcript with activity in the window, by start."""
     sessions = []
-    for path in TRANSCRIPTS_DIR.glob("*/*.jsonl"):
+    for _, path in written_since(window.start):
         try:
-            if path.stat().st_mtime >= window.start.timestamp():
-                sessions.append(read_session(path, window))
+            sessions.append(read_session(path, window))
         except FileNotFoundError:
-            continue  # deleted since the glob (Claude Code's cleanup)
+            continue  # deleted since listed (Claude Code's cleanup)
     kept = [session for session in sessions if session.is_kept()]
     # The filter above leaves only sessions with a start.
     return sorted(kept, key=lambda session: session.start or window.start)
-
-
-def find_transcript(session_id: str) -> Path | None:
-    """The session's transcript, or None if nothing was written yet."""
-    return next(TRANSCRIPTS_DIR.glob(f"*/{session_id}.jsonl"), None)
 
 
 def find_clones(argument: str) -> list[Path]:
@@ -450,15 +438,17 @@ def add_pull_titles(events: list[dict]) -> None:
         pull["title"] = titles[(repo, pull["number"])]
 
 
-def not_read(header: str, error: Exception) -> list[str]:
-    """A section that says why its source could not be read."""
+def describe_failure(error: Exception) -> str:
+    """Why a source could not be read: the first line of its error."""
     detail = (
         getattr(error, "stderr", None) or str(error) or type(error).__name__
     ).strip()
-    return [
-        header,
-        f"- not read: {detail.splitlines()[0] if detail else type(error).__name__}",
-    ]
+    return detail.splitlines()[0] if detail else type(error).__name__
+
+
+def not_read(header: str, error: Exception) -> list[str]:
+    """A section that says why its source could not be read."""
+    return [header, f"- not read: {describe_failure(error)}"]
 
 
 def render_github(window: Window, names: set[str] | None) -> list[str]:
@@ -552,28 +542,35 @@ def format_age(elapsed: timedelta) -> str:
 
 
 def render_live_session(
-    session: LiveSession, pane: str | None, is_own: bool, now: datetime
+    session: LiveSession,
+    pane: str | None,
+    is_own: bool,
+    now: datetime,
+    is_compact: bool,
 ) -> list[str]:
-    """One line for the session, plus its latest recap when it has one."""
+    """One line for the session, plus its latest recap when it has one; compact, for
+    the one screen: its folder, name, status and last activity only."""
     transcript = find_transcript(session.id)
     try:
         written = read_session(transcript, None) if transcript else None
         last_write = transcript.stat().st_mtime if transcript else None
     except FileNotFoundError:  # cleaned up since: the session without its details
         written = last_write = None
-    parts = [
-        session.cwd,
-        session.name,
-        "this session" if is_own else "",
-        session.kind,
-        session.status,
-        f"tmux {pane}" if pane else "no tmux",
-        f"up {format_age(now - session.started)}" if session.started else "",
-    ]
-    if written and last_write:
-        active = now - datetime.fromtimestamp(last_write).astimezone()
-        parts.append(f"active {format_age(active)} ago")
-        parts.append(f'"{written.title}"' if written.title else "")
+    own = "this session" if is_own else ""
+    active = (
+        f"active {format_age(now - datetime.fromtimestamp(last_write).astimezone())} ago"
+        if written and last_write
+        else ""
+    )
+    if is_compact:
+        folder = f"`{shorten_home(session.cwd)}`" if session.cwd else ""
+        parts = [folder, session.name, own]
+        parts += [session.status, active]
+    else:
+        title = f'"{written.title}"' if written and written.title else ""
+        up = f"up {format_age(now - session.started)}" if session.started else ""
+        parts = [session.cwd, session.name, own, session.kind, session.status]
+        parts += [f"tmux {pane}" if pane else "no tmux", up, active, title]
     lines = ["- " + " · ".join(part for part in parts if part)]
     if written and written.last_recap:
         recap_time, recap = written.last_recap
@@ -582,7 +579,9 @@ def render_live_session(
     return lines
 
 
-def render_live_sessions(own_session_id: str | None, root: Path | None) -> list[str]:
+def render_live_sessions(
+    own_session_id: str | None, root: Path | None, is_compact: bool = False
+) -> list[str]:
     """The Claude sessions running now (in root's clone only, if given)."""
     sessions = [  # unreadable: collect() reports the section
         session
@@ -599,6 +598,7 @@ def render_live_sessions(own_session_id: str | None, root: Path | None) -> list[
             find_pane(session.pid, panes),
             session.id == own_session_id,
             now,
+            is_compact,
         )
     ]
     return ["# Running", *(lines or ["- none"])]
@@ -681,25 +681,29 @@ def render_done(root: Path | None, names: set[str] | None, window: Window) -> li
     return lines
 
 
-def collect(argv: list[str]) -> str:
-    target, period_words, session_id, is_detail = parse_args(argv)
-    is_detail = is_detail or bool(period_words)  # the period is Done's only
-    root = select_root(target)
-    window = parse_period(period_words, date.today())
-    names = read_github_names(root)  # None: every repository
-    if root or is_detail:
-        first = ("# Done", lambda: render_done(root, names, window))
-    else:
-        first = ("# Projects", collect_projects)
+def describe_period(window: Window) -> str:
+    """The window's days: one day, or the first and the last."""
+    first, last = window.start.date(), (window.end - timedelta(days=1)).date()
+    return f"{first}" if first == last else f"{first} to {last}"
+
+
+def collect_detail(
+    root: Path | None, names: set[str] | None, window: Window, session_id: str | None
+) -> list[str]:
+    """The detail report (machine) or a repository's: its sections, read at once."""
+    scope = shorten_home(str(root)) if root else socket.gethostname()
     sections = [
-        first,
+        ("# Done", lambda: render_done(root, names, window)),
         ("# Running", lambda: render_live_sessions(session_id, root)),
-        ("# Waiting on you", lambda: collect_waiting(root, names or set())),
+        (
+            "# Waiting on you",
+            lambda: collect_waiting(read_waiting(root, names or set())),
+        ),
     ]
     if not root:  # dixie's own stores: the machine's report only
         sections.append(("# Health", collect_health))
     # Independent and mostly waiting on gh and git: run at once, printed in order.
-    lines: list[str] = []
+    lines = [f"# Debrief, {scope}, {describe_period(window)}"]
     with ThreadPoolExecutor(max_workers=len(sections)) as pool:
         futures = [(header, pool.submit(render)) for header, render in sections]
         for header, future in futures:
@@ -707,7 +711,50 @@ def collect(argv: list[str]) -> str:
                 lines += future.result()
             except Exception as error:  # noqa: BLE001 - any failure stays in its section
                 lines += not_read(header, error)
-    return "\n".join(lines)
+    return lines
+
+
+def collect_one_screen(session_id: str | None) -> list[str]:
+    """The machine's one screen, rendered: Projects, Needs you, At risk, Running."""
+    now = datetime.now().astimezone()
+    lines = [f"# Debrief, {socket.gethostname()}, now ({format_time(now)})"]
+    # Independent and mostly waiting on gh and git: read at once, rendered in order.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        projects = pool.submit(collect_projects)
+        waiting = pool.submit(read_waiting, None, set())
+        health = pool.submit(read_health)
+        running = pool.submit(render_live_sessions, session_id, None, True)
+        try:
+            report = projects.result()
+        except Exception as error:  # noqa: BLE001 - any failure stays in its section
+            report = ProjectsReport(not_read("# Projects", error))
+        lines += report.lines
+        try:
+            lines += render_needs_you(waiting.result(), report.order)
+        except Exception as error:  # noqa: BLE001
+            lines += not_read("# Needs you", error)
+        risks = report.risks
+        try:
+            risks += health_problems(health.result())
+        except Exception as error:  # noqa: BLE001
+            risks.append(f"- health: not read: {describe_failure(error)}")
+        lines += ["# At risk", *(risks or ["Nothing at risk."])]
+        try:
+            lines += running.result()
+        except Exception as error:  # noqa: BLE001
+            lines += not_read("# Running", error)
+    return lines
+
+
+def collect(argv: list[str]) -> str:
+    target, period_words, session_id, is_detail = parse_args(argv)
+    is_detail = is_detail or bool(period_words)  # the period is Done's only
+    root = select_root(target)
+    window = parse_period(period_words, date.today())
+    names = read_github_names(root)  # None: every repository
+    if root or is_detail:
+        return "\n".join(collect_detail(root, names, window, session_id))
+    return "\n".join(collect_one_screen(session_id))
 
 
 def main() -> None:
