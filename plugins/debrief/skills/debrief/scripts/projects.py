@@ -113,9 +113,14 @@ class Project:
             return False
         is_recent = (
             self.last_activity is not None
-            and (now - self.last_activity).days < ACTIVE_DAYS
+            and days_since(self.last_activity, now) < ACTIVE_DAYS
         )
         return self.section == "Active" or is_recent
+
+
+def days_since(moment: datetime, now: datetime) -> int:
+    """Calendar days from moment to now, in now's time zone: yesterday evening is 1."""
+    return (now.date() - moment.astimezone(now.tzinfo).date()).days
 
 
 def parse_due(text: str) -> tuple[str, date | None]:
@@ -317,21 +322,23 @@ def read_commit_times(clone: Path, since: datetime) -> list[datetime]:
 
 def read_activity(project: Project, start: datetime, end: datetime) -> None:
     """Set its last activity and the period's commits."""
-    home = project.home
-    # Its notes and items, not folio's markers.
-    files = (
-        [home]
-        if home.is_file()
-        else [path for path in home.rglob("[!.]*") if path.is_file()]
-    )
-    moments = [latest_change(files)]
     if project.clone:
+        # Its commits and sessions: its notebook also changes with work elsewhere
+        # (a note moved across notebooks rewrites the links of every other).
         lookback = datetime.now().astimezone() - timedelta(days=COMMITS_LOOKBACK_DAYS)
         commits = read_commit_times(project.clone, min(start, lookback))
-        moments.append(max(commits, default=None))
-        moments.append(last_session(project.clone))
         project.period_commits = sum(start <= moment < end for moment in commits)
-    project.last_activity = max((m for m in moments if m), default=None)
+        moments = [max(commits, default=None), last_session(project.clone)]
+        project.last_activity = max((m for m in moments if m), default=None)
+    else:
+        # No clone: its notes and items are its work (not folio's markers).
+        home = project.home
+        files = (
+            [home]
+            if home.is_file()
+            else [p for p in home.rglob("[!.]*") if p.is_file()]
+        )
+        project.last_activity = latest_change(files)
 
 
 def read_goal(project: Project) -> None:
@@ -390,7 +397,7 @@ def render_project(project: Project, now: datetime) -> list[str]:
     parts = [
         f"- {project.name}" + ("" if project.home.is_dir() else " (note)"),
         project.goal or "no goal",
-        f"last activity {(now - last).days} d ago" if last else "no activity found",
+        f"last activity {days_since(last, now)} d ago" if last else "no activity found",
         (
             f"in the period: {project.period_commits} commits,"
             f" {project.period_sessions} sessions"
@@ -430,7 +437,7 @@ def assess_risks(project: Project, now: datetime) -> list[str]:
     if project.is_committed():
         if project.last_activity is None:
             risks.append(f"{label}: no activity found")
-        elif (quiet_days := (now - project.last_activity).days) >= QUIET_DAYS:
+        elif (quiet_days := days_since(project.last_activity, now)) >= QUIET_DAYS:
             risks.append(f"{label}: no activity for {quiet_days} d")
     if project.failed_run:
         risks.append(f"{label}: CI {project.failed_run}")

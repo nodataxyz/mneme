@@ -293,9 +293,11 @@ git -C "$tool" commit -q -m "Add the README"
 git -C "$tool" -c user.name='dependabot[bot]' commit -q --allow-empty -m "Bump a dependency"
 echo "work in progress" >>"$tool/README.md"
 git -C "$tool" stash -q
-# A quiet clone whose sibling (its name plus "-site") has a session today.
+# A quiet clone whose sibling (its name plus "-site") has a session today, and whose
+# notebook changed today.
 mkdir -p "$store/calm"
 touch -d '60 days ago' "$store/calm/.notebook"
+echo "A link, rewritten." >"$store/calm/calm.md"
 calm=$HOME/src/GitHub/nodataxyz/calm
 git init -q "$calm"
 GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$calm" commit -q --allow-empty -m old
@@ -305,8 +307,9 @@ printf '{"type":"user","cwd":"%s"}\n' "$calm-site" >"$sibling/s.jsonl"
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "projects: the PROJECTS.md checks clean" \
   "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" projects check "$store/PROJECTS.md"
+# Its clone has neither commits nor sessions: its notebook's edits do not count.
 check "projects: nearest deadline first, its goal, untagged open items" contains \
-  $'## nodataxyz · '"$store"$'\n- project · The project\'s goal · last activity 0 d ago · in the period: 0 commits, 0 sessions · open items: 4 · listed Active'
+  $'## nodataxyz · '"$store"$'\n- project · The project\'s goal · no activity found · in the period: 0 commits, 0 sessions · open items: 4 · listed Active'
 check "projects: a deliverable with its days and tasks" \
   contains "  - soon: Due soon · due $soon (3 d) · open tasks: 2"
 check "projects: a month counts from its first day" contains "  - late: Past due · due 2020-01-01 ("
@@ -316,7 +319,17 @@ check "projects: README's first sentence, commits in the period" \
   contains "- tool · The tool does one thing, well · last activity 0 d ago · in the period: 1 commits"
 check "projects: quiet and paused on one line each" \
   contains $'- quiet: calm, old\n- paused: held (waiting for a release)'
-check "projects: a sibling clone's sessions are not its own" screen_lacks "- calm ·"
+check "projects: a sibling clone's sessions and its notebook's edits are no activity" \
+  screen_lacks "- calm ·"
+check "projects: ages count calendar days" python3 -I -c '
+import sys
+from datetime import datetime
+sys.path.insert(0, sys.argv[1])
+from projects import days_since
+now = datetime(2026, 1, 2, 0, 5).astimezone()
+assert days_since(datetime(2026, 1, 1, 23, 55).astimezone(), now) == 1
+assert days_since(datetime(2026, 1, 2, 0, 1).astimezone(), now) == 0
+' "$(dirname "$COLLECT")"
 check "at risk: a paused project's items wait with it" screen_lacks "Held back"
 check "projects: a notebook of another store's layout shown too" contains "## nodataxyz · $HOME/notes/nodataxyz/notebooks"
 check "at risk: due soon with open tasks, a paused project's among them" \
