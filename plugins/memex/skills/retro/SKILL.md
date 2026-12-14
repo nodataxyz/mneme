@@ -1,9 +1,9 @@
 ---
 name: retro
-description: Weekly retrospective over Claude Code transcripts and the session log - what blocked sessions, what works well, and repeated work worth a script, skill, rule, hook or allowlist - written as a report with stable finding ids and a counts table. Every fix is a proposal; it applies none. Use when the user asks for a retro or retrospective, or what slowed sessions down in a week. Arguments, all optional - an ISO week (YYYY-Www; default the last complete week), --subagents to include subagent transcripts.
+description: Weekly retrospective over Claude Code transcripts and the session log - what blocked sessions, what works well, and repeated work worth a script, skill, rule, hook or allowlist - written as a report with stable finding ids, a counts table and the week's cost at API list prices. Every fix is a proposal; it applies none. Use when the user asks for a retro or retrospective, or what slowed sessions down in a week. Arguments, all optional - an ISO week (YYYY-Www; default the last complete week), --subagents to include subagent transcripts.
 argument-hint: "[YYYY-Www] [--subagents]"
 disable-model-invocation: true
-allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/extract.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/summarize.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/spot.py *), Bash(jq *), Bash(gitleaks dir *), Read(~/.cache/memex/retro/**), Read(~/memex/retro/**), Write(~/memex/retro/**)
+allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/extract.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/summarize.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/price.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/spot.py *), Bash(jq *), Bash(gitleaks dir *), Read(~/.cache/memex/retro/**), Read(~/memex/retro/**), Write(~/memex/retro/**)
 ---
 
 # Retro
@@ -25,7 +25,13 @@ whether to update it.
 ```
 ${CLAUDE_SKILL_DIR}/scripts/extract.py --week <YYYY-Www> --out ~/.cache/memex/retro/<YYYY-Www> --exclude-session ${CLAUDE_SESSION_ID} [--subagents]
 ${CLAUDE_SKILL_DIR}/scripts/summarize.py ~/.cache/memex/retro/<YYYY-Www>
+${CLAUDE_SKILL_DIR}/scripts/price.py --week <YYYY-Www>
 ```
+
+`price.py` prints the week's cost at API list prices, by model: every response,
+subagents and test runs included. On exit 1 (a model or speed with no price), the
+week's cost is not priced: say so in Counts with its message, and ask the user, under
+Decisions, to add the rates to `price.py`.
 
 Read the whole summary (from its file when the output is saved to one). Records
 cover the week's events only; test sessions (under `~/tmp` or `/tmp`, or an older
@@ -100,8 +106,9 @@ Evidence is `session id (8 chars) @ time`, times UTC.>
 
 ## Counts
 <The summary's "Counts by kind and signature" table, as is, plus a first line with
-the week's sessions, prompts and tool calls. Transcripts are deleted after 90 days:
-this table is how later reports read the trend.>
+the week's sessions, prompts and tool calls; then `price.py`'s table, as is, under
+"Cost at API list prices (USD)". Transcripts are deleted after 90 days: these tables
+are how later reports read the trend.>
 ```
 
 - Ids are stable: `B-` blockers, `W-` working well, `C-` candidates, a slug of the

@@ -24,7 +24,7 @@ PROJECTS.md          what no data shows: deliverables, deadlines      (authored,
 debrief              reads transcripts, TODO.md and PROJECTS.md, and git,
                      GitHub, live sessions, the stores' health; writes
                      nothing                                           (report)
-retro                reads transcripts (a script: redacted friction records)
+retro                reads transcripts (scripts: redacted friction records, cost)
                      and the log; writes a report per run to
                      ~/memex/retro/<YYYY-Www>.md; every fix is a proposal (report)
 ```
@@ -548,9 +548,16 @@ is a proposal for the user.
   `~/tmp` or `/tmp`, or (the older rule) in any `tmp/` folder, are tests and left
   out; sessions started by another one with at most two prompts are listed as
   suspects, never left out.
+- **Cost.** `price.py` (stdlib) prices the week's API responses at Anthropic's list
+  prices (its rates table, from the claude-api skill): input, 5-minute and 1-hour
+  cache writes, cache reads and output, Haiku 5.5's long-prompt card included. Every
+  transcript counts, subagents, remote-control copies and test runs too (all of
+  it is spend), each response once (message id and request id: Claude Code writes
+  one line per content block, and copies). A model or speed it has no price for
+  (fast mode) stops it: a wrong figure is worse than none.
 - **What lasts is the report.** Transcripts are deleted after 90 days; each report
-  ends with its counts per kind and signature, and the trend is read across
-  reports. Finding ids (`B-`, `W-`, `C-` plus a slug) carry from one report to the
+  ends with its counts per kind and signature and its cost by model, and the trend
+  is read across reports. Finding ids (`B-`, `W-`, `C-` plus a slug) carry from one report to the
   next.
 - **Paths.** Records in `~/.cache/memex/retro/<YYYY-Www>/`, rewritten by each run;
   the reports in `~/memex/retro/`, beside the log and knowledge, scanned by
