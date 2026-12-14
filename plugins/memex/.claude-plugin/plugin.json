@@ -1,6 +1,6 @@
 {
   "name": "memex",
-  "description": "Memory that writes itself: a session log from transcripts, log search, linked knowledge filed from the log, and an encrypted backup.",
+  "description": "Memory that writes itself: a session log from transcripts, log search, linked knowledge filed from the log, a weekly retro report, and an encrypted backup.",
   "author": {
     "name": "dixie6502"
   },

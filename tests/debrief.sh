@@ -51,10 +51,10 @@ TODO
 
 # Health fixtures: a memex log with a 3-day-old backup, a knowledge store holding one
 # stashed write, and dream proposals open in two layers and failed in one.
-mkdir -p "$HOME/log" "$HOME/.cache/memex/log" "$HOME/knowledge/.dream"
-touch "$HOME/log/entries.jsonl"
+mkdir -p "$HOME/memex/log" "$HOME/.cache/memex/log" "$HOME/memex/knowledge/.dream"
+touch "$HOME/memex/log/entries.jsonl"
 touch -d '3 days ago' "$HOME/.cache/memex/log/last-backup"
-cat >"$HOME/knowledge/.dream/proposals.json" <<'JSON'
+cat >"$HOME/memex/knowledge/.dream/proposals.json" <<'JSON'
 {"proposals": [
   {"layer": "global", "status": "open"},
   {"layer": "nodataxyz", "status": "open"},
@@ -64,11 +64,11 @@ cat >"$HOME/knowledge/.dream/proposals.json" <<'JSON'
   {"layer": "global", "status": "approved", "updated": "2999-01-01"}
 ]}
 JSON
-git -C "$HOME/knowledge" init -q
-git -C "$HOME/knowledge" add .dream
-git -C "$HOME/knowledge" commit -q -m scaffold
-echo edit >"$HOME/knowledge/.dream/proposals.json"
-git -C "$HOME/knowledge" stash -q
+git -C "$HOME/memex/knowledge" init -q
+git -C "$HOME/memex/knowledge" add .dream
+git -C "$HOME/memex/knowledge" commit -q -m scaffold
+echo edit >"$HOME/memex/knowledge/.dream/proposals.json"
+git -C "$HOME/memex/knowledge" stash -q
 
 failures=0
 # Check <condition-command...> holds; print ok or FAIL with <description>.
@@ -120,7 +120,7 @@ check "signed in: every pull request group read" pull_requests_read
 # Health
 check "stale backup" contains "- backup: last success 3 d ago, see ~/.cache/memex/log/run.log"
 check "stashed knowledge write" \
-  contains "- knowledge writes: 1 failed or interrupted, in \`git -C ~/knowledge stash list\`"
+  contains "- knowledge writes: 1 failed or interrupted, in \`git -C ~/memex/knowledge stash list\`"
 check "open and failed proposals" \
   contains "- knowledge proposals: 1 approved before today, not applied: the next sweep applies them · 2 open (global 1, nodataxyz 1) · 1 failed to apply"
 for name in notebooks folio-sync "user services"; do
@@ -222,9 +222,21 @@ check "no owners: the section says so and reads nothing" \
 output=$(DEBRIEF_OWNERS='' MEMEX_BACKUP_DIR='' signed_out "$COLLECT" 2>&1) || true
 check "no backup setting: not set up" \
   contains "- backup: not set up: no MEMEX_BACKUP_DIR, transcripts exist only on this host"
-rm -r "$HOME/log" "$HOME/knowledge"
+rm -r "$HOME/memex/log" "$HOME/memex/knowledge"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
-check "memex absent: not set up, not a failure" contains $'- backup: not set up: no memex log on this host\n- knowledge writes: not set up: no ~/knowledge store\n- knowledge proposals: not set up: no ~/knowledge store'
+check "memex absent: not set up, not a failure" contains $'- backup: not set up: no memex log on this host\n- knowledge writes: not set up: no ~/memex/knowledge store\n- knowledge proposals: not set up: no ~/memex/knowledge store'
+check "memex layout ok" contains "- memex layout: ok"
+mkdir -p "$HOME/log" && touch "$HOME/log/entries.jsonl"
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+check "memex in an older layout: a problem, not not set up" \
+  contains "- memex layout: ~/log/entries.jsonl in an older layout: memex writes nothing"
+check "memex in an older layout: its other checks left out" lacks "- backup:"
+rm -r "$HOME/log"
+mkdir -p "$HOME/memex/.git"
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+check "memex as the knowledge store (recall layout): a problem" \
+  contains "- memex layout: ~/memex/.git in an older layout"
+rm -r "$HOME/memex/.git"
 output=$(PATH=/usr/bin:/bin signed_out python3 "$COLLECT" 2>&1) && code=0 || code=$?
 check "folio absent: exit 0, not set up" test "$code" -eq 0 -a \
   "$(grep -c '^- \(notebooks\|folio-sync\): not set up: folio is not installed' <<<"$output")" -eq 2

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The knowledge store at ~/knowledge: layers global/ and one folder per owner.
+# The knowledge store at ~/memex/knowledge: layers global/ and one folder per owner.
 #
 # Usage: knowledge.sh scope [dir]          print the scope of dir: its owner, or global
 #        knowledge.sh init [owner]         create the store, or one owner's layer

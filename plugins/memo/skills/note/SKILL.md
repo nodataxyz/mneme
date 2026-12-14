@@ -1,7 +1,7 @@
 ---
 name: note
-description: Fleeting notes for the current project, written only on the user's request - research, design, work in progress - kept in the folder's folio notebook, outside the repo, until converted into the project's docs. User-invoked only. Argument - `<title>[: what to capture]`, `list`, `check`, `convert <note>` or `delete <note>`.
-argument-hint: "<title>[: what] | list | check | convert <note> | delete <note>"
+description: Fleeting notes for the current project, written only on the user's request - research, design, work in progress - kept in the folder's folio notebook, outside the repo, until converted into the project's docs; and lasting reference notes (a client, a research project, a tool) at the root of the owner's notebook store. User-invoked only. Argument - `<title>[: what to capture]`, `reference <name>[: what]`, `list`, `check`, `convert <note>` or `delete <note>`.
+argument-hint: "<title>[: what] | reference <name>[: what] | list | check | convert <note> | delete <note>"
 disable-model-invocation: true
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/notes.sh *), Bash(wkref *), Bash(folio --dir), Read(~/*/*/notebooks/**), Edit(~/*/*/notebooks/**), Write(~/*/*/notebooks/**), Read(~/**/notes/**), Edit(~/**/notes/**), Write(~/**/notes/**)
 ---
@@ -19,6 +19,23 @@ versioned and synced by folio's `folio-sync` service; a local `notes/` is neithe
 With no notebook yet, `notes.sh init` creates it in the owner's store; when no store
 serves the folder it fails and folio says so: ask the user whether to set up the store
 first or use a local `notes/` (`notes.sh init --local`), as `/todo init` does.
+
+**Reference notes** are the exception: the owner's knowledge base, for the user and
+the agents (what the team must read stays in its own tools, linked from the note). One
+note per thing that has no folder (a client, a research project, a tool, a method), flat
+at the root of the owner's store beside `PROJECTS.md` (`<store>/<name>.md`). The store:
+the folder above `folio --dir`'s notebook, marked by `.folio`; never create a notebook to
+find it. Outside a notebook, or in a local `notes/` (no store), ask the user which
+owner's store (`~/notes/<owner>/notebooks`, or `~/<Host>/<owner>/notebooks`). It says what the thing is, what is known, with dates and sources, and links to
+its tools, documents and related notes. It is lasting, never stale, deleted only with
+the user.
+
+- Its kind as tags on the line after the title, from: `#project` (listed in
+  `PROJECTS.md`: see `/todo`'s Projects), `#client`, `#research`, `#tool`, `#method`.
+  Tags say what a note is, never its state, priority or dates (`PROJECTS.md` holds
+  those).
+- People by first name and role; no contact details of people outside the owner's
+  organisation (they stay in email and documents).
 
 ## Format
 
@@ -50,6 +67,13 @@ Related: [[other-note]]
      Dense and factual; no filler, no next steps beyond the note's open points.
   4. Link related notes; run `wkref check --root <notebook>` and fix what you
      introduced. Report the note's path.
+- **Reference note** (`reference <name>[: what to capture]`): `<store>/<name>.md`,
+  `<name>` in lowercase kebab-case (as in `PROJECTS.md` for a project), its kind tags
+  under the title; content as Write's steps 2-3. Check its links with
+  `${CLAUDE_SKILL_DIR}/scripts/notes.sh links <store>/<name>.md` and fix what it
+  reports. Report its path, and for a `#project` whether `PROJECTS.md` lists it.
+  `reference list`: the store's root `*.md` but `PROJECTS.md`, with their kind tags.
+  Deleting one: as delete, with `--root <store>`.
 - **list**: `${CLAUDE_SKILL_DIR}/scripts/notes.sh list` prints file, created, age in
   days and `stale` (older than 28 days) or `fresh`. Show it as a short table.
 - **check**: `wkref check --root <notebook>` (must pass), `wkref orphans --root

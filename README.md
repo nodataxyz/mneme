@@ -10,8 +10,8 @@ Design: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 | Plugin | Skills | Use |
 |---|---|---|
-| `memex` | `log`, `knowledge` | Memory that writes itself: a session log from transcripts, linked knowledge filed from it, an encrypted backup |
-| `memo` | `todo`, `note` | Each folder's open items in a managed `TODO.md` (`You`, `Now`, `Next`, `Later`), checked after every edit by a hook; working notes, written only on request, until turned into docs |
+| `memex` | `log`, `knowledge`, `retro` | Memory that writes itself: a session log from transcripts, linked knowledge filed from it, an encrypted backup; `/retro`, a weekly report on what slowed sessions down |
+| `memo` | `todo`, `note` | Each folder's open items in a managed `TODO.md` (`You`, `Now`, `Next`, `Later`, with optional `due` dates) and each owner's ranked projects in a `PROJECTS.md`, checked after every edit by a hook; working notes, written only on request, until turned into docs |
 | `debrief` | `debrief` | `/debrief [machine\|<repository>] [period]`: one read-only report: Done (git, GitHub events, transcripts), Running (live sessions), Waiting on you (pull requests, `You` items), and on the machine Health (backup, knowledge, notebooks, user services). Inside a clone, that repository only |
 
 Each works alone; enable the ones you want.
@@ -20,7 +20,7 @@ Each works alone; enable the ones you want.
 
 ```
 claude plugin marketplace add nodataxyz/mneme
-claude plugin install memex@mneme     # memory: log, knowledge, backup
+claude plugin install memex@mneme     # memory: log, knowledge, retro, backup
 claude plugin install memo@mneme      # open items and notes
 claude plugin install debrief@mneme   # the report
 ```
@@ -29,17 +29,19 @@ Or in `~/.claude/settings.json`: the marketplace under `extraKnownMarketplaces`
 (`{"source": {"source": "github", "repo": "nodataxyz/mneme"}}`) and the plugins
 under `enabledPlugins` (`"memo@mneme": true`, …).
 
-`memex` writes its log to `~/log` and its state to `~/.cache/memex/`. It expects
+`memex` writes its log to `~/memex/log` and its state to `~/.cache/memex/`. It expects
 clones at `~/<Host>/<owner>/<repo>`, or `~/src/<Host>/<owner>/<repo>` (code and
-notes apart); both layouts give the same scopes and log entries.
+notes apart); both layouts give the same scopes and log entries. `retro`
+writes its reports to `~/memex/retro` and needs `uv` (its summary runs polars
+through `uv run --script`) and `gitleaks`.
 
 Backup (optional, needs `age` and `zstd`): set `MEMEX_BACKUP_DIR` (a git clone to
 push encrypted archives to) and `MEMEX_BACKUP_RECIPIENTS` (an age recipients file
 holding public keys only) in the `env` of your Claude Code settings. Design and
 restore: `ARCHITECTURE.md` › Backup.
 
-`memo` needs [folio](https://github.com/dixie6502/folio) on `PATH`, and `note`
-needs `wkref` for its links. Every `TODO.md` and note lives in the current
+`memo` needs [folio](https://github.com/dixie6502/folio) on `PATH` and GNU
+`date` (due dates), and `note` needs `wkref` for its links. Every `TODO.md` and note lives in the current
 folder's folio notebook, outside the clones: the owner's store
 (`~/notes/<owner>/notebooks`, or `~/<Host>/<owner>/notebooks` beside the clones),
 or a local `notes/` folder elsewhere. folio's `folio-sync` service syncs the
@@ -60,7 +62,8 @@ section needs, in the `env` of your Claude Code settings:
 Its Health section reads what is there (memex's state, `folio`, systemd user
 units) and says what is not set up.
 
-Tests: `tests/home-layouts.sh` and `tests/debrief.sh` (also run by `pre-commit`).
+Tests: `tests/home-layouts.sh`, `tests/debrief.sh`, `tests/retro.sh` and `tests/memo.sh`
+(also run by `pre-commit`).
 
 ## Migrate
 
@@ -69,9 +72,9 @@ Once per host, from the clone (details: `ARCHITECTURE.md` › Migration):
 - `memo@toolshed` and `debrief@toolshed` moved here: swap them for `memo@mneme`
   and `debrief@mneme` in one settings change, with the `DEBRIEF_*` variables.
   `/waiting` is now `/debrief`'s Waiting on you.
-- `migrate/memex.sh`, with no session writing: moves `~/memex` to `~/knowledge`
-  and `~/.cache/recall` to `~/.cache/memex`, then prints the remaining steps
-  (reinstall the plugin, rename the `RECALL_BACKUP_*` settings).
+- `migrate/memex-dir.sh`, once the release is on main (it checks) and with no
+  session writing: moves `~/log` and `~/knowledge` under `~/memex`, then the next
+  backup packs them again.
 
 ## Develop
 

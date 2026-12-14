@@ -3,8 +3,11 @@
 Checks, read-only, one line each: `ok`, the problem, `not set up` (the store or
 tool is absent from this host, or unconfigured: memo and memex each work
 without the other, and the backup is optional) or `not read` (a failure):
+  - memex layout: memex's stores in an older layout, where memex writes nothing;
+    then, of the checks below, those whose store is missing are left out (they
+    would only say `not set up` until the migration);
   - backup: memex's last pushed backup, stale past BACKUP_MAX_AGE_DAYS;
-  - knowledge writes: changes the writers moved to `git stash` in ~/knowledge
+  - knowledge writes: changes the writers moved to `git stash` in ~/memex/knowledge
     (a failed gate, no answer from the model, an interrupted run);
   - knowledge proposals: dream proposals open (waiting for the user), approved
     and not applied yet, or failed;
@@ -23,10 +26,18 @@ from collections import Counter
 from pathlib import Path
 
 # memex's paths, owned by its log/scripts/common.sh and knowledge/scripts/dream.sh.
-LOG_ENTRIES = Path.home() / "log/entries.jsonl"
-KNOWLEDGE_DIR = Path.home() / "knowledge"
+LOG_ENTRIES = Path.home() / "memex/log/entries.jsonl"
+KNOWLEDGE = "~/memex/knowledge"
+KNOWLEDGE_DIR = Path(KNOWLEDGE).expanduser()
 DREAM_PROPOSALS = KNOWLEDGE_DIR / ".dream/proposals.json"
 MEMEX_STATE = "~/.cache/memex/log"
+# memex's stores in an older layout, in the order of the guard in memex's
+# log/scripts/common.sh, which refuses to write while one is there.
+OLD_LAYOUT = (
+    ("~/log/entries.jsonl", Path.exists),
+    ("~/knowledge/.git", Path.is_dir),
+    ("~/memex/.git", Path.is_dir),
+)  # common.sh's -e, -d, -d
 LAST_BACKUP_FILE = Path(MEMEX_STATE, "last-backup").expanduser()
 RUN_LOG = f"{MEMEX_STATE}/run.log"
 # The sweep backs up daily; one missed day is not news.
@@ -50,8 +61,6 @@ def run_command(command: list[str], cwd: Path | None = None) -> tuple[bool, str,
 
 def check_backup() -> list[str]:
     """The age of memex's last pushed backup."""
-    if not LOG_ENTRIES.exists():
-        return ["not set up: no memex log on this host"]
     if not os.environ.get("MEMEX_BACKUP_DIR"):
         return ["not set up: no MEMEX_BACKUP_DIR, transcripts exist only on this host"]
     if not LAST_BACKUP_FILE.exists():
@@ -71,7 +80,7 @@ def check_knowledge_writes() -> list[str]:
         return [f"not read: {why}"]
     count = len(output.splitlines())
     if count:
-        return [f"{count} failed or interrupted, in `git -C ~/knowledge stash list`"]
+        return [f"{count} failed or interrupted, in `git -C {KNOWLEDGE} stash list`"]
     return ["ok"]
 
 
@@ -154,16 +163,41 @@ def check_user_services() -> list[str]:
     ]
 
 
+def check_memex_layout() -> list[str]:
+    """memex's stores in an older layout: memex refuses to write until they move."""
+    old = [path for path, test in OLD_LAYOUT if test(Path(path).expanduser())]
+    if not old:
+        return ["ok"]
+    problem = (
+        f"{', '.join(old)} in an older layout: memex writes nothing until mneme's"
+        " migrate/memex-dir.sh runs (ARCHITECTURE.md, Migration)"
+    )
+    return [problem]
+
+
 def collect_health() -> list[str]:
     """The Health section: one `- <check>: <state>` line per finding."""
     # Why the store or tool a check needs is absent; None when it is there.
-    no_knowledge = None if (KNOWLEDGE_DIR / ".git").exists() else "no ~/knowledge store"
+    no_knowledge = (
+        None if (KNOWLEDGE_DIR / ".git").is_dir() else f"no {KNOWLEDGE} store"
+    )
     no_folio = None if shutil.which("folio") else "folio is not installed"
     no_systemd = None if shutil.which("systemctl") else "no systemctl on this host"
-    checks = [
-        ("backup", check_backup, None),
+    layout = check_memex_layout()
+    memex_checks = [
+        (
+            "backup",
+            check_backup,
+            None if LOG_ENTRIES.exists() else "no memex log on this host",
+        ),
         ("knowledge writes", check_knowledge_writes, no_knowledge),
         ("knowledge proposals", check_knowledge_proposals, no_knowledge),
+    ]
+    if layout != ["ok"]:  # a store not moved yet: its checks wait for the migration
+        memex_checks = [check for check in memex_checks if check[2] is None]
+    checks = [
+        ("memex layout", lambda: layout, None),
+        *memex_checks,
         ("notebooks", check_notebooks, no_folio),
         ("folio-sync", check_folio_sync, no_folio or no_systemd),
         ("user services", check_user_services, no_systemd),
