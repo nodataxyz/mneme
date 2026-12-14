@@ -110,12 +110,27 @@ cat >"$main_dir/session-j.jsonl" <<'JSONL'
 JSONL
 touch -d 2026-12-11T18:00:00Z "$main_dir/session-j.jsonl"
 
+# Session k: one message over two lines, its call then its text, the call unanswered:
+# a possible crash (the text is no answer calling nothing).
+cat >"$main_dir/session-k.jsonl" <<'JSONL'
+{"type":"user","uuid":"k1","timestamp":"2026-12-11T19:00:00Z","origin":{"kind":"human"},"message":{"content":"start"}}
+{"type":"assistant","uuid":"k2","timestamp":"2026-12-11T19:00:05Z","message":{"id":"msg_k","content":[{"type":"tool_use","id":"k3","name":"Bash","input":{"command":"sleep 1"}}]}}
+{"type":"assistant","uuid":"k4","timestamp":"2026-12-11T19:00:06Z","message":{"id":"msg_k","content":[{"type":"text","text":"running it"}]}}
+JSONL
+touch -d 2026-12-11T20:00:00Z "$main_dir/session-k.jsonl"
+
 # Session e: before the week and after it, nothing in it: not one of its sessions.
 cat >"$main_dir/session-e.jsonl" <<'JSONL'
 {"type":"user","uuid":"e1","timestamp":"2026-12-01T09:00:00Z","origin":{"kind":"human"},"message":{"content":"before"}}
 {"type":"user","uuid":"e2","timestamp":"2026-12-15T09:00:00Z","origin":{"kind":"human"},"message":{"content":"after"}}
 JSONL
 touch -d 2026-12-15T10:00:00Z "$main_dir/session-e.jsonl"
+# Its subagent worked in the week: no session of the week either, with --subagents.
+mkdir -p "$main_dir/session-e/subagents"
+cat >"$main_dir/session-e/subagents/agent-2.jsonl" <<'JSONL'
+{"type":"assistant","uuid":"e3","timestamp":"2026-12-10T10:05:00Z","message":{"content":[{"type":"tool_use","id":"e4","name":"Bash","input":{"command":"cat gone"}}]}}
+{"type":"user","uuid":"e5","timestamp":"2026-12-10T10:05:01Z","message":{"content":[{"type":"tool_result","tool_use_id":"e4","is_error":true,"content":"Exit code 1"}]}}
+JSONL
 
 failures=0
 check() {  # check <description> <expected> <actual>
@@ -144,6 +159,7 @@ check "unanswered mid-session, clean end: no crash" 0 "$(count "$out" '.kind == 
 check "ends on an unanswered call: a possible crash" 1 "$(count "$out" '.kind == "possible_crash" and .session == "session-f"')"
 check "unanswered, then an answer calling nothing: no crash" 0 "$(count "$out" '.kind == "possible_crash" and .session == "session-g"')"
 check "unanswered, then a turn end: no crash" 0 "$(count "$out" '.kind == "possible_crash" and .session == "session-h"')"
+check "a message's text after its own unanswered call: a possible crash" 1 "$(count "$out" '.kind == "possible_crash" and .session == "session-k"')"
 check "pending, a prompt queued meanwhile: a possible crash" 1 "$(count "$out" '.kind == "possible_crash" and .session == "session-i"')"
 check "unanswered mid-session still recorded" 1 "$(count "$out" '.kind == "unanswered_call" and .session == "session-d"')"
 check "a prompt with an image is one" 1 "$(count "$out" '.kind == "prompt" and .session == "session-j"')"
@@ -158,13 +174,28 @@ check "no command text or body" 0 "$(cat "$out"/*.jsonl | grep -c -e COMMANDMARK
 
 "$SCRIPTS/extract.py" --since 2026-12-07 --until 2026-12-13 --subagents --out "$out" 2>/dev/null
 check "--subagents adds them" 1 "$(count "$out" '.agent == "sub" and .category == "exit:missing_path"')"
+check "a subagent whose session is not the period's: left out" 0 \
+  "$(cat "$out"/*.jsonl | jq -c 'select(.session == "session-e")' | wc -l | tr -d ' ')"
 check "a subagent's task is no prompt" 0 "$(count "$out" '.agent == "sub" and (.kind == "prompt" or .kind == "correction_cue")')"
 check "harness block has its category" 1 "$(count "$out" '.category == "harness_blocked"')"
 check "here-string keeps later commands" 1 "$(count "$out" '.kind == "call" and .sig == "grep | git push"')"
 
+check "repo keys: any host by role, home's folders, scratch" ok "$(python3 -I -c '
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from extract import repo_key
+home = Path.home()
+assert repo_key(f"{home}/src/GitLab/owner/repo/deep") == "GitLab/owner/repo"
+assert repo_key(f"{home}/GitHub/owner/repo") == "GitHub/owner/repo"
+assert repo_key(f"{home}/scratch/topic/deep") == "scratch/topic"
+assert repo_key(f"{home}/ops/deep") == "ops"
+print("ok")
+' "$SCRIPTS")"
+
 summary=$(HOME=$REAL_HOME "$SCRIPTS/summarize.py" "$out")
 check "summary counts the week's main sessions" 1 \
-  "$(grep -c '^In the period: real main sessions: 7, .*human prompts: 9, tool calls: 12' <<<"$summary")"
+  "$(grep -c '^In the period: real main sessions: 8, .*human prompts: 10, tool calls: 13' <<<"$summary")"
 check "summary has the counts table" 1 "$(grep -c '^### Counts by kind and signature' <<<"$summary")"
 check "summary lists the flagged spots" 1 "$(grep -c '^### Flagged spots' <<<"$summary")"
 

@@ -530,8 +530,10 @@ is a proposal for the user.
   then judges only the flagged spots, through `spot.py`, and joins the log:
   `found` as blocker candidates, `decided` to skip what is settled, `topic` to
   group sessions. The knowledge store is not read.
-- **Scope.** Main transcripts by default; `--subagents` adds subagents (most of the
-  bytes, little of the friction). Files last modified before the week are not
+- **Scope.** Main transcripts by default; `--subagents` adds the subagents of the
+  week's sessions (most of the bytes, little of the friction). Sessions are keyed by
+  folder as memex's `home_key` keys them (`<Host>/<owner>/<repo>`, any host by
+  role). Files last modified before the week are not
   opened, so a run stays flat as transcripts accumulate. Sessions started under
   `~/tmp` or `/tmp`, or (the older rule) in any `tmp/` folder, are tests and left
   out; sessions started by another one with at most two prompts are listed as
