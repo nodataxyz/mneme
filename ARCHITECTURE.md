@@ -13,7 +13,7 @@ nothing changes without the user's approval. See `README.md`.
 ## Model
 
 ```
-Claude transcripts   raw, append-only, the only source of truth
+Claude transcripts   raw, append-only, the source until deleted (Retention)
   └─► log            episodic: what happened, per session          (derived)
         └─► knowledge  semantic: linked facts inferred from the log  (derived)
 
@@ -72,7 +72,7 @@ notebooks and no memory enables `memo` only.
 
 - **One write pipeline**: transcript → log entry → knowledge update. Log entries
   are written at session end and compaction; the daily sweep logs what was missed,
-  files the log's new facts into knowledge, then backs everything up (see Backup).
+  files the log's new facts into knowledge, then backs the stores up (see Backup).
 - **One search backend**: `log` searches the log, then raw transcripts.
   `knowledge find` searches the store first, then calls the same backend.
 - **note → knowledge**: no direct path. A note's findings reach knowledge only
@@ -130,7 +130,7 @@ skills/log/
   scripts/write.sh    writer: one entry for a transcript's unlogged lines
   scripts/extract.sh  deterministic digest of a transcript part
   scripts/sweep.sh    catch-up: every transcript idle an hour or more
-  scripts/backup.sh   encrypted backup of transcripts, log and knowledge
+  scripts/backup.sh   encrypted backup of log, knowledge, retro and auto memory
   scripts/logged-line.sh  last line already covered, per session
   scripts/common.sh   shared paths, PATH and detach (log and knowledge scripts)
   write-prompt.md     instructions for the writer's model run
@@ -534,18 +534,18 @@ is a proposal for the user.
 
 ## Backup
 
-Transcripts are the only source of truth and live on one host. The log and
-knowledge can be rebuilt from them, but only through model runs, and not
-identically. The sweep backs them up with retro's reports, encrypted, after
-filing knowledge.
+Transcripts live on one host and expire (Retention). The log and knowledge can be
+rebuilt from them only while they last, through model runs, and not identically.
+The sweep backs up the stores, encrypted, after filing knowledge.
 
-- **What**: `~/.claude/projects` (transcripts, subagent runs, auto memory),
-  `~/memex/log`, `~/memex/knowledge` with its git history, and `~/memex/retro`
-  (the reports outlive the transcripts they count). folio's stores are not in
-  it: their remotes are their backup, and `memo` works without `memex`.
-- **How**: `log/scripts/backup.sh` packs the files changed since the last success
-  (by ctime), compresses them with `zstd` and encrypts them with `age`, on the
-  host. The archive is committed to a git clone as `<host>/<UTC time>.tar.zst.age`
+- **What**: `~/memex/log`, `~/memex/knowledge` with its git history,
+  `~/memex/retro` (the reports outlive the transcripts they count) and Claude
+  Code's auto memory (`~/.claude/projects/*/memory`). Not the transcripts: one
+  host's grew the backup by 98 MB in 15 days. folio's stores are not in it: their
+  remotes are their backup, and `memo` works without `memex`.
+- **How**: `log/scripts/backup.sh` packs, in full, the files changed since the
+  last success (by ctime), compresses them with `zstd` and encrypts them with
+  `age`, on the host. The archive is committed to a git clone as `<host>/<UTC time>.tar.zst.age`
   and pushed. Outside the host only dates and sizes are visible: paths, which name
   clients, are inside the encryption.
 - **Keys**: encrypting needs public keys only, so the secret key can stay off the
@@ -556,8 +556,6 @@ filing knowledge.
   `MEMEX_BACKUP_RECIPIENTS` (an age recipients file: `age1…` or `ssh-ed25519`
   lines), set in Claude Code's `env` settings so hooks see them. Unset: no backup,
   and the run log says so.
-- **Incremental**: a transcript still growing is packed again in full each day;
-  compression keeps that cheap (62 MB of transcripts → 5 MB).
 - **Failures**: the marker `~/.cache/memex/log/last-backup` advances only after a
   push, so a failed run is retried whole the next day. A run cut short (a
   shutdown) is finished by the next one: it deletes a half-written `.partial`,
@@ -579,7 +577,8 @@ filing knowledge.
   `log/` and `knowledge/` at the home's root, or the knowledge store itself at
   `memex/`. The archives after the move hold every store again under
   `memex/{log,knowledge,retro}`: once all are restored, delete `~/log`,
-  `~/knowledge` and everything else in `~/memex`.
+  `~/knowledge` and everything else in `~/memex`. Archives from before 2026-12-14
+  also hold transcripts, restored into `~/.claude/projects`.
 
 ## Migration
 

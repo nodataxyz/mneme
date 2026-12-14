@@ -228,7 +228,7 @@ check "no owners: the section says so and reads nothing" \
   contains $'# Waiting on you\n- not set up: DEBRIEF_OWNERS is not set\n# Health'
 output=$(DEBRIEF_OWNERS='' MEMEX_BACKUP_DIR='' signed_out "$COLLECT" 2>&1) || true
 check "no backup setting: not set up" \
-  contains "- backup: not set up: no MEMEX_BACKUP_DIR, transcripts exist only on this host"
+  contains "- backup: not set up: no MEMEX_BACKUP_DIR, memex's stores and auto memory exist only on this host"
 rm -r "$HOME/memex/log" "$HOME/memex/knowledge"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
 check "memex absent: not set up, not a failure" contains $'- backup: not set up: no memex log on this host\n- knowledge writes: not set up: no ~/memex/knowledge store\n- knowledge proposals: not set up: no ~/memex/knowledge store'

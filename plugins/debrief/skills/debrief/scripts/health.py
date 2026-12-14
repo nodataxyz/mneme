@@ -62,7 +62,9 @@ def run_command(command: list[str], cwd: Path | None = None) -> tuple[bool, str,
 def check_backup() -> list[str]:
     """The age of memex's last pushed backup."""
     if not os.environ.get("MEMEX_BACKUP_DIR"):
-        return ["not set up: no MEMEX_BACKUP_DIR, transcripts exist only on this host"]
+        return [
+            "not set up: no MEMEX_BACKUP_DIR, memex's stores and auto memory exist only on this host"
+        ]
     if not LAST_BACKUP_FILE.exists():
         return [f"no success yet, see {RUN_LOG}"]
     age_days = int((time.time() - LAST_BACKUP_FILE.stat().st_mtime) // SECONDS_PER_DAY)

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Encrypted backup of the transcripts (mneme's raw source), the log and knowledge
-# (rebuildable, but only through model runs) and retro's reports. Packs the files changed since the
-# last backup into one archive, compresses it and encrypts it to the configured
-# age recipients on this machine, then commits and pushes it to the backup clone
-# as <host>/<UTC time>.tar.zst.age. Only the date and size are visible outside:
-# file names are inside the encryption. Encrypting needs public keys only.
+# Encrypted backup of memex's stores (log, knowledge, retro) and Claude Code's auto
+# memory; what and why: ARCHITECTURE.md > Backup. Packs the files changed since the
+# last backup into one archive, compresses it and encrypts it to the configured age
+# recipients on this machine, then commits and pushes it to the backup clone as
+# <host>/<UTC time>.tar.zst.age. Only the date and size are visible outside: file
+# names are inside the encryption. Encrypting needs public keys only.
 # Run by the sweep. Restore: ARCHITECTURE.md > Backup.
 # Usage: backup.sh
 set -euo pipefail
@@ -46,7 +46,8 @@ recover_interrupted_run() {
 
 # Archive paths are relative to $HOME, so a restore works under any home.
 sources=()
-for dir in "$TRANSCRIPTS_DIR" "$MEMEX_DIR"; do
+# Auto memory lives beside the transcripts, one folder per project.
+for dir in "$MEMEX_DIR" "$TRANSCRIPTS_DIR"/*/memory; do
   [[ -d $dir ]] || continue
   [[ $dir == "$HOME"/* ]] || fail "$dir is outside $HOME"
   sources+=("${dir#"$HOME"/}")
@@ -79,8 +80,8 @@ if [[ ! -s $file_list ]]; then
   exit 0
 fi
 
-# A live transcript grows while it is read: tar then exits 1, which is fine, since
-# the next run packs the file again. Any other failure stops the backup.
+# A file written while it is read (a log entry, a memory) makes tar exit 1, which
+# is fine, since the next run packs the file again. Any other failure stops the backup.
 pack() {
   tar -C "$HOME" --null -T "$file_list" --ignore-failed-read \
     --warning=no-file-changed -cf - || (($? == 1))
