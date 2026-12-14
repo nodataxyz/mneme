@@ -407,7 +407,7 @@ history records them.
   with a tag), and tasks (`TODO.md` items: tagged with a deliverable, or the project's
   ongoing work). A task may work for another project's deliverable in the same store.
   Projects are computed, not listed: debrief finds them in the store, with their
-  activity, goal and order (nearest deadline, then latest activity); `PROJECTS.md`
+  activity and order (nearest deadline, then latest activity); `PROJECTS.md`
   holds only what no data shows: deliverables and deadlines, recorded by the session
   that hears them, and pauses and Done, on the user's word.
 - When adding an item, the user may name an existing note to link. todo never
@@ -445,7 +445,8 @@ knowledge is derived. `folio check` flags only folders there.
 
 One read-only report on where dixie stands. On the machine, one screen by default:
 Projects, Needs you (the top of Waiting on you, and open knowledge proposals), At
-risk (with Health's other problems), Running; `detail`, or one repository, gives Done instead of Projects and At risk.
+risk (with Health's other problems), Running; `detail`, or one repository, gives
+Done instead of Projects and At risk.
 One script, `skills/debrief/scripts/collect.py`, prints the sections as a compact
 dump; the skill turns it into the report.
 
@@ -461,7 +462,7 @@ skills/debrief/
 
 | Section | What | Sources |
 |---|---|---|
-| Projects | per owner: its projects (notebooks, `#project` notes) listed Active or active in 30 days, nearest deadline first, then latest activity (a clone's commits and sessions, else its notebook's edits; calendar days); goal, what moved in the period, open items, deliverables with days left and open tasks; the quiet and the paused on one line | the notebook stores, `PROJECTS.md`, `TODO.md`, git (branches; bots and the stash left out), transcripts' folders |
+| Projects | per owner: its projects (notebooks, `#project` notes) listed Active or active in 30 days, one line per group of last work (today, this week, older with its age: a clone's commits and sessions, else its notebook's edits; calendar days), nearest deadline first, then latest activity; names with open items and due dates; deliverables with days left and open tasks; the quiet and the paused on one line | the notebook stores, `PROJECTS.md`, `TODO.md`, git (branches; bots and the stash left out), transcripts' folders |
 | At risk | deliverables due within 7 days with open tasks, past-due projects, deliverables and items, projects listed Active quiet for 7 days, a workflow's failed latest run on a shown project's default branch, `PROJECTS.md` lines naming no home | the same, `gh run list` |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
 | Running | live sessions: folder, kind, status, tmux pane, ages, latest recap | `claude agents --json`, the process tree, transcripts |
@@ -474,8 +475,8 @@ skills/debrief/
   machine is. A repository's report limits Done, Running (sessions in its clone)
   and Waiting on you (its GitHub repositories, its notebook) to it, and has no
   Health: dixie's stores are the machine's. The period (default today) applies
-  to Done and to what moved in Projects; the rest is the state now. No session scope: Claude Code's recap
-  covers one session.
+  to Done only, so on the machine a period gives the detail; the rest is the state
+  now. No session scope: Claude Code's recap covers one session.
 - **Separation**: inside a clone, `/debrief` covers that clone only; the
   machine or another repository is refused there, so one owner's session never
   sees another owner's work. The machine's report shows every owner at once:

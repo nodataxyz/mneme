@@ -82,8 +82,8 @@ exit 2, relay its message and stop: it names the command to run (`/todo init`,
 An owner's projects are computed, not listed by hand: every notebook folder of its
 notebook store (a repository, a tool) and every reference note `<name>.md` tagged
 `#project` at the store's root (a project with no folder: a client's, a research
-project; written with `/note reference <name>`). `/debrief` finds them, their activity,
-goal (the repository's README) and order (nearest deadline, then latest activity).
+project; written with `/note reference <name>`). `/debrief` finds them, their activity
+and order (nearest deadline, then latest activity), and shows them by name.
 
 `PROJECTS.md`, at the root of the store (`projects` commands default to the store
 holding the current folder's notebook; a local `notes/` has none), holds only what no
@@ -107,9 +107,9 @@ data shows. One file per owner: owners stay separate.
 ```
 
 - `- <name>`, the name of the project's home (its notebook folder or its reference
-  note), then optionally `: <goal>` when the README's first sentence (or the note's)
-  does not say it. A project has a line only to carry what follows; the others need
-  none.
+  note), then optionally `: <goal>`, for the sessions that read this file (under
+  `Paused`: what it waits for, which `/debrief` shows). A project has a line only to
+  carry what follows; the others need none.
 - **Deliverables**: an outcome for someone, by a date, with its own tasks; indented
   under its project (`- <tag>: <outcome>`, the tag in lowercase letters, digits and
   `-`, unique in the file), with an optional due date. A finished deliverable is

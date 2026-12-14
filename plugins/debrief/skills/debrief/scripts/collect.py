@@ -14,7 +14,7 @@ Usage: collect.py [machine|<repository>] [period] [detail] [--session <id>]
                 or YYYY-MM-DD to YYYY-MM-DD (both days included)
 --session marks the calling session in Running.
 A repository's report: Done, Running, Waiting on you. The period applies to
-Done and to what moved in Projects. Scopes and
+Done only: on the machine, a period gives the detail. Scopes and
 the separation rule: ARCHITECTURE.md, debrief. Waiting on you (waiting.py) and
 Health (health.py) have their sources in their own docstrings.
 
@@ -685,20 +685,19 @@ def render_done(
 
 def collect(argv: list[str]) -> str:
     target, period_words, session_id, is_detail = parse_args(argv)
+    is_detail = is_detail or bool(period_words)  # the period is Done's only
     root = select_root(target)
     window = parse_period(period_words, date.today())
-    groups: dict[Path | None, list[Session]] = group_by_repo(read_sessions(window))
     names = read_github_names(root)  # None: every repository
-    if root:
-        groups = {root: groups.get(root, [])}  # its sessions only, or none
-    sessions_by_clone = {root: len(found) for root, found in groups.items() if root}
+    if root or is_detail:
+        groups: dict[Path | None, list[Session]] = group_by_repo(read_sessions(window))
+        if root:
+            groups = {root: groups.get(root, [])}  # its sessions only, or none
+        first = ("# Done", lambda: render_done(root, names, window, groups))
+    else:
+        first = ("# Projects", collect_projects)
     sections = [
-        ("# Done", lambda: render_done(root, names, window, groups))
-        if root or is_detail
-        else (
-            "# Projects",
-            lambda: collect_projects(window.start, window.end, sessions_by_clone),
-        ),
+        first,
         ("# Running", lambda: render_live_sessions(session_id, root)),
         ("# Waiting on you", lambda: collect_waiting(root, names or set())),
     ]
