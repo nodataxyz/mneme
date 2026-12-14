@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Print a JSON digest of lines FROM..TO of a Claude Code transcript: the
-# user's prompts, dixie's replies, the commits, issues and memory notes that an
+# user's prompts (typed ones, see ARCHITECTURE.md, Typed prompts, and a `claude -p`
+# run's), dixie's replies, the commits, issues and memory notes that an
 # entry may link, and the facts the user asked knowledge to remember. Deterministic;
 # the model only summarises it.
 # Usage: extract.sh <transcript.jsonl> <from_line> <to_line>
@@ -25,9 +26,10 @@ messages_json=$(transcript_part | jq -R -s --argjson max "$MAX_TEXT_CHARS" \
       start: ($records | map(.timestamp // empty) | first),
       end: ($records | map(.timestamp // empty) | last),
       messages: [$records[]
-        | if .type == "user" and (.message.content | type) == "string"
-             and (.origin.kind == "human" or .promptSource == "sdk") then
-            {t: .timestamp, who: "user", text: .message.content[:$max]}
+        | if .type == "user" and (.origin.kind == "human" or .promptSource == "sdk") then
+            {t: .timestamp, who: "user", text: (.message.content
+              | if type == "string" then . else map(select(.type == "text") | .text) | join("\n") end
+              )[:$max]}
           elif .type == "attachment" and .attachment.type == "queued_command"
              and .attachment.origin.kind == "human" then
             {t: .timestamp, who: "user", text: (.attachment.prompt | tostring)[:$max]}

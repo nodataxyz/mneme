@@ -422,6 +422,29 @@ def result_text(content) -> str:
     return " ".join(x.get("text", "") for x in content or [] if isinstance(x, dict))
 
 
+def is_typed_prompt(r: dict) -> bool:
+    """A prompt the user typed (ARCHITECTURE.md, Typed prompts): a user record, or one
+    queued while Claude worked, from a human; not a `claude -p` run's."""
+    if r.get("type") == "attachment":
+        r = r.get("attachment") or {}
+        if r.get("type") != "queued_command":
+            return False
+    elif r.get("type") != "user" or r.get("promptSource") == "sdk":
+        return False
+    return (r.get("origin") or {}).get("kind") == "human"
+
+
+def text_blocks(content) -> str:
+    """A prompt's text: the string, or its text blocks (an image beside them)."""
+    if isinstance(content, str):
+        return content
+    return "\n".join(
+        x.get("text", "")
+        for x in content or []
+        if isinstance(x, dict) and x.get("type") == "text"
+    )
+
+
 def interrupt_category(text: str) -> str | None:
     """`tool_use` or `turn` for the harness's interrupt marker, else None."""
     if not text.startswith("[Request interrupted"):
@@ -533,10 +556,7 @@ def extract_file(
                     target=ext,
                     sig=",".join(codes) or None,
                 )
-            elif (
-                a.get("type") == "queued_command"
-                and (a.get("origin") or {}).get("kind") == "human"
-            ):
+            elif agent == "main" and is_typed_prompt(r):
                 m["human_prompts"] += 1
                 emit("prompt", ts, n)
         elif typ == "assistant":
@@ -584,24 +604,9 @@ def extract_file(
                     name = redact(str(sender.get("name") or "?"), 60)
                     emit("peer", ts, n, category=scheme, target=name)
                 continue
-            if isinstance(content, str):
-                # A subagent's prompts come from its parent, not from the user.
-                human = agent == "main" and (
-                    origin == "human"
-                    or (
-                        origin is None
-                        and not r.get("isMeta")
-                        and r.get("promptSource") != "system"
-                    )
-                )
-                if cat := interrupt_category(content):
-                    emit("interrupt", ts, n, category=cat)
-                    last_interrupt = ts
-                    continue
-                if not human or origin == "task-notification":
-                    continue
-                if content.lstrip().startswith("<") and "<command-name>" not in content:
-                    continue  # system wrappers (local command output, reminders)
+            # A subagent's prompts come from its parent, not from the user.
+            if agent == "main" and is_typed_prompt(r):
+                text = text_blocks(content)
                 m["human_prompts"] += 1
                 last_turn_line = n
                 emit("prompt", ts, n)
@@ -619,11 +624,11 @@ def extract_file(
                         category="after_question" if asked else "idle_turn_end",
                         value=gap,
                     )
-                for c in COMMAND_RE.findall(content):
+                for c in COMMAND_RE.findall(text):
                     emit("command", ts, n, skill=c.strip())
-                body = re.sub(r"<[^>]+>[\s\S]*?</[^>]+>", "", content).strip()
+                body = re.sub(r"<[^>]+>[\s\S]*?</[^>]+>", "", text).strip()
                 cue = CORRECTION_RE.match(body)
-                if cue and "<command-name>" not in content:
+                if cue and "<command-name>" not in text:
                     emit("correction_cue", ts, n, category=cue.group(1).lower().strip())
                 elif (
                     last_interrupt and (ms_between(last_interrupt, ts) or 1e9) < 300_000
@@ -631,6 +636,14 @@ def extract_file(
                     emit("correction_cue", ts, n, category="prompt_after_interrupt")
                 last_interrupt = None
                 turn_open = True
+                continue
+            if isinstance(content, str):
+                if cat := interrupt_category(content):
+                    emit("interrupt", ts, n, category=cat)
+                    last_interrupt = ts
+                elif not r.get("isMeta"):  # a built-in command (/clear): no prompt
+                    for c in COMMAND_RE.findall(content):
+                        emit("command", ts, n, skill=c.strip())
                 continue
             for part in content or []:
                 if part.get("type") == "text" and (

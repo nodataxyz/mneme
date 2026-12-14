@@ -76,6 +76,19 @@ expect "commit repos" \
   "$("$SCRIPTS/log/scripts/extract.sh" "$transcript" 1 2 | jq -r '[.commits[].repo] | unique | join(" ")')" \
   "GitHub/beside/repo GitHub/byrole/repo"
 
+# The digest's prompts: typed ones (text beside an image, one queued while Claude
+# worked) and a `claude -p` run's; not a tool result or another session's message.
+cat >"$HOME/prompts.jsonl" <<'JSONL'
+{"type":"user","origin":{"kind":"human"},"message":{"content":[{"type":"image"},{"type":"text","text":"look"}]}}
+{"type":"attachment","attachment":{"type":"queued_command","prompt":"also this","origin":{"kind":"human"}}}
+{"type":"user","origin":{"kind":"human"},"promptSource":"sdk","message":{"content":"scripted"}}
+{"type":"user","message":{"content":[{"type":"tool_result","content":"a result"}]}}
+{"type":"user","origin":{"kind":"peer"},"message":{"content":"a peer's message"}}
+JSONL
+expect "prompts" \
+  "$("$SCRIPTS/log/scripts/extract.sh" "$HOME/prompts.jsonl" 1 5 | jq -r '[.messages[] | select(.who == "user") | .text] | join(", ")')" \
+  "look, also this, scripted"
+
 # A home holding clones in one layout only still yields a digest.
 rm -rf "$HOME/GitHub"
 expect "commit repos, ~/src only" \

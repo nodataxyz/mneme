@@ -21,7 +21,8 @@ Health (health.py) have their sources in their own docstrings.
 Sources of Done and Running, read-only:
   - Claude Code transcripts (~/.claude/projects): the user's prompts, the
     final reply of each turn, recaps (away summaries) and session titles.
-    Sessions without a typed prompt (`claude -p`, SDK runs), shorter than
+    Sessions without a typed prompt (ARCHITECTURE.md, Typed prompts: not
+    `claude -p` or SDK runs), shorter than
     SHORT_SESSION in the period, or started under /tmp or ~/tmp (tests) are
     left out.
   - git: the user's commits (their user.email) on all branches, plus the
@@ -211,9 +212,22 @@ def prompt_text(content: str | list) -> str:
 
 
 def is_typed_prompt(record: dict) -> bool:
-    """A prompt the user wrote, not a tool result or harness message."""
-    origin = record.get("origin") or {}
-    return record.get("type") == "user" and origin.get("kind") == "human"
+    """A prompt the user typed (ARCHITECTURE.md, Typed prompts): a user record, or one
+    queued while Claude worked, from a human; not a `claude -p` run's."""
+    if record.get("type") == "attachment":
+        record = record.get("attachment") or {}
+        if record.get("type") != "queued_command":
+            return False
+    elif record.get("type") != "user" or record.get("promptSource") == "sdk":
+        return False
+    return (record.get("origin") or {}).get("kind") == "human"
+
+
+def typed_content(record: dict) -> str | list:
+    """A typed prompt's content: a string, or blocks (text beside an image)."""
+    if record.get("type") == "attachment":
+        return record["attachment"].get("prompt", "")
+    return (record.get("message") or {}).get("content", "")
 
 
 def read_records(path: Path) -> Iterable[dict]:
@@ -255,7 +269,7 @@ def read_session(path: Path, window: Window | None) -> Session:
         message = record.get("message") or {}
         if is_prompt:
             end_turn()
-            text = prompt_text(message.get("content", ""))
+            text = prompt_text(typed_content(record))
             session.turns.append(f"you: {clip(text, PROMPT_CHARS)}")
         elif kind == "assistant":
             text = join_text_blocks(message.get("content", ""))

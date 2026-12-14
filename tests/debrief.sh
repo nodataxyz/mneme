@@ -359,6 +359,27 @@ check "at risk: a committed project gone quiet" contains "- nodataxyz/client-x: 
 check "at risk: a quiet project nobody committed to is not" screen_lacks "nodataxyz/old:"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
 check "projects: no owners, not set up" contains $'# Projects\n- not set up: DEBRIEF_OWNERS is not set'
+check "sessions: typed prompts, with an image or queued; not a claude -p run's" python3 -I -c '
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from collect import read_session
+human = {"kind": "human"}
+records = [
+    {"type": "user", "origin": human, "timestamp": "2026-01-01T10:00:00Z",
+     "message": {"content": [{"type": "image"}, {"type": "text", "text": "look"}]}},
+    {"type": "attachment", "timestamp": "2026-01-01T10:01:00Z",
+     "attachment": {"type": "queued_command", "prompt": "also this", "origin": human}},
+    {"type": "user", "origin": human, "promptSource": "sdk",
+     "timestamp": "2026-01-01T10:02:00Z", "message": {"content": "scripted"}},
+]
+path = Path.home() / "session.jsonl"  # the test home, removed at exit
+path.write_text("\n".join(json.dumps(record) for record in records))
+turns = read_session(path, None).turns
+assert turns == ["you: look", "you: also this"], turns
+path.write_text(json.dumps(records[2]))
+assert not read_session(path, None).is_interactive, "a claude -p run"
+' "$(dirname "$COLLECT")"
 check "sessions: short and test runs left out" python3 -I -c '
 import sys
 from datetime import datetime, timedelta

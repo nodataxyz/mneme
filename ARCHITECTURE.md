@@ -96,6 +96,13 @@ notebooks and no memory enables `memo` only.
   `~/notes/<owner>/notebooks` is named `notes/<owner>/notebooks` in the log (accepted).
 - **Scope from the working directory**: for knowledge, the owner of a clone is the
   scope; scratch topics (`~/scratch/<topic>`) and home are global.
+- **Typed prompts**: what the user typed to Claude is a `user` record whose
+  `origin.kind` is `human`, its content a string or blocks (text beside an image),
+  or a `queued_command` attachment of that origin (a prompt sent while Claude
+  worked, shown to it mid-turn). A `promptSource` of `sdk` marks a `claude -p`
+  run's prompt, and a built-in command (`/clear`) has no origin: neither is typed.
+  log, debrief and retro read them so; log also keeps a `claude -p` run's prompts,
+  since it logs those sessions.
 - **Links**: `[[wikilinks]]` by basename, checked with `wkref`.
 - **Provenance**: dated entries carry `YYYY-MM-DD · host`.
 - **One writer per store per host**, under a lock. Readers are unlimited.

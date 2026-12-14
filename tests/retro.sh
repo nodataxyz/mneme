@@ -22,8 +22,8 @@ mkdir -p "$main_dir/session-a/subagents" "$projects/-tmp-probe"
 # Session a: a prompt before the week, then the week's events. Commands and message
 # bodies carry markers that must never reach the output.
 cat >"$main_dir/session-a.jsonl" <<JSONL
-{"type":"user","uuid":"a1","timestamp":"2026-12-01T09:00:00Z","cwd":"$HOME/src/GitHub/owner/repo","message":{"content":"a prompt before the week"}}
-{"type":"user","uuid":"a2","timestamp":"2026-12-10T10:00:00Z","message":{"content":"a prompt in the week"}}
+{"type":"user","uuid":"a1","timestamp":"2026-12-01T09:00:00Z","cwd":"$HOME/src/GitHub/owner/repo","origin":{"kind":"human"},"message":{"content":"a prompt before the week"}}
+{"type":"user","uuid":"a2","timestamp":"2026-12-10T10:00:00Z","origin":{"kind":"human"},"message":{"content":"a prompt in the week"}}
 {"type":"assistant","uuid":"a3","timestamp":"2026-12-10T10:00:05Z","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"pkill -f COMMANDMARKER"}}]}}
 {"type":"user","uuid":"a4","timestamp":"2026-12-10T10:00:06Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"Exit code 144"}]}}
 {"type":"assistant","uuid":"a5","timestamp":"2026-12-10T10:01:00Z","message":{"content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"git diff --bogus"}}]}}
@@ -37,7 +37,7 @@ cat >"$main_dir/session-a.jsonl" <<JSONL
 {"type":"user","uuid":"a13","timestamp":"2026-12-12T11:02:00Z","isMeta":true,"origin":{"kind":"peer","from":"a6f7","senderTaskId":"a6f7","body":"BODYMARKER"},"message":{"content":"BODYMARKER"}}
 {"type":"assistant","uuid":"a15","timestamp":"2026-12-12T12:00:00Z","message":{"content":[{"type":"tool_use","id":"t5","name":"Bash","input":{"command":"grep x <<< word\ngit push"}}]}}
 {"type":"user","uuid":"a16","timestamp":"2026-12-12T12:00:01Z","message":{"content":[{"type":"tool_result","tool_use_id":"t5","is_error":true,"content":"<tool_use_error>Blocked: sleep 60 followed by gh</tool_use_error>"}]}}
-{"type":"user","uuid":"a14","timestamp":"2026-12-14T09:00:00Z","message":{"content":"a prompt after the week"}}
+{"type":"user","uuid":"a14","timestamp":"2026-12-14T09:00:00Z","origin":{"kind":"human"},"message":{"content":"a prompt after the week"}}
 JSONL
 
 cat >"$main_dir/session-a/subagents/agent-1.jsonl" <<'JSONL'
@@ -48,20 +48,20 @@ JSONL
 
 # Session b: events in the week, but last modified before it: never opened.
 cat >"$main_dir/session-b.jsonl" <<'JSONL'
-{"type":"user","uuid":"b1","timestamp":"2026-12-10T10:00:00Z","message":{"content":"never read"}}
+{"type":"user","uuid":"b1","timestamp":"2026-12-10T10:00:00Z","origin":{"kind":"human"},"message":{"content":"never read"}}
 JSONL
 touch -d 2026-12-01T00:00:00Z "$main_dir/session-b.jsonl"
 
 # Session c: started under /tmp, a test session.
 cat >"$projects/-tmp-probe/session-c.jsonl" <<'JSONL'
-{"type":"user","uuid":"c1","timestamp":"2026-12-10T10:00:00Z","cwd":"/tmp/probe","message":{"content":"a test prompt"}}
+{"type":"user","uuid":"c1","timestamp":"2026-12-10T10:00:00Z","cwd":"/tmp/probe","origin":{"kind":"human"},"message":{"content":"a test prompt"}}
 JSONL
 
 # Session d: a call left unanswered mid-week, then a clean end: no crash.
 cat >"$main_dir/session-d.jsonl" <<'JSONL'
-{"type":"user","uuid":"d1","timestamp":"2026-12-10T09:00:00Z","message":{"content":"start"}}
+{"type":"user","uuid":"d1","timestamp":"2026-12-10T09:00:00Z","origin":{"kind":"human"},"message":{"content":"start"}}
 {"type":"assistant","uuid":"d2","timestamp":"2026-12-10T09:00:05Z","message":{"content":[{"type":"tool_use","id":"d3","name":"Bash","input":{"command":"sleep 1"}}]}}
-{"type":"user","uuid":"d4","timestamp":"2026-12-10T09:05:00Z","message":{"content":"carry on"}}
+{"type":"user","uuid":"d4","timestamp":"2026-12-10T09:05:00Z","origin":{"kind":"human"},"message":{"content":"carry on"}}
 {"type":"assistant","uuid":"d5","timestamp":"2026-12-10T09:05:05Z","message":{"content":[{"type":"text","text":"done"}]}}
 JSONL
 touch -d 2026-12-10T10:00:00Z "$main_dir/session-d.jsonl"
@@ -69,7 +69,7 @@ touch -d 2026-12-10T10:00:00Z "$main_dir/session-d.jsonl"
 # Session f: ends with a call unanswered, after another call's result and a notification:
 # a possible crash.
 cat >"$main_dir/session-f.jsonl" <<'JSONL'
-{"type":"user","uuid":"f1","timestamp":"2026-12-11T09:00:00Z","message":{"content":"start"}}
+{"type":"user","uuid":"f1","timestamp":"2026-12-11T09:00:00Z","origin":{"kind":"human"},"message":{"content":"start"}}
 {"type":"assistant","uuid":"f2","timestamp":"2026-12-11T09:00:05Z","message":{"content":[{"type":"tool_use","id":"f3","name":"Bash","input":{"command":"sleep 1"}}]}}
 {"type":"assistant","uuid":"f4","timestamp":"2026-12-11T09:00:06Z","message":{"content":[{"type":"tool_use","id":"f5","name":"Read","input":{"file_path":"x"}}]}}
 {"type":"user","uuid":"f6","timestamp":"2026-12-11T09:00:07Z","message":{"content":[{"type":"tool_result","tool_use_id":"f5","content":"x"}]}}
@@ -79,7 +79,7 @@ touch -d 2026-12-11T10:00:00Z "$main_dir/session-f.jsonl"
 
 # Session g: a call unanswered, then an answer calling nothing (no turn_duration): no crash.
 cat >"$main_dir/session-g.jsonl" <<'JSONL'
-{"type":"user","uuid":"g1","timestamp":"2026-12-11T11:00:00Z","message":{"content":"start"}}
+{"type":"user","uuid":"g1","timestamp":"2026-12-11T11:00:00Z","origin":{"kind":"human"},"message":{"content":"start"}}
 {"type":"assistant","uuid":"g2","timestamp":"2026-12-11T11:00:05Z","message":{"content":[{"type":"tool_use","id":"g3","name":"Bash","input":{"command":"sleep 1"}}]}}
 {"type":"assistant","uuid":"g4","timestamp":"2026-12-11T11:00:09Z","message":{"content":[{"type":"text","text":"done"}]}}
 JSONL
@@ -87,7 +87,7 @@ touch -d 2026-12-11T12:00:00Z "$main_dir/session-g.jsonl"
 
 # Session h: a call unanswered, then a turn end: no crash.
 cat >"$main_dir/session-h.jsonl" <<'JSONL'
-{"type":"user","uuid":"h1","timestamp":"2026-12-11T13:00:00Z","message":{"content":"start"}}
+{"type":"user","uuid":"h1","timestamp":"2026-12-11T13:00:00Z","origin":{"kind":"human"},"message":{"content":"start"}}
 {"type":"assistant","uuid":"h2","timestamp":"2026-12-11T13:00:05Z","message":{"content":[{"type":"tool_use","id":"h3","name":"Bash","input":{"command":"sleep 1"}}]}}
 {"type":"system","subtype":"turn_duration","uuid":"h4","timestamp":"2026-12-11T13:00:09Z"}
 JSONL
@@ -95,16 +95,25 @@ touch -d 2026-12-11T14:00:00Z "$main_dir/session-h.jsonl"
 
 # Session i: a call pending, a prompt queued meanwhile, then the end: a possible crash.
 cat >"$main_dir/session-i.jsonl" <<'JSONL'
-{"type":"user","uuid":"i1","timestamp":"2026-12-11T15:00:00Z","message":{"content":"start"}}
+{"type":"user","uuid":"i1","timestamp":"2026-12-11T15:00:00Z","origin":{"kind":"human"},"message":{"content":"start"}}
 {"type":"assistant","uuid":"i2","timestamp":"2026-12-11T15:00:05Z","message":{"content":[{"type":"tool_use","id":"i3","name":"Bash","input":{"command":"sleep 1"}}]}}
 {"type":"attachment","uuid":"i4","timestamp":"2026-12-11T15:00:07Z","attachment":{"type":"queued_command","prompt":"also this","origin":{"kind":"human"}}}
 JSONL
 touch -d 2026-12-11T16:00:00Z "$main_dir/session-i.jsonl"
 
+# Session j: a prompt with an image, a built-in command, a `claude -p` prompt: one typed
+# prompt.
+cat >"$main_dir/session-j.jsonl" <<'JSONL'
+{"type":"user","uuid":"j1","timestamp":"2026-12-11T17:00:00Z","origin":{"kind":"human"},"message":{"content":[{"type":"image","source":{}},{"type":"text","text":"what is this?"}]}}
+{"type":"user","uuid":"j2","timestamp":"2026-12-11T17:01:00Z","message":{"content":"<command-name>/clear</command-name>"}}
+{"type":"user","uuid":"j3","timestamp":"2026-12-11T17:02:00Z","origin":{"kind":"human"},"promptSource":"sdk","message":{"content":"a scripted prompt"}}
+JSONL
+touch -d 2026-12-11T18:00:00Z "$main_dir/session-j.jsonl"
+
 # Session e: before the week and after it, nothing in it: not one of its sessions.
 cat >"$main_dir/session-e.jsonl" <<'JSONL'
-{"type":"user","uuid":"e1","timestamp":"2026-12-01T09:00:00Z","message":{"content":"before"}}
-{"type":"user","uuid":"e2","timestamp":"2026-12-15T09:00:00Z","message":{"content":"after"}}
+{"type":"user","uuid":"e1","timestamp":"2026-12-01T09:00:00Z","origin":{"kind":"human"},"message":{"content":"before"}}
+{"type":"user","uuid":"e2","timestamp":"2026-12-15T09:00:00Z","origin":{"kind":"human"},"message":{"content":"after"}}
 JSONL
 touch -d 2026-12-15T10:00:00Z "$main_dir/session-e.jsonl"
 
@@ -137,6 +146,9 @@ check "unanswered, then an answer calling nothing: no crash" 0 "$(count "$out" '
 check "unanswered, then a turn end: no crash" 0 "$(count "$out" '.kind == "possible_crash" and .session == "session-h"')"
 check "pending, a prompt queued meanwhile: a possible crash" 1 "$(count "$out" '.kind == "possible_crash" and .session == "session-i"')"
 check "unanswered mid-session still recorded" 1 "$(count "$out" '.kind == "unanswered_call" and .session == "session-d"')"
+check "a prompt with an image is one" 1 "$(count "$out" '.kind == "prompt" and .session == "session-j"')"
+check "a built-in command is no prompt, still a command" clear \
+  "$(jq -r 'select(.kind == "command" and .session == "session-j") | .skill' "$out/records.jsonl")"
 check "idle in the week: no session" 0 "$(jq -c 'select(.session == "session-e")' "$out/sessions.jsonl" | wc -l | tr -d ' ')"
 check "a session in a clone is no test" null "$(jq -r 'select(.session == "session-a") | .test' "$out/sessions.jsonl")"
 check "old file not opened" 0 "$(jq -c 'select(.session == "session-b")' "$out/sessions.jsonl" | wc -l | tr -d ' ')"
@@ -152,7 +164,7 @@ check "here-string keeps later commands" 1 "$(count "$out" '.kind == "call" and 
 
 summary=$(HOME=$REAL_HOME "$SCRIPTS/summarize.py" "$out")
 check "summary counts the week's main sessions" 1 \
-  "$(grep -c '^In the period: real main sessions: 6, .*human prompts: 8, tool calls: 12' <<<"$summary")"
+  "$(grep -c '^In the period: real main sessions: 7, .*human prompts: 9, tool calls: 12' <<<"$summary")"
 check "summary has the counts table" 1 "$(grep -c '^### Counts by kind and signature' <<<"$summary")"
 check "summary lists the flagged spots" 1 "$(grep -c '^### Flagged spots' <<<"$summary")"
 
