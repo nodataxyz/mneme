@@ -8,6 +8,7 @@
 #        todo.sh projects init  [file]    create a PROJECTS.md from the template
 #        todo.sh projects check [file]    check its format, list what needs acting on
 #                                         (both lists: the skill's SKILL.md)
+#        todo.sh projects tasks <tag> [file]  list the store's open tasks tagged [<tag>]
 #
 # A TODO.md [file] defaults to TODO.md in the current folder's folio notebook. init
 # creates the notebook when the folder has none: in the owner's notebooks/ store
@@ -199,6 +200,26 @@ find_unknown_tags() {
   done
 }
 
+# Prints "<tag>\t<TODO.md>:<line>\t<item>" for each open item tagged with a deliverable in
+# the managed TODO.md files of store $1.
+list_tagged_tasks() {
+  local todo_file line line_number body
+  for todo_file in "$1"/*/TODO.md; do
+    if [[ ! -f $todo_file ]] || ! is_managed "$todo_file"; then
+      continue
+    fi
+    line_number=0
+    while IFS= read -r line || [[ -n $line ]]; do
+      line_number=$((line_number + 1))
+      [[ $line == "- [ ] "* ]] || continue
+      body=${line:6}
+      body=${body#[?!] }
+      [[ ! $body =~ ^\[($TAG)\]\  ]] ||
+        printf '%s\t%s:%s\t%s\n' "${BASH_REMATCH[1]}" "$todo_file" "$line_number" "${line:6}"
+    done <"$todo_file"
+  done
+}
+
 # Prints <heading> then each further argument indented, when there is any.
 print_list() {
   local heading="$1"
@@ -292,9 +313,9 @@ check_projects() {
   checked_file="$1"
   require_managed "$checked_file" "/todo projects init"
   check_title "$PROJECTS_TITLE"
-  local store line_number=0 line name project="" tag
+  local store line_number=0 line name project="" tag location
   local -A listed=() deliverables=()
-  local past_due_projects=() without_home=()
+  local past_due_projects=() without_home=() dangling_tasks=()
   store=$(dirname "$checked_file")
 
   while IFS= read -r line || [[ -n $line ]]; do
@@ -358,13 +379,33 @@ check_projects() {
     fi
   done <"$checked_file"
 
+  # Tasks whose deliverable was deleted or renamed: "<TODO.md>:<line>: [<tag>]".
+  while IFS=$'\t' read -r tag location _; do
+    [[ -n ${deliverables[$tag]:-} ]] || dangling_tasks+=("$location: [$tag]")
+  done < <(list_tagged_tasks "$store")
+
   print_list "Past due:" "${past_due_projects[@]}"
   print_list "Neither a notebook nor a #project note in $store:" "${without_home[@]}"
+  print_list "Tasks tagged with no deliverable of this file:" "${dangling_tasks[@]}"
   finish_check
 }
 
+# Lists the open tasks tagged [$1] in the TODO.md files of the store holding PROJECTS.md
+# $2, one "<TODO.md>:<line>: <item>" each; the tag need not name a deliverable any more.
+list_tasks() {
+  local tag="$1" projects_file="$2" task_tag location item found=false
+  require_managed "$projects_file" "/todo projects init"
+  while IFS=$'\t' read -r task_tag location item; do
+    [[ $task_tag == "$tag" ]] || continue
+    echo "$location: $item"
+    found=true
+  done < <(list_tagged_tasks "$(dirname "$projects_file")")
+  $found || echo "no open task tagged [$tag] in $(dirname "$projects_file")"
+}
+
 usage() {
-  echo "usage: todo.sh init [--local|file] | check [file] | projects init|check [file]" >&2
+  echo "usage: todo.sh init [--local|file] | check [file] | projects init|check [file]" \
+    "| projects tasks <tag> [file]" >&2
   exit 64
 }
 
@@ -382,6 +423,14 @@ main() {
       fi
       ;;
     projects)
+      if [[ ${2:-} == tasks ]]; then
+        [[ ${3:-} =~ ^$TAG$ ]] || usage
+        managed_file=${4:-}
+        [[ $managed_file != -* ]] || usage
+        [[ -n $managed_file ]] || managed_file=$(default_projects_path)
+        list_tasks "$3" "$managed_file"
+        return
+      fi
       managed_file=${3:-}
       [[ ${2:-} == init || ${2:-} == check ]] || usage
       [[ $managed_file != -* ]] || usage

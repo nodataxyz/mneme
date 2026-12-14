@@ -30,7 +30,7 @@ unmanaged `TODO.md`, except through `convert`.
 
 ## Script
 
-`${CLAUDE_SKILL_DIR}/scripts/todo.sh init [--local|file] | check [file] | projects init|check [file]`.
+`${CLAUDE_SKILL_DIR}/scripts/todo.sh init [--local|file] | check [file] | projects init|check [file] | projects tasks <tag> [file]`.
 Exit 0 ok, 1 format errors, 2 missing / not managed / already exists / no store. On
 exit 2, relay its message and stop: it names the command to run (`/todo init`,
 `/todo projects init` or `/todo convert`). Never create a file unasked.
@@ -126,9 +126,10 @@ data shows. One file per owner: owners stay separate.
   date). No priority marks: the order is computed.
 - `todo.sh projects check` fails on format errors (sections, duplicate names or tags,
   deliverables away from their project or under `Done`) and lists, without failing:
-  past-due active projects and deliverables, and projects with neither a notebook nor
-  a reference note in the store. Report those to the user; never create a notebook to
-  clear them.
+  past-due active projects and deliverables, projects with neither a notebook nor
+  a reference note in the store, and the store's open tasks whose tag names no
+  deliverable of the file (deleted or renamed). Report those to the user; never create
+  a notebook to clear them.
 
 Operations:
 - **Record** a deliverable or a deadline as soon as the user states one, in any
@@ -143,8 +144,9 @@ Operations:
   to `Paused`, with what it waits for; resume moves it back (or deletes it, when it
   carries nothing). Finish moves it to `Done`, its due date replaced by today's date
   in parentheses, its deliverables finished first (see below): `Done` holds none.
-- **deliverable finish**: delete it once its tagged tasks are done or moved (ask the
-  user about the open ones). A project line left carrying nothing is deleted.
+- **deliverable finish**: `todo.sh projects tasks <tag> [file]` lists its open tasks in
+  every `TODO.md` of the store; ask the user about each (done, moved, dropped), then
+  delete the deliverable. A project line left carrying nothing is deleted.
 
 Run `projects check` after every edit.
 

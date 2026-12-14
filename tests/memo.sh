@@ -223,6 +223,19 @@ check "tags: a future month is not past due" lacks "Past due:" "$output"
 sed -i 's/due 2027-01/due 2020-01/' "$store/alpha/TODO.md"
 run_todo check "$store/alpha/TODO.md"
 check "tags: a month counts from its first day" contains $'Past due:\n  8: [client-a]' "$output"
+run_todo projects check "$store/PROJECTS.md"
+check "dangling: a tag naming no deliverable is no error" exits 0 "$status"
+check "dangling: listed by projects check" contains \
+  $'Tasks tagged with no deliverable of this file:\n  '"$store/alpha/TODO.md:9: [client-c]" "$output"
+check "dangling: known tags not listed" lacks "[client-a]" "$output"
+run_todo projects tasks client-a "$store/PROJECTS.md"
+check "tasks: a deliverable's open tasks, questions included" contains \
+  "$store/alpha/TODO.md:5: ? [client-a] Which day in January?"$'\n'"$store/alpha/TODO.md:8: [client-a] Export" "$output"
+check "tasks: other tags left out" lacks "client-c" "$output"
+run_todo projects tasks client-z "$store/PROJECTS.md"
+check "tasks: ticked ones left out" contains "no open task tagged [client-z]" "$output"
+run_todo projects tasks Client-A "$store/PROJECTS.md"
+check "tasks: not a tag is usage" exits 64 "$status"
 
 mkdir -p "$work/folder/notes"
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] [client-c] In a local notes/.' \
