@@ -1,4 +1,4 @@
-"""The Projects and At risk sections of /debrief's one screen (the machine only).
+"""The Projects section of /debrief's one screen and its At risk lines (the machine only).
 
 Projects are computed, not listed by hand (memo's todo SKILL.md, Projects): in each
 notebook store of DEBRIEF_OWNERS, every notebook folder and every reference note
@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from health import run_command
+from health import run_command, shorten_home
 from repositories import COMMIT_REFS, GITHUB_REMOTE, clones_named
 from transcripts import latest_work
 from waiting import (
@@ -397,8 +397,9 @@ def assess_risks(project: Project, now: datetime) -> list[str]:
 
 def render_store(
     owner: str, store: Path, projects: list[Project], now: datetime
-) -> tuple[list[str], list[str]]:
-    """One store's Projects lines and its projects' risks."""
+) -> tuple[list[str], list[str], list[str]]:
+    """One store's Projects lines, its projects' risks, and the shown ones'
+    <owner>/<name> in the lines' order."""
     shown = sorted(
         (project for project in projects if project.is_shown(now)),
         key=lambda project: (
@@ -406,11 +407,13 @@ def render_store(
             -(project.last_activity.timestamp() if project.last_activity else 0),
         ),
     )
-    lines = [f"## {owner} · {store}"]
+    lines = [f"**{owner}** · {shorten_home(str(store))}"]
     groups: dict[str, list[str]] = {group: [] for group in LAST_WORK_GROUPS}
+    order: dict[str, list[str]] = {group: [] for group in LAST_WORK_GROUPS}
     for project in shown:
         group, text = describe(project, now)
         groups[group].append(text)
+        order[group].append(f"{owner}/{project.name}")
     lines += [
         f"- {group}: {', '.join(names)}" for group, names in groups.items() if names
     ]
@@ -439,14 +442,24 @@ def render_store(
     ]
     if paused:
         lines.append("- Paused: " + ", ".join(paused))
-    return lines, risks
+    return lines, risks, [name for names in order.values() for name in names]
 
 
-def collect_projects() -> list[str]:
-    """The Projects and At risk sections, as of now."""
+@dataclass
+class ProjectsReport:
+    """The Projects section's lines, the risks of At risk, and the shown projects'
+    <owner>/<name> in the lines' order (Needs you follows it)."""
+
+    lines: list[str]
+    risks: list[str] = field(default_factory=list)
+    order: list[str] = field(default_factory=list)
+
+
+def collect_projects() -> ProjectsReport:
+    """The Projects section and its risks, as of now."""
     owners = read_setting("DEBRIEF_OWNERS")
     if not owners:
-        return ["# Projects", "- not set up: DEBRIEF_OWNERS is not set", "# At risk"]
+        return ProjectsReport(["# Projects", "- not set up: DEBRIEF_OWNERS is not set"])
     now = datetime.now().astimezone()
     stores: list[tuple[str, Path | None, list[Project]]] = []
     risks: list[str] = []
@@ -463,19 +476,18 @@ def collect_projects() -> list[str]:
     read_activity([p for p in every if p.section not in HIDDEN_SECTIONS], now)
     with ThreadPoolExecutor() as pool:  # mostly waiting on gh
         list(pool.map(read_failed_run, [p for p in every if p.is_shown(now)]))
-    lines = [
-        (
-            f"# Projects, shown: listed Active or active in {ACTIVE_DAYS} d; by last"
-            " work, then nearest deadline, then latest activity; Due: by date"
-        )
-    ]
+    lines = ["# Projects"]
+    order: list[str] = []
     for owner, store, projects in stores:
         if store is None:
-            lines += [f"## {owner}", no_store(owner)]
+            lines += [f"**{owner}**", no_store(owner)]
             continue
-        store_lines, store_risks = render_store(owner, store, projects, now)
+        store_lines, store_risks, store_order = render_store(
+            owner, store, projects, now
+        )
         lines += store_lines
         risks += store_risks
+        order += store_order
     unread = [p for p in every if p.ci_not_read]
     reasons: dict[str, list[str]] = {}
     for project in unread:  # one line per reason, not per project
@@ -483,4 +495,4 @@ def collect_projects() -> list[str]:
             f"{project.owner}/{project.name}"
         )
     risks += [f"CI not read for {', '.join(n)}: {why}" for why, n in reasons.items()]
-    return [*lines, "# At risk", *(f"- {risk}" for risk in risks)]
+    return ProjectsReport(lines, [f"- {risk}" for risk in risks], order)

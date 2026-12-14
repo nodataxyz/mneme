@@ -458,8 +458,11 @@ One read-only report on where dixie stands. On the machine, one screen by defaul
 Projects, Needs you (the top of Waiting on you, open knowledge proposals included), At
 risk (with Health's other problems), Running; `detail`, or one repository, gives
 Done instead of Projects and At risk.
-One script, `skills/debrief/scripts/collect.py`, prints the sections as a compact
-dump; the skill turns it into the report.
+One script, `skills/debrief/scripts/collect.py`, prints the one screen rendered:
+sorted, grouped (a repository's Dependabot pull requests as one item, `folio
+check`'s findings by kind), capped at five items in Needs you with the rest
+counted, dated; the skill only shortens its items and recaps. The detail is a
+compact dump the skill turns into the report.
 
 ```
 skills/debrief/
@@ -475,7 +478,8 @@ skills/debrief/
 | Section | What | Sources |
 |---|---|---|
 | Projects | per owner: its projects (notebooks, `#project` notes) listed Active or active in 30 days, one line per group of last work (today, this week, older with its age, in calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its home and no other project's), nearest deadline first, then latest activity; names with open items and due dates; deliverables with days left and open tasks; the quiet and the paused on one line | the notebook stores, `PROJECTS.md`, `TODO.md`, git (branches; bots and the stash left out; the stores' history), transcripts |
-| At risk | deliverables due within 7 days with open tasks, past-due projects, deliverables and items, projects listed Active quiet for 7 days, a workflow's failed latest run on a shown project's default branch, `PROJECTS.md` lines naming no home | the same, `gh run list` |
+| Needs you | the one screen's first 5 of Waiting on you, the rest counted: pull requests by group (a repository's Dependabot ones as one item), the open proposals as one, then the `You` items, questions first, the shown projects' in the Projects order, then the others' | Waiting on you's |
+| At risk | deliverables due within 7 days with open tasks, past-due projects, deliverables and items, projects listed Active quiet for 7 days, a workflow's failed latest run on a shown project's default branch, `PROJECTS.md` lines naming no home; Health's problems | the same, `gh run list`, Health's |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
 | Running | live sessions: folder, kind, status, tmux pane, ages, latest recap | `claude agents --json`, the process tree, transcripts |
 | Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the `You` items of the owners' `TODO.md` files, answered ones left out; on the machine, open dream proposals | `gh search prs`, the notebook stores, `~/memex/knowledge` |

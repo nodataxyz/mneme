@@ -40,10 +40,10 @@ import re
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from health import collect_open_proposals, run_command
+from health import DREAM_COMMAND, PROPOSALS_GROUP, describe_open_proposals, run_command
 
 # An owner's notebook stores, as folio finds them: ~/<host>/<owner>/notebooks beside
 # the clones, ~/notes/<owner>/notebooks in its layout by role; folio marks each one.
@@ -58,6 +58,9 @@ TODO_MARKER = "<!-- managed by /todo -->"
 TODO_USER_SECTION = "You"
 TODO_OPEN_ITEM = "- [ ] "
 TODO_DETAIL_INDENT = "  "
+# Items shown on the one screen; the rest are counted.
+NEEDS_YOU_SHOWN = 5
+DEPENDABOT = "dependabot"  # in its login: dependabot[bot], app/dependabot
 # " → <answer>" right after the end of an item's text, on its last line.
 TODO_ANSWER = re.compile(r"[.?!)]\s+→\s+\S")
 
@@ -88,23 +91,35 @@ def search_pull_requests(*qualifiers: str) -> list[dict]:
     return json.loads(result.stdout)
 
 
-def format_pull_request(pull_request: dict) -> str:
-    """One line: repository#number, title, author, draft mark, URL."""
+def describe_pull_request(pull_request: dict) -> str:
+    """repository#number, title, draft mark."""
     draft = " (draft)" if pull_request["isDraft"] else ""
     return (
-        f"- {pull_request['repository']['nameWithOwner']}#{pull_request['number']}"
-        f" {pull_request['title']} · by {pull_request['author']['login']}{draft}"
-        f" · {pull_request['url']}"
+        f"{pull_request['repository']['nameWithOwner']}#{pull_request['number']}"
+        f" {pull_request['title']}{draft}"
     )
 
 
-def collect_pull_request_groups(
+@dataclass
+class Group:
+    """A group of Waiting on you: its heading, items, and what kept it from being read."""
+
+    heading: str  # "## …" or, a TODO.md's, "### <owner>/<notebook> · <path>"
+    items: list[str] = field(default_factory=list)  # their text
+    links: list[str] = field(default_factory=list)  # each item's URL or path
+    note: str = ""  # "not set up: …", "not read: …" or "incomplete: …"
+    # Pull requests only: the author of each item.
+    authors: list[str] = field(default_factory=list)
+    project: str = ""  # a TODO.md's only: <owner>/<notebook>
+
+
+def read_pull_request_groups(
     scope_qualifiers: list[str], login: str, go_repositories: list[str]
-) -> list[str]:
+) -> list[Group]:
     """The pull request groups, each pull request in the first that holds it."""
     approved = ["--draft=false", "--review", "approved", "--", "-base:staging"]
     # (heading, gh search qualifiers, or None when a setting it needs is missing)
-    groups: list[tuple[str, list[str] | None]] = [
+    searches: list[tuple[str, list[str] | None]] = [
         (
             f"## Review requested from {login or 'you'}",
             [*scope_qualifiers, "--draft=false", "--review-requested", login]
@@ -118,34 +133,35 @@ def collect_pull_request_groups(
         ),
     ]
     listed_urls: set[str] = set()
-    lines: list[str] = []
-    with ThreadPoolExecutor(max_workers=len(groups)) as pool:
-        searches = [
+    groups: list[Group] = []
+    with ThreadPoolExecutor(max_workers=len(searches)) as pool:
+        started = [
             (
                 heading,
-                None
-                if qualifiers is None
-                else pool.submit(search_pull_requests, *qualifiers),
+                None if query is None else pool.submit(search_pull_requests, *query),
             )
-            for heading, qualifiers in groups
+            for heading, query in searches
         ]
-        for heading, search in searches:
-            lines.append(heading)
+        for heading, search in started:
+            group = Group(heading)
+            groups.append(group)
             if search is None:
-                lines.append("- not set up: DEBRIEF_USER_LOGIN is not set")
+                group.note = "not set up: DEBRIEF_USER_LOGIN is not set"
                 continue
             try:
                 pull_requests = search.result()
             except (RuntimeError, OSError, json.JSONDecodeError) as error:
-                lines.append(f"- not read: {error}")
+                group.note = f"not read: {error}"
                 continue
             if len(pull_requests) >= SEARCH_LIMIT:
-                lines.append(f"- incomplete: the first {SEARCH_LIMIT} only")
+                group.note = f"incomplete: the first {SEARCH_LIMIT} only"
             for pull_request in pull_requests:
                 if pull_request["url"] not in listed_urls:
                     listed_urls.add(pull_request["url"])
-                    lines.append(format_pull_request(pull_request))
-    return lines
+                    group.items.append(describe_pull_request(pull_request))
+                    group.links.append(pull_request["url"])
+                    group.authors.append(pull_request["author"]["login"])
+    return groups
 
 
 @dataclass(frozen=True)
@@ -194,17 +210,18 @@ def read_user_items(todo_file: Path) -> list[str]:
     return sorted(items, key=lambda item: not item.startswith("?"))
 
 
-def format_user_items(label: str, todo_file: Path) -> list[str]:
-    """The You items of one TODO.md under a `### <label>` heading; none: no lines."""
+def read_user_group(label: str, todo_file: Path) -> Group | None:
+    """The You items of one TODO.md as a group; None for no file or no item."""
     try:
         items = read_user_items(todo_file)
     except FileNotFoundError:
-        return []  # a notebook without a TODO.md
+        return None  # a notebook without a TODO.md
     except (OSError, UnicodeDecodeError) as error:
-        return [f"- not read: {todo_file}: {error}"]
+        return Group("", note=f"not read: {todo_file}: {error}")
     if not items:
-        return []
-    return [f"### {label} · {todo_file}", *(f"- {item}" for item in items)]
+        return None
+    links = [str(todo_file)] * len(items)
+    return Group(f"### {label} · {todo_file}", items, links, project=label)
 
 
 def find_stores(owner: str) -> list[Path]:
@@ -221,35 +238,34 @@ def no_store(owner: str) -> str:
     return f"- not set up: no notebook store at ~/{STORE_PATTERN.format(owner=owner)}"
 
 
-def collect_store_items(owners: list[str]) -> list[str]:
+def read_store_groups(owners: list[str]) -> list[Group]:
     """The You items of every managed TODO.md in the owners' notebook stores."""
-    lines = []
+    groups = []
     for owner in owners:
         stores = find_stores(owner)
         if not stores:
-            lines.append(no_store(owner))
+            groups.append(Group("", note=no_store(owner).removeprefix("- ")))
         for store in stores:
             for todo_file in sorted(store.glob("*/TODO.md")):
-                lines += format_user_items(
-                    f"{owner}/{todo_file.parent.name}", todo_file
-                )
-    return lines
+                label = f"{owner}/{todo_file.parent.name}"
+                if group := read_user_group(label, todo_file):
+                    groups.append(group)
+    return groups
 
 
-def collect_repository_items(root: Path) -> list[str]:
+def read_repository_groups(root: Path) -> list[Group]:
     """The You items of the TODO.md in the notebook of root's clone."""
     if not shutil.which("folio"):
-        return ["- not set up: folio is not installed"]
+        return [Group("", note="not set up: folio is not installed")]
     has_notebook, output, why = run_command(["folio", "--dir"], cwd=root)
     notebook = Path(output.strip())
     if not has_notebook or not notebook.is_absolute():
-        return [
-            f"- not set up: {why if not has_notebook else 'folio --dir printed no folder'}"
-        ]
+        reason = why if not has_notebook else "folio --dir printed no folder"
+        return [Group("", note=f"not set up: {reason}")]
     # Labelled as the machine's report labels it: <owner>/<notebook>.
-    return format_user_items(
-        f"{root.parent.name}/{notebook.name}", notebook / "TODO.md"
-    )
+    label = f"{root.parent.name}/{notebook.name}"
+    group = read_user_group(label, notebook / "TODO.md")
+    return [group] if group else []
 
 
 def owned_repositories(names: set[str], owners: list[str]) -> list[str]:
@@ -258,32 +274,135 @@ def owned_repositories(names: set[str], owners: list[str]) -> list[str]:
     return sorted(name for name in names if name.split("/")[0] in owner_names)
 
 
-def collect_waiting(root: Path | None, names: set[str]) -> list[str]:
-    """The Waiting on you section, of the machine or of root's repository (names)."""
-    header = "# Waiting on you"
+@dataclass
+class Waiting:
+    """What waits on the user, as read: rendered by collect_waiting or render_needs_you."""
+
+    note: str = ""  # the section's own: no DEBRIEF_OWNERS
+    pull_request_note: str = ""  # no GitHub remote of DEBRIEF_OWNERS
+    pull_requests: list[Group] = field(default_factory=list)
+    todo_files: list[Group] = field(default_factory=list)  # "### …" groups, or notes
+    # The machine's open dream proposals, described ("" none); None: a repository's.
+    proposals: str | None = None
+
+
+def read_waiting(root: Path | None, names: set[str]) -> Waiting:
+    """What waits on the user, on the machine or in root's repository (names)."""
     login = os.environ.get("DEBRIEF_USER_LOGIN", "").strip()
     go_repositories = read_setting("DEBRIEF_GO_REPOSITORIES")
     owners = read_setting("DEBRIEF_OWNERS")
-    proposal_lines = [] if root else collect_open_proposals()
+    waiting = Waiting(proposals=None if root else describe_open_proposals())
     if not owners:
-        return [header, "- not set up: DEBRIEF_OWNERS is not set", *proposal_lines]
+        waiting.note = "not set up: DEBRIEF_OWNERS is not set"
+        return waiting
     if root:
         owned = owned_repositories(names, owners)
         qualifiers = flag_each("--repo", owned)
         go_repositories = [name for name in go_repositories if name.lower() in owned]
-        todo_lines = collect_repository_items(root)
+        waiting.todo_files = read_repository_groups(root)
     else:
         qualifiers = flag_each("--owner", owners)
-        todo_lines = collect_store_items(owners)
-    pull_request_lines = (
-        collect_pull_request_groups(qualifiers, login, go_repositories)
-        if qualifiers
-        else ["- not set up: no GitHub remote of DEBRIEF_OWNERS"]
-    )
-    return [
-        header,
-        *pull_request_lines,
-        "## You items in the notebooks",
-        *todo_lines,
-        *proposal_lines,
+        waiting.todo_files = read_store_groups(owners)
+    if qualifiers:
+        waiting.pull_requests = read_pull_request_groups(
+            qualifiers, login, go_repositories
+        )
+    else:
+        waiting.pull_request_note = "not set up: no GitHub remote of DEBRIEF_OWNERS"
+    return waiting
+
+
+def collect_waiting(waiting: Waiting) -> list[str]:
+    """The Detail's Waiting on you section: every group, every item."""
+    lines = ["# Waiting on you"]
+    if waiting.note:
+        lines.append(f"- {waiting.note}")
+    else:
+        if waiting.pull_request_note:
+            lines.append(f"- {waiting.pull_request_note}")
+        for group in waiting.pull_requests:
+            lines.append(group.heading)
+            lines += [f"- {group.note}"] if group.note else []
+            lines += [
+                f"- {item} · by {author} · {link}"
+                for item, author, link in zip(
+                    group.items, group.authors, group.links, strict=True
+                )
+            ]
+        lines.append("## You items in the notebooks")
+        for group in waiting.todo_files:
+            lines += [group.heading] if group.heading else []
+            lines += [f"- {group.note}"] if group.note else []
+            lines += [f"- {item}" for item in group.items]
+    if waiting.proposals is not None:
+        lines.append(PROPOSALS_GROUP)
+    if waiting.proposals:
+        lines.append(f"- {waiting.proposals}: {DREAM_COMMAND}")
+    return lines
+
+
+def pull_request_items(group: Group) -> list[str]:
+    """A group's items, "<text> · <link>"; a repository's Dependabot pull requests as
+    one, in the place of the first."""
+    numbers: dict[str, list[str]] = {}  # repository: its Dependabot pull requests
+    for item, author in zip(group.items, group.authors, strict=True):
+        if DEPENDABOT in author:
+            repository, _, rest = item.partition("#")
+            numbers.setdefault(repository, []).append("#" + rest.split()[0])
+    items = []
+    for item, author, link in zip(group.items, group.authors, group.links, strict=True):
+        if DEPENDABOT not in author:
+            items.append(f"{item} · {link}")
+        elif found := numbers.pop(repository := item.partition("#")[0], None):
+            items.append(
+                f"{repository}: {len(found)} Dependabot pull requests"
+                f" ({', '.join(found)}) · https://github.com/{repository}/pulls/app%2Fdependabot"
+            )
+    return items
+
+
+def needs_you_items(waiting: Waiting, order: list[str]) -> list[str]:
+    """Every item, "<text> · <link>", in the one screen's order: pull requests by group,
+    the open proposals, then the You items, questions first, the projects' in order
+    (<owner>/<name>), then the others'."""
+    items = [
+        item for group in waiting.pull_requests for item in pull_request_items(group)
     ]
+    if waiting.proposals:
+        items.append(f"{waiting.proposals} knowledge proposals · {DREAM_COMMAND}")
+    rank = {name: index for index, name in enumerate(order)}
+    files = sorted(
+        (group for group in waiting.todo_files if group.items),
+        key=lambda group: (rank.get(group.project, len(rank)), group.project),
+    )
+    for mark in ("?", "!"):
+        items += [
+            f"{item} · {link}"
+            for group in files
+            for item, link in zip(group.items, group.links, strict=True)
+            if item.startswith(mark)
+        ]
+    return items
+
+
+def render_needs_you(waiting: Waiting, order: list[str]) -> list[str]:
+    """The one screen's Needs you: the first NEEDS_YOU_SHOWN items, the count left out,
+    then one line naming the groups that could not be read."""
+    items = needs_you_items(waiting, order)
+    lines = ["# Needs you"]
+    lines += [
+        f"{number}. {item}" for number, item in enumerate(items[:NEEDS_YOU_SHOWN], 1)
+    ]
+    if len(items) > NEEDS_YOU_SHOWN:
+        lines.append(f"… and {len(items) - NEEDS_YOU_SHOWN} more: `/debrief detail`")
+    if not items:
+        lines.append("Nothing waits on you.")
+    unread = [
+        group.note
+        for group in waiting.pull_requests + waiting.todo_files
+        if group.note.startswith(("not set up", "not read"))
+    ]
+    unread += [note for note in (waiting.note, waiting.pull_request_note) if note]
+    if unread:
+        lines.append(f"- {'; '.join(dict.fromkeys(unread))}: `/debrief detail`")
+    return lines

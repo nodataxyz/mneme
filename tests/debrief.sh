@@ -104,13 +104,50 @@ exits() {
   check "$description ($expected)" test "$code" -eq "$expected"
 }
 
-output=$("$COLLECT" 2>&1) && code=0 || code=$?
-check "exit 0" test "$code" -eq 0
-check "the one screen's sections, in order" \
-  test "$(sections)" = $'# Projects\n# At risk\n# Running\n# Waiting on you\n# Health'
-detail_sections=$(signed_out "$COLLECT" detail 2>&1 | grep -E '^# ' | cut -d, -f1) || true
-check "detail: Done instead of Projects" \
-  test "$detail_sections" = $'# Done\n# Running\n# Waiting on you\n# Health'
+output=$(signed_out "$COLLECT" 2>&1) && code=0 || code=$?
+check "one screen: exit 0" test "$code" -eq 0
+check "one screen: its sections, in order" \
+  test "$(sections)" = $'# Debrief\n# Projects\n# Needs you\n# At risk\n# Running'
+check "one screen: dated title" contains "# Debrief, $(hostname), now ($(date +%F) "
+# Signed out: the pull requests are not read; the proposals, then the You items,
+# questions first, answered and ticked ones left out.
+check "needs you: proposals as one item, then the You items, questions first" contains \
+  $'# Needs you\n1. 2 open (global 1, nodataxyz 1) knowledge proposals · `/knowledge dream [owner]`\n2. ? A question for the user, folded onto one line. Recommended: yes. · '"$store/project/TODO.md"$'\n3. ! An action'
+check "needs you: groups not read, one line" contains $'\n- not read: '
+check "at risk: health's problems" contains "- backup: last success 3 d ago, see ~/.cache/memex/log/run.log"
+check "at risk: folio check's findings by kind" \
+  contains "- notebooks: stray folder (2): ~/GitHub/nodataxyz/notebooks/binary, ~/GitHub/nodataxyz/notebooks/unmanaged; \`folio check\`"
+check "at risk: health's ok lines left out" screen_lacks "- memex layout: ok"
+# shellcheck disable=SC2016 # Python code: its backquotes are text
+check "needs you: order, Dependabot grouped, the first 5, the rest counted" python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from waiting import Group, Waiting, render_needs_you
+pull_requests = [
+    Group("## Review requested", ["o/a#1 Fix", "o/b#2 Bump x", "o/c#3 Doc", "o/b#4 Bump y"],
+          ["u1", "u2", "u3", "u4"], authors=["me", "dependabot[bot]", "me", "dependabot[bot]"]),
+]
+def todo(project, *items):
+    return Group(f"### {project} · p", list(items), ["p"] * len(items), project=project)
+todo_files = [todo("o/quiet", "? Quiet question"), todo("o/first", "! First action", "? First question")]
+waiting = Waiting(pull_requests=pull_requests, todo_files=todo_files, proposals="1 open (global 1)")
+lines = render_needs_you(waiting, ["o/first"])
+assert lines[1:7] == [
+    "1. o/a#1 Fix · u1",
+    "2. o/b: 2 Dependabot pull requests (#2, #4) · https://github.com/o/b/pulls/app%2Fdependabot",
+    "3. o/c#3 Doc · u3",
+    "4. 1 open (global 1) knowledge proposals · `/knowledge dream [owner]`",
+    "5. ? First question · p",
+    "… and 2 more: `/debrief detail`",
+], lines
+assert render_needs_you(Waiting(), [])[1:] == ["Nothing waits on you."]
+' "$(dirname "$COLLECT")"
+
+output=$("$COLLECT" detail 2>&1) && code=0 || code=$?
+check "detail: exit 0" test "$code" -eq 0
+check "detail: Done instead of Projects, Needs you and At risk" \
+  test "$(sections)" = $'# Debrief\n# Done\n# Running\n# Waiting on you\n# Health'
+detail_sections=$(sections)
 week_sections=$(signed_out "$COLLECT" machine week 2>&1 | grep -E '^# ' | cut -d, -f1) || true
 check "a period on the machine gives the detail: only Done reads it" \
   test "$week_sections" = "$detail_sections"
@@ -154,8 +191,10 @@ git init -q "$HOME/src/GitHub/dixie6502/local"
 
 output=$("$COLLECT" project 2>&1) && code=0 || code=$?
 check "repository by name: exit 0" test "$code" -eq 0
-check "repository: three sections, no Health" test "$(sections)" = $'# Done\n# Running\n# Waiting on you'
+check "repository: three sections, no Health" test "$(sections)" = $'# Debrief\n# Done\n# Running\n# Waiting on you'
+check "repository: no knowledge proposals, the machine's" lacks "## Knowledge proposals"
 check "repository: Done covers the clone only" contains "# Done, $clone, "
+check "repository: titled with its folder and the day" contains "# Debrief, ~/GitHub/nodataxyz/project, $(date +%F)"
 check "repository: its own notebook's items" \
   contains "### nodataxyz/project · $store/project/TODO.md"
 check "repository: other notebooks left out" lacks "$store/binary"
@@ -212,7 +251,7 @@ for word in repo session; do
   exits "the old $word scope is a usage error" 64 "$COLLECT" "$word"
 done
 
-output=$(signed_out "$COLLECT" 2>&1) && code=0 || code=$?
+output=$(signed_out "$COLLECT" detail 2>&1) && code=0 || code=$?
 check "no gh login: exit 0" test "$code" -eq 0
 for group in "Review requested from dixie6502" "Approved, waiting for your merge" \
   "nodataxyz/mneme, waiting for your go"; do
@@ -224,41 +263,41 @@ check "no gh login: notebooks still read" contains "- ! An action only the user 
 mkdir -p "$HOME/notes/nodataxyz" "$HOME/Other/nodataxyz/notebooks/unmarked"
 cp -r "$store" "$HOME/notes/nodataxyz/notebooks"
 cp "$store/project/TODO.md" "$HOME/Other/nodataxyz/notebooks/unmarked/TODO.md"
-output=$(signed_out "$COLLECT" 2>&1) || true
+output=$(signed_out "$COLLECT" detail 2>&1) || true
 check "store by role read" contains "### nodataxyz/project · $HOME/notes/nodataxyz/notebooks/project/TODO.md"
 check "store beside the clones still read" contains "### nodataxyz/project · $store/project/TODO.md"
 check "unmarked notebooks/ left out" lacks "unmarked"
 
 # Settings missing
-output=$(DEBRIEF_USER_LOGIN='' signed_out "$COLLECT" 2>&1) || true
+output=$(DEBRIEF_USER_LOGIN='' signed_out "$COLLECT" detail 2>&1) || true
 check "no user login: said in its group" \
   contains $'## Review requested from you\n- not set up: DEBRIEF_USER_LOGIN is not set'
-output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
 check "no owners: the section says so, the open proposals still wait" \
   contains $'# Waiting on you\n- not set up: DEBRIEF_OWNERS is not set\n## Knowledge proposals, waiting for your decision\n- 2 open (global 1, nodataxyz 1)'
-output=$(DEBRIEF_OWNERS='' MEMEX_BACKUP_DIR='' signed_out "$COLLECT" 2>&1) || true
+output=$(DEBRIEF_OWNERS='' MEMEX_BACKUP_DIR='' signed_out "$COLLECT" detail 2>&1) || true
 check "no backup setting: not set up" \
   contains "- backup: not set up: no MEMEX_BACKUP_DIR, memex's stores and auto memory exist only on this host"
 rm -r "$HOME/memex/log" "$HOME/memex/knowledge"
-output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
 check "memex absent: not set up, not a failure" contains $'- backup: not set up: no memex log on this host\n- knowledge writes: not set up: no ~/memex/knowledge store\n- knowledge proposals: not set up: no ~/memex/knowledge store'
 check "memex layout ok" contains "- memex layout: ok"
 mkdir -p "$HOME/log" && touch "$HOME/log/entries.jsonl"
-output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
 check "memex in an older layout: a problem, not not set up" \
   contains "- memex layout: ~/log/entries.jsonl in an older layout: memex writes nothing"
 check "memex in an older layout: its other checks left out" lacks "- backup:"
 mkdir -p "$HOME/memex/log" && touch "$HOME/memex/log/entries.jsonl"
-output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
 check "old log written after the move: restart the Claude processes, not migrate" \
   contains "- memex layout: ~/log/entries.jsonl in an older layout: an old memex wrote it after the move"
 rm -r "$HOME/log" "$HOME/memex/log"
 mkdir -p "$HOME/memex/.git"
-output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
 check "memex as the knowledge store (recall layout): a problem" \
   contains "- memex layout: ~/memex/.git in an older layout"
 rm -r "$HOME/memex/.git"
-output=$(PATH=/usr/bin:/bin signed_out python3 "$COLLECT" 2>&1) && code=0 || code=$?
+output=$(PATH=/usr/bin:/bin signed_out python3 "$COLLECT" detail 2>&1) && code=0 || code=$?
 check "folio absent: exit 0, not set up" test "$code" -eq 0 -a \
   "$(grep -c '^- \(notebooks\|folio-sync\): not set up: folio is not installed' <<<"$output")" -eq 2
 
@@ -371,7 +410,7 @@ check "projects: quiet and paused on one line each" \
 # calm's sibling and short sessions and shared store commit, tool's bot commit and
 # stash, client-x's file time: all today.
 check "projects: today's work only; a sibling's or short session, a commit shared with another notebook, file times, bots and the stash are no work" \
-  contains $'## nodataxyz · '"$store"$'\n- Today: branched, fresh\n- This week: planned, recent\n- Older:'
+  contains $'**nodataxyz** · ~/GitHub/nodataxyz/notebooks\n- Today: branched, fresh\n- This week: planned, recent\n- Older:'
 check "projects: Due lines by date, the late one first" \
   contains $' open tasks\n- Due: project › soon: '
 check "projects: ages count calendar days" python3 -I -c '
@@ -385,7 +424,7 @@ assert days_since(datetime(2026, 1, 2, 0, 1).astimezone(), now) == 0
 assert days_since(datetime(2026, 1, 3, 9, 0).astimezone(), now) == 0, "a clock ahead"
 ' "$(dirname "$COLLECT")"
 check "at risk: a paused project's items wait with it" screen_lacks "Held back"
-check "projects: a notebook of another store's layout shown too" contains "## nodataxyz · $HOME/notes/nodataxyz/notebooks"
+check "projects: a notebook of another store's layout shown too" contains "**nodataxyz** · ~/notes/nodataxyz/notebooks"
 check "at risk: due soon with open tasks, a paused project's among them" \
   contains "- nodataxyz/project/soon: due in 3 d, 2 open tasks"
 check "at risk: a PROJECTS.md line naming no home" \
