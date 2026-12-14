@@ -13,12 +13,12 @@
     {
       "name": "memo",
       "source": "./plugins/memo",
-      "description": "Authored notes: each folder's open items in a managed TODO.md, each owner's ranked projects, and working notes, kept in folio notebooks outside every repo."
+      "description": "Authored notes: each folder's open items in a managed TODO.md, each owner's project deliverables and deadlines, and working notes, kept in folio notebooks outside every repo."
     },
     {
       "name": "debrief",
       "source": "./plugins/debrief",
-      "description": "One read-only report: what was done, what runs now, what waits on the user, and the health of dixie's own stores."
+      "description": "One read-only report: the projects and what is at risk on one screen, what runs now, what waits on the user, the health of dixie's own stores, and in detail what was done."
     }
   ]
 }

@@ -10,7 +10,8 @@ readonly COLLECT="$REPO_DIR/plugins/debrief/skills/debrief/scripts/collect.py"
 # Run as a git hook (pre-commit), git exports the outer repository's GIT_DIR and
 # GIT_INDEX_FILE: the knowledge fixture would read its index and commit into it.
 # shellcheck disable=SC2046 # one variable name per word
-unset $(git rev-parse --local-env-vars) GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+unset $(git rev-parse --local-env-vars) GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL \
+  GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE
 
 export GH_CONFIG_DIR=${GH_CONFIG_DIR:-$HOME/.config/gh}
 HOME=$(mktemp -d)
@@ -85,6 +86,8 @@ check() {
 contains() { [[ $output == *"$1"* ]]; }
 # Outside Done, which holds the caller's real GitHub text.
 lacks() { [[ ${output#*$'\n# Running'} != *"$1"* ]]; }
+# Not in the one screen's Projects and At risk, which come before Running.
+screen_lacks() { [[ ${output%%$'\n# Running'*} != *"$1"* ]]; }
 signed_out() { GH_CONFIG_DIR=$HOME/no-gh GH_TOKEN='' GITHUB_TOKEN='' "$@"; }
 # The report's section headings, without what follows their comma.
 sections() { grep -E '^# ' <<<"$output" | cut -d, -f1; }
@@ -100,7 +103,11 @@ exits() {
 
 output=$("$COLLECT" 2>&1) && code=0 || code=$?
 check "exit 0" test "$code" -eq 0
-check "four sections, in order" test "$(sections)" = $'# Done\n# Running\n# Waiting on you\n# Health'
+check "the one screen's sections, in order" \
+  test "$(sections)" = $'# Projects\n# At risk\n# Running\n# Waiting on you\n# Health'
+detail_sections=$(signed_out "$COLLECT" detail 2>&1 | grep -E '^# ' | cut -d, -f1) || true
+check "detail: Done instead of Projects" \
+  test "$detail_sections" = $'# Done\n# Running\n# Waiting on you\n# Health'
 
 # Waiting on you
 check "managed notebook listed" contains "### nodataxyz/project · $store/project/TODO.md"
@@ -242,6 +249,98 @@ check "folio absent: exit 0, not set up" test "$code" -eq 0 -a \
   "$(grep -c '^- \(notebooks\|folio-sync\): not set up: folio is not installed' <<<"$output")" -eq 2
 
 exits "a bad period is a usage error" 64 "$COLLECT" machine bad-period
+
+# Projects: computed from the store, PROJECTS.md adding deliverables, dates, pauses.
+soon=$(date -d '+3 days' +%F)
+cat >"$store/PROJECTS.md" <<PROJECTS
+<!-- managed by /todo -->
+# Projects
+
+## Active
+- project: The project's goal.
+  - soon: Due soon. due $soon
+  - late: Past due. due 2020-01
+- client-x
+- ghost: listed, but its notebook is gone.
+
+## Paused
+- held: waiting for a release.
+PROJECTS
+printf -- '---\ncreated: 2026-12-01\n---\n# Client X\n\n#project #client\n\nWhat we know.\n' >"$store/client-x.md"
+touch -d '10 days ago' "$store/client-x.md"
+cat >>"$store/project/TODO.md" <<'TODO'
+
+## Next
+- [ ] [soon] A task for the deliverable.
+- [ ] Overdue work. due 2020-01-01
+  A detail line after the date.
+TODO
+mkdir -p "$store/old" "$store/tool" "$store/held"
+touch "$store/held/.notebook"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Held back. due 2020-01-01' \
+  '- [ ] [soon] A paused project'"'"'s task for another'"'"'s deliverable.' >"$store/held/TODO.md"
+touch -d '60 days ago' "$store/old/.notebook"
+touch "$store/tool/.notebook"
+tool=$HOME/src/GitHub/nodataxyz/tool
+git init -q "$tool"
+printf '# Tool\n\n[![badge](x)](y)\nThe tool does one thing,\nwell. And more.\n' >"$tool/README.md"
+git -C "$tool" add README.md
+git -C "$tool" commit -q -m "Add the README"
+git -C "$tool" -c user.name='dependabot[bot]' commit -q --allow-empty -m "Bump a dependency"
+echo "work in progress" >>"$tool/README.md"
+git -C "$tool" stash -q
+# A quiet clone whose sibling (its name plus "-site") has a session today.
+mkdir -p "$store/calm"
+touch -d '60 days ago' "$store/calm/.notebook"
+calm=$HOME/src/GitHub/nodataxyz/calm
+git init -q "$calm"
+GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$calm" commit -q --allow-empty -m old
+sibling=$HOME/.claude/projects/${calm//[^A-Za-z0-9]/-}-site
+mkdir -p "$sibling"
+printf '{"type":"user","cwd":"%s"}\n' "$calm-site" >"$sibling/s.jsonl"
+output=$(signed_out "$COLLECT" 2>&1) || true
+check "projects: the PROJECTS.md checks clean" \
+  "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" projects check "$store/PROJECTS.md"
+check "projects: nearest deadline first, its goal, untagged open items" contains \
+  $'## nodataxyz · '"$store"$'\n- project · The project\'s goal · last activity 0 d ago · in the period: 0 commits, 0 sessions · open items: 4 · listed Active'
+check "projects: a deliverable with its days and tasks" \
+  contains "  - soon: Due soon · due $soon (3 d) · open tasks: 2"
+check "projects: a month counts from its first day" contains "  - late: Past due · due 2020-01-01 ("
+check "projects: a #project note, listed Active though quiet, its goal from the note" \
+  contains "- client-x (note) · What we know · last activity 10 d ago"
+check "projects: README's first sentence, commits in the period" \
+  contains "- tool · The tool does one thing, well · last activity 0 d ago · in the period: 1 commits"
+check "projects: quiet and paused on one line each" \
+  contains $'- quiet: calm, old\n- paused: held (waiting for a release)'
+check "projects: a sibling clone's sessions are not its own" screen_lacks "- calm ·"
+check "at risk: a paused project's items wait with it" screen_lacks "Held back"
+check "projects: a notebook of another store's layout shown too" contains "## nodataxyz · $HOME/notes/nodataxyz/notebooks"
+check "at risk: due soon with open tasks, a paused project's among them" \
+  contains "- nodataxyz/project/soon: due in 3 d, 2 open tasks"
+check "at risk: a PROJECTS.md line naming no home" \
+  contains "- $store/PROJECTS.md: ghost has neither a notebook nor a #project note"
+check "projects: bots' and the stash's commits are no activity" \
+  contains "- tool · The tool does one thing, well · last activity 0 d ago · in the period: 1 commits"
+check "at risk: past-due deliverable" contains "- nodataxyz/project/late: past due since 2020-01-01"
+check "at risk: past-due item" contains "- item due 2020-01-01: Overdue work · $store/project/TODO.md:"
+check "at risk: a committed project gone quiet" contains "- nodataxyz/client-x: no activity for 10 d"
+check "at risk: a quiet project nobody committed to is not" screen_lacks "nodataxyz/old:"
+output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
+check "projects: no owners, not set up" contains $'# Projects\n- not set up: DEBRIEF_OWNERS is not set'
+check "sessions: short and test runs left out" python3 -I -c '
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from collect import Session
+start = datetime(2026, 1, 1).astimezone()
+def session(cwd, minutes):
+    return Session("id", cwd=cwd, is_interactive=True, start=start, end=start + timedelta(minutes=minutes))
+assert session("/home/x/src", 5).is_kept()
+assert not session("/home/x/src", 1).is_kept(), "short"
+assert not session("/tmp/run", 5).is_kept(), "/tmp"
+assert not session(str(Path.home() / "tmp/run"), 5).is_kept(), "~/tmp"
+' "$(dirname "$COLLECT")"
 
 if ((failures > 0)); then
   printf '%s check(s) failed; last output:\n%s\n' "$failures" "$output" >&2

@@ -11,8 +11,8 @@ Design: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 | Plugin | Skills | Use |
 |---|---|---|
 | `memex` | `log`, `knowledge`, `retro` | Memory that writes itself: a session log from transcripts, linked knowledge filed from it, an encrypted backup; `/retro`, a weekly report on what slowed sessions down |
-| `memo` | `todo`, `note` | Each folder's open items in a managed `TODO.md` (`You`, `Now`, `Next`, `Later`, with optional `due` dates) and each owner's ranked projects in a `PROJECTS.md`, checked after every edit by a hook; working notes, written only on request, until turned into docs |
-| `debrief` | `debrief` | `/debrief [machine\|<repository>] [period]`: one read-only report: Done (git, GitHub events, transcripts), Running (live sessions), Waiting on you (pull requests, `You` items), and on the machine Health (backup, knowledge, notebooks, user services). Inside a clone, that repository only |
+| `memo` | `todo`, `note` | Each folder's open items in a managed `TODO.md` (`You`, `Now`, `Next`, `Later`, with optional `due` dates) and each owner's project deliverables and deadlines in a `PROJECTS.md`, checked after every edit by a hook; working notes, written only on request, until turned into docs |
+| `debrief` | `debrief` | `/debrief [machine\|<repository>] [period] [detail]`: one read-only report. On the machine, one screen: Projects (computed from the notebook stores), Needs you (pull requests, `You` items), At risk (deadlines, quiet projects, failed CI, Health's problems), Running (live sessions); `detail`, or inside a clone that repository only, gives Done (git, GitHub events, transcripts) instead |
 
 Each works alone; enable the ones you want.
 

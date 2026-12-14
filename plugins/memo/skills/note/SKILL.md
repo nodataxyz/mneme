@@ -30,10 +30,9 @@ owner's store (`~/notes/<owner>/notebooks`, or `~/<Host>/<owner>/notebooks`). It
 its tools, documents and related notes. It is lasting, never stale, deleted only with
 the user.
 
-- Its kind as tags on the line after the title, from: `#project` (listed in
-  `PROJECTS.md`: see `/todo`'s Projects), `#client`, `#research`, `#tool`, `#method`.
-  Tags say what a note is, never its state, priority or dates (`PROJECTS.md` holds
-  those).
+- Its kind as tags on the line after the title, from: `#project` (a project: see
+  `/todo`'s Projects), `#client`, `#research`, `#tool`, `#method`. Tags say what a
+  note is, never its state or dates (`PROJECTS.md` holds those).
 - People by first name and role; no contact details of people outside the owner's
   organisation (they stay in email and documents).
 
@@ -71,7 +70,7 @@ Related: [[other-note]]
   `<name>` in lowercase kebab-case (as in `PROJECTS.md` for a project), its kind tags
   under the title; content as Write's steps 2-3. Check its links with
   `${CLAUDE_SKILL_DIR}/scripts/notes.sh links <store>/<name>.md` and fix what it
-  reports. Report its path, and for a `#project` whether `PROJECTS.md` lists it.
+  reports. Report its path.
   `reference list`: the store's root `*.md` but `PROJECTS.md`, with their kind tags.
   Deleting one: as delete, with `--root <store>`.
 - **list**: `${CLAUDE_SKILL_DIR}/scripts/notes.sh list` prints file, created, age in
