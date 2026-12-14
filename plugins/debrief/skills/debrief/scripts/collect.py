@@ -22,8 +22,8 @@ Health (health.py) have their sources in their own docstrings.
 Sources of Done and Running, read-only:
   - Claude Code transcripts (~/.claude/projects): the user's prompts, the
     final reply of each turn, recaps (away summaries) and session titles.
-    Sessions without a typed prompt (ARCHITECTURE.md, Typed prompts: not
-    `claude -p` or SDK runs), shorter than
+    Sessions without a prompt, typed or relayed by another session
+    (ARCHITECTURE.md, Typed prompts: not `claude -p` or SDK runs), shorter than
     SHORT_SESSION in the period, or started under /tmp or ~/tmp (tests) are
     left out.
   - git: the user's commits (their user.email) on all branches, plus the
@@ -67,12 +67,13 @@ from repositories import (
     shorten_home,
 )
 from transcripts import (
+    RELAYED,
     find_transcript,
-    is_typed_prompt,
     is_work,
     parse_timestamp,
+    prompt_content,
+    prompt_origin,
     read_records,
-    typed_content,
     written_since,
 )
 from waiting import collect_waiting, read_waiting, render_needs_you
@@ -131,18 +132,18 @@ class Session:
     title: str = ""
     cwd: str = ""
     branch: str = ""
-    # The user typed at least one prompt (in the whole transcript).
-    is_interactive: bool = False
+    # At least one prompt, typed or relayed (in the whole transcript).
+    is_prompted: bool = False
     start: datetime | None = None
     end: datetime | None = None
-    # Chronological `you: …`, `claude: …` and `recap: …` lines.
+    # Chronological `you: …`, `relayed: …`, `claude: …` and `recap: …` lines.
     turns: list[str] = field(default_factory=list)
     # The latest recap in the window and its time.
     last_recap: tuple[datetime, str] | None = None
 
     def is_kept(self) -> bool:
-        """Typed into, a session of work (transcripts.is_work), and not a test run."""
-        if not (self.is_interactive and self.start and self.end):
+        """Prompted, a session of work (transcripts.is_work), and not a test run."""
+        if not (self.is_prompted and self.start and self.end):
             return False
         is_test = any(Path(self.cwd).is_relative_to(folder) for folder in TEST_FOLDERS)
         return not is_test and is_work(self.start, self.end)
@@ -212,7 +213,7 @@ def join_text_blocks(content: str | list) -> str:
 
 
 def prompt_text(content: str | list) -> str:
-    """The typed prompt, with a slash command reduced to `/name args`."""
+    """The prompt, with a slash command reduced to `/name args`."""
     text = join_text_blocks(content)
     tags = dict(COMMAND_TAG.findall(text))
     return f"{tags['name']} {tags.get('args', '')}" if "name" in tags else text
@@ -240,17 +241,18 @@ def read_session(path: Path, window: Window | None) -> Session:
             continue
         if "timestamp" not in record or record.get("isSidechain"):
             continue
-        is_prompt = is_typed_prompt(record)
-        session.is_interactive |= is_prompt
+        origin = prompt_origin(record)
+        session.is_prompted |= origin is not None
         moment = parse_timestamp(record["timestamp"])
         if window and not window.contains(moment):
             continue
         message = record.get("message") or {}
-        if is_prompt:
+        if origin:
             if kind != "attachment":  # one queued mid-turn leaves the turn open
                 end_turn()
-            text = prompt_text(typed_content(record))
-            session.turns.append(f"you: {clip(text, PROMPT_CHARS)}")
+            text = prompt_text(prompt_content(record))
+            label = "relayed" if origin == RELAYED else "you"
+            session.turns.append(f"{label}: {clip(text, PROMPT_CHARS)}")
         elif kind == "assistant":
             text = join_text_blocks(message.get("content", ""))
             pending_reply = text or pending_reply
@@ -271,7 +273,7 @@ def read_session(path: Path, window: Window | None) -> Session:
 
 
 def read_sessions(window: Window) -> list[Session]:
-    """Every interactive transcript with activity in the window, by start."""
+    """Every prompted transcript with activity in the window, by start."""
     sessions = []
     for _, path in written_since(window.start):
         try:

@@ -24,7 +24,8 @@ first line, `# Debrief, …`, is the title; then `# ` sections: on the machine t
 screen, Projects, Needs you, At risk, Running; with `detail` or a period, Done,
 Running, Waiting on you, Health; for one repository, Done, Running, Waiting on you.
 Render the one screen with "One screen", the others with "Detail".
-Session lines are `you:` (the user's prompts), `claude:` (the final reply of a
+Session lines are `you:` (the user's prompts), `relayed:` (another session's),
+`claude:` (the final reply of a
 turn) and `recap:`. Exit 64 or 1: relay the message and stop; when several clones
 match, ask the user which and rerun with its path.
 
