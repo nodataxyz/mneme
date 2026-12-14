@@ -37,6 +37,7 @@ import os
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 
 from health import run_command
@@ -51,7 +52,7 @@ SEARCH_LIMIT = 100
 # marker on the first line, "## " sections, "- [ ] " open items under "You",
 # and their detail lines indented by two spaces.
 TODO_MARKER = "<!-- managed by /todo -->"
-TODO_USER_SECTION = "## You"
+TODO_USER_SECTION = "You"
 TODO_OPEN_ITEM = "- [ ] "
 TODO_DETAIL_INDENT = "  "
 
@@ -142,25 +143,41 @@ def collect_pull_request_groups(
     return lines
 
 
-def read_user_items(todo_file: Path) -> list[str]:
-    """The open items of <todo_file>'s You section, each on one line, questions first."""
+@dataclass(frozen=True)
+class OpenItem:
+    section: str  # its "## " heading
+    text: str  # its line after "- [ ] ", detail lines folded in
+    line: int
+
+
+def read_open_items(todo_file: Path) -> list[OpenItem]:
+    """The open items of a TODO.md managed by /todo; none for any other file."""
     lines = todo_file.read_text(encoding="utf-8").splitlines()
     if not lines or lines[0] != TODO_MARKER:
         return []
-    items: list[str] = []
-    is_in_user_section = is_in_open_item = False
-    for line in lines[1:]:
+    items: list[OpenItem] = []
+    section, is_in_open_item = "", False
+    for number, line in enumerate(lines, 1):
         if line.startswith("## "):
-            is_in_user_section = line.rstrip() == TODO_USER_SECTION
-            is_in_open_item = False
-        elif not is_in_user_section:
-            continue
+            section, is_in_open_item = line[3:].strip(), False
         elif line.startswith("- ["):
             is_in_open_item = line.startswith(TODO_OPEN_ITEM)
             if is_in_open_item:
-                items.append(line.removeprefix(TODO_OPEN_ITEM).strip())
+                text = line.removeprefix(TODO_OPEN_ITEM).strip()
+                items.append(OpenItem(section, text, number))
         elif is_in_open_item and line.startswith(TODO_DETAIL_INDENT) and line.strip():
-            items[-1] += " " + line.strip()
+            last = items[-1]
+            items[-1] = OpenItem(last.section, f"{last.text} {line.strip()}", last.line)
+    return items
+
+
+def read_user_items(todo_file: Path) -> list[str]:
+    """The open items of <todo_file>'s You section, each on one line, questions first."""
+    items = [
+        item.text
+        for item in read_open_items(todo_file)
+        if item.section == TODO_USER_SECTION
+    ]
     return sorted(items, key=lambda item: not item.startswith("?"))
 
 
@@ -177,16 +194,28 @@ def format_user_items(label: str, todo_file: Path) -> list[str]:
     return [f"### {label} · {todo_file}", *(f"- {item}" for item in items)]
 
 
+def find_stores(owner: str) -> list[Path]:
+    """The owner's notebook stores, in either layout."""
+    pattern = STORE_PATTERN.format(owner=owner)
+    return [
+        marker.parent
+        for marker in sorted(Path.home().glob(f"{pattern}/{STORE_MARKER}"))
+    ]
+
+
+def no_store(owner: str) -> str:
+    """The line saying the owner has no store."""
+    return f"- not set up: no notebook store at ~/{STORE_PATTERN.format(owner=owner)}"
+
+
 def collect_store_items(owners: list[str]) -> list[str]:
     """The You items of every managed TODO.md in the owners' notebook stores."""
     lines = []
     for owner in owners:
-        pattern = STORE_PATTERN.format(owner=owner)
-        markers = sorted(Path.home().glob(f"{pattern}/{STORE_MARKER}"))
-        if not markers:
-            lines.append(f"- not set up: no notebook store at ~/{pattern}")
-            continue
-        for store in (marker.parent for marker in markers):
+        stores = find_stores(owner)
+        if not stores:
+            lines.append(no_store(owner))
+        for store in stores:
             for todo_file in sorted(store.glob("*/TODO.md")):
                 lines += format_user_items(
                     f"{owner}/{todo_file.parent.name}", todo_file

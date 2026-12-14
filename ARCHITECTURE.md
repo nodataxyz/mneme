@@ -454,6 +454,7 @@ skills/debrief/
   SKILL.md            /debrief [machine|<repository>] [period] [detail]: collect, then report
   scripts/collect.py  entry point: Done and Running, then the modules below
   scripts/projects.py Projects and At risk
+  scripts/repositories.py  clones and transcripts: one definition for every section
   scripts/waiting.py  Waiting on you
   scripts/health.py   Health
 ```

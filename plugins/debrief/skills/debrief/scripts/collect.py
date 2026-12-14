@@ -50,14 +50,19 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from functools import cache
 from pathlib import Path
 
 from health import collect_health
-from projects import CLONE_PATTERNS, GITHUB_REMOTE, collect_projects
-from waiting import STORE_MARKER, collect_waiting
+from projects import collect_projects
+from repositories import (
+    TRANSCRIPTS_DIR,
+    clones_named,
+    find_repo_root,
+    github_names,
+    run,
+)
+from waiting import collect_waiting
 
-PROJECTS_DIR = Path.home() / ".claude/projects"
 MACHINE = "machine"
 DETAIL = "detail"
 SHORT_SESSION = timedelta(minutes=2)
@@ -141,13 +146,6 @@ class LiveSession:
     status: str
     name: str
     started: datetime | None
-
-
-def run(args: list[str], cwd: Path | None = None) -> str:
-    """Run a command and return its stdout; raise on failure."""
-    return subprocess.run(
-        args, cwd=cwd, capture_output=True, text=True, check=True
-    ).stdout
 
 
 def local_midnight(day: date) -> datetime:
@@ -280,7 +278,7 @@ def read_session(path: Path, window: Window | None) -> Session:
 def read_sessions(window: Window) -> list[Session]:
     """Every interactive transcript with activity in the window, by start."""
     sessions = []
-    for path in PROJECTS_DIR.glob("*/*.jsonl"):
+    for path in TRANSCRIPTS_DIR.glob("*/*.jsonl"):
         try:
             if path.stat().st_mtime >= window.start.timestamp():
                 sessions.append(read_session(path, window))
@@ -293,23 +291,7 @@ def read_sessions(window: Window) -> list[Session]:
 
 def find_transcript(session_id: str) -> Path | None:
     """The session's transcript, or None if nothing was written yet."""
-    return next(PROJECTS_DIR.glob(f"*/{session_id}.jsonl"), None)
-
-
-@cache
-def find_repo_root(folder: str) -> Path | None:
-    """The main checkout of the repository holding folder (worktrees too)."""
-    if not folder:  # Path("") is the current folder: it would claim another's session
-        return None
-    try:
-        common = run(
-            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-            cwd=Path(folder),
-        ).strip()
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        return None  # not a repository, or the folder is gone
-    common_dir = Path(common)
-    return common_dir.parent if common_dir.name == ".git" else common_dir
+    return next(TRANSCRIPTS_DIR.glob(f"*/{session_id}.jsonl"), None)
 
 
 def find_clones(argument: str) -> list[Path]:
@@ -325,23 +307,7 @@ def find_clones(argument: str) -> list[Path]:
         raise UsageError(
             f"not a repository name (<name> or <owner>/<name>): {argument}"
         )
-    candidates = {
-        path.resolve()
-        for pattern in CLONE_PATTERNS
-        for path in Path.home().glob(pattern.format(owner=owner or "*", name=name))
-    }
-    return sorted(path for path in candidates if is_clone(path))
-
-
-def is_clone(path: Path) -> bool:
-    """A main checkout, outside hidden folders, and not a folio notebook store."""
-    # Its folders under home, not its own name: a .github repository is a clone.
-    # A symlinked clone may resolve outside home: no hidden folder of home then.
-    home = Path.home().resolve()
-    folders = path.parent.relative_to(home).parts if path.is_relative_to(home) else ()
-    hidden = any(part.startswith(".") for part in folders)
-    is_store = (path / STORE_MARKER).exists()  # a notebook store is a git clone too
-    return not hidden and not is_store and find_repo_root(str(path)) == path
+    return clones_named(owner or "*", name)
 
 
 def resolve_repository(argument: str) -> Path:
@@ -365,13 +331,6 @@ def group_by_repo(sessions: list[Session]) -> dict[Path | None, list[Session]]:
     for session in sessions:
         groups[find_repo_root(session.cwd)].append(session)
     return groups
-
-
-@cache
-def github_names(root: Path) -> set[str]:
-    """owner/name, lowercased, of every GitHub remote of the repository."""
-    urls = run(["git", "remote", "-v"], cwd=root).split()
-    return {match[1].lower() for url in urls if (match := GITHUB_REMOTE.search(url))}
 
 
 def read_commits(root: Path, email: str, window: Window) -> list[str]:
@@ -647,7 +606,7 @@ def render_live_sessions(own_session_id: str | None, root: Path | None) -> list[
 def parse_args(argv: list[str]) -> tuple[str | None, list[str], str | None, bool]:
     """Split argv into (machine or a repository, period words, session id, detail)."""
     words, session_id = list(argv), None
-    is_detail = DETAIL in words[1:] or words[:1] == [DETAIL]
+    is_detail = DETAIL in words
     if is_detail:
         words.remove(DETAIL)
     if "--session" in words:
@@ -696,16 +655,6 @@ def read_github_names(root: Path | None) -> set[str] | None:
         ) from None
 
 
-def render_screen(
-    window: Window, groups: dict[Path | None, list[Session]]
-) -> list[str]:
-    """The machine's Projects and At risk sections."""
-    sessions_by_clone = {
-        root: len(sessions) for root, sessions in groups.items() if root
-    }
-    return collect_projects(window.start, window.end, sessions_by_clone)
-
-
 def render_done(
     root: Path | None,
     names: set[str] | None,
@@ -741,25 +690,28 @@ def collect(argv: list[str]) -> str:
     names = read_github_names(root)  # None: every repository
     if root:
         groups = {root: groups.get(root, [])}  # its sessions only, or none
-    if root or is_detail:
-        lines = render_done(root, names, window, groups)
-    else:
-        try:
-            lines = render_screen(window, groups)
-        except Exception as error:  # noqa: BLE001 - the rest of the report still runs
-            lines = not_read("# Projects", error)
-    # The sections of the state now: one that fails is a "not read" line, not the end.
+    sessions_by_clone = {root: len(found) for root, found in groups.items() if root}
     sections = [
+        ("# Done", lambda: render_done(root, names, window, groups))
+        if root or is_detail
+        else (
+            "# Projects",
+            lambda: collect_projects(window.start, window.end, sessions_by_clone),
+        ),
         ("# Running", lambda: render_live_sessions(session_id, root)),
         ("# Waiting on you", lambda: collect_waiting(root, names or set())),
     ]
     if not root:  # dixie's own stores: the machine's report only
         sections.append(("# Health", collect_health))
-    for header, render in sections:
-        try:
-            lines += render()
-        except Exception as error:  # noqa: BLE001 - any failure stays in its section
-            lines += not_read(header, error)
+    # Independent and mostly waiting on gh and git: run at once, printed in order.
+    lines: list[str] = []
+    with ThreadPoolExecutor(max_workers=len(sections)) as pool:
+        futures = [(header, pool.submit(render)) for header, render in sections]
+        for header, future in futures:
+            try:
+                lines += future.result()
+            except Exception as error:  # noqa: BLE001 - any failure stays in its section
+                lines += not_read(header, error)
     return "\n".join(lines)
 
 

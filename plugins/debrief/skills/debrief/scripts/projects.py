@@ -8,14 +8,16 @@ its goal and due date, its deliverables.
 
 Per project, read-only:
   - activity: the latest of its clone's commits (any branch, any author), its
-    sessions (the transcripts of its clone's folder and the folders below), and
-    its notebook's files or its note; "in the period": the clone's commits and
-    the period's sessions (counted by the caller);
-  - goal: PROJECTS.md's, else the first prose line of the clone's README (or of
+    transcripts' writes (any session in its clone's folder or below: reading
+    each transcript over ACTIVE_DAYS would cost seconds), and its notebook's
+    files or its note; "in the period": the clone's commits and the period's
+    sessions (counted by the caller, without short or test sessions);
+  - goal: PROJECTS.md's, else the first sentence of the clone's README (or of
     the note);
   - open items: its TODO.md's untagged open items under You, Now and Next;
     a deliverable's open tasks: the store's open items tagged [<tag>];
-  - CI: the latest run on the clone's default branch (gh), active projects only.
+  - CI: each workflow's latest run on the clone's default branch (gh), shown
+    projects only.
 
 Shown: listed Active, or with activity in the last ACTIVE_DAYS days; ordered by
 nearest deadline (the project's or a deliverable's), then latest activity. The
@@ -28,19 +30,21 @@ or with deliverables) with no activity for QUIET_DAYS days; a failed CI run.
 
 import json
 import re
-import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
-from waiting import STORE_MARKER, STORE_PATTERN, TODO_MARKER, read_setting
+from health import run_command
+from repositories import GITHUB_REMOTE, TRANSCRIPTS_DIR, clones_named
+from waiting import (
+    TODO_MARKER,
+    find_stores,
+    no_store,
+    read_open_items,
+    read_setting,
+)
 
-TRANSCRIPTS_DIR = Path.home() / ".claude/projects"
-# A clone, in either home layout (memex's CLONE_ROOTS in log/scripts/common.sh):
-# ~/src/<Host>/<owner>/<name> or ~/<Host>/<owner>/<name>.
-CLONE_PATTERNS = ("src/*/{owner}/{name}", "*/{owner}/{name}")
-GITHUB_REMOTE = re.compile(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$")
 ACTIVE_DAYS = 30
 QUIET_DAYS = 7
 DUE_SOON_DAYS = 7
@@ -54,9 +58,9 @@ PROJECT_TAG = re.compile(r"(^|\s)#project(\s|$)")
 PROJECT_LINE = re.compile(r"^- ([A-Za-z0-9._-]+): (.+)$")
 DELIVERABLE_LINE = re.compile(r"^\s+- ([a-z0-9-]+): (.+)$")
 DUE = re.compile(r"(?:^|\s)due\s+(\d{4}-\d{2})(-\d{2})?\.?\s*$")
-OPEN_ITEM = "- [ ] "
 TASK_TAG = re.compile(r"^(?:[?!] )?\[([a-z0-9-]+)\] ")
 OPEN_ITEM_SECTIONS = ("You", "Now", "Next")
+HIDDEN_SECTIONS = ("Paused", "Done")
 
 
 @dataclass
@@ -92,36 +96,44 @@ class Project:
         """The user said it matters: listed Active, or with deliverables."""
         return self.section == "Active" or bool(self.deliverables)
 
+    def is_shown(self, now: datetime) -> bool:
+        """Listed Active, or active in ACTIVE_DAYS days, and neither paused nor done."""
+        if self.section in HIDDEN_SECTIONS:
+            return False
+        is_recent = (
+            self.last_activity is not None
+            and (now - self.last_activity).days < ACTIVE_DAYS
+        )
+        return self.section == "Active" or is_recent
+
 
 def parse_due(text: str) -> tuple[str, date | None]:
-    """(text without its due date, the date); a month alone is its first day."""
+    """(text without its due date and final period, the date); a month is its 1st."""
     match = DUE.search(text)
-    if not match:
-        return text.rstrip(" ."), None
-    try:
-        day = date.fromisoformat(match[1] + (match[2] or "-01"))
-    except ValueError:
-        return text.rstrip(" ."), None  # memo's check reports it
-    return text[: match.start()].rstrip(" ."), day
+    day = None
+    if match:
+        try:
+            day = date.fromisoformat(match[1] + (match[2] or "-01"))
+            text = text[: match.start()]
+        except ValueError:
+            pass  # memo's check reports it
+    return text.rstrip(" ."), day
+
+
+def format_due(day: date | None, today: date) -> str:
+    return f"due {day} ({(day - today).days} d)" if day else "no date"
 
 
 def git(clone: Path, *arguments: str) -> str:
     """git's output in clone, stripped; empty on any failure."""
-    result = subprocess.run(
-        ["git", "-C", str(clone), *arguments],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    return result.stdout.strip() if result.returncode == 0 else ""
+    is_ok, output, _ = run_command(["git", "-C", str(clone), *arguments])
+    return output.strip() if is_ok else ""
 
 
 def find_clone(owner: str, name: str) -> Path | None:
-    for pattern in CLONE_PATTERNS:
-        for path in Path.home().glob(pattern.format(owner=owner, name=name)):
-            if (path / ".git").exists():
-                return path
-    return None
+    """The one clone of <owner>/<name>; none, or several, is no clone."""
+    clones = clones_named(owner, name)
+    return clones[0] if len(clones) == 1 else None
 
 
 def first_sentence(path: Path) -> str:
@@ -197,55 +209,44 @@ def read_items(store: Path, projects: dict[str, Project], today: date) -> list[s
     past_due = []
     for todo_file in sorted(store.glob("*/TODO.md")):
         try:
-            lines = todo_file.read_text(encoding="utf-8").splitlines()
+            items = read_open_items(todo_file)
         except (OSError, UnicodeDecodeError):
             continue  # the Waiting on you section reports it
-        if not lines or lines[0] != TODO_MARKER:
-            continue
         project = projects.get(todo_file.parent.name)
-        section = ""
-        for number, line in enumerate(lines, 1):
-            if line.startswith("## "):
-                section = line[3:].strip()
-            if not line.startswith(OPEN_ITEM):
-                continue
-            item = line.removeprefix(OPEN_ITEM)
-            tag = TASK_TAG.match(item)
+        for item in items:
+            tag = TASK_TAG.match(item.text)
             if tag and tag[1] in by_tag:
                 by_tag[tag[1]].open_tasks += 1
-            elif project and section in OPEN_ITEM_SECTIONS:
+            elif project and item.section in OPEN_ITEM_SECTIONS:
                 project.open_items += 1
-            text, due = parse_due(item)
+            text, due = parse_due(item.text)
             if due and due < today:
-                past_due.append(f"item due {due}: {text} · {todo_file}:{number}")
+                past_due.append(f"item due {due}: {text} · {todo_file}:{item.line}")
     return past_due
 
 
-def encoded_folder(path: Path) -> str:
-    """Claude Code's transcript folder name for a working folder."""
-    return re.sub(r"[^A-Za-z0-9]", "-", str(path))
+def latest_change(paths: list[Path]) -> datetime | None:
+    times = [path.stat().st_mtime for path in paths]
+    return datetime.fromtimestamp(max(times)).astimezone() if times else None
 
 
 def last_session(clone: Path) -> datetime | None:
     """The latest transcript write of a session in clone or a folder below it."""
-    prefix = encoded_folder(clone)
-    times = [
-        transcript.stat().st_mtime
-        for folder in TRANSCRIPTS_DIR.glob(f"{prefix}*")
-        if folder.name == prefix or folder.name.startswith(prefix + "-")
-        for transcript in folder.glob("*.jsonl")
-    ]
-    return datetime.fromtimestamp(max(times)).astimezone() if times else None
-
-
-def last_file_change(home: Path) -> datetime | None:
-    files = [home] if home.is_file() else [p for p in home.rglob("*") if p.is_file()]
-    times = [p.stat().st_mtime for p in files]
-    return datetime.fromtimestamp(max(times)).astimezone() if times else None
+    prefix = re.sub(r"[^A-Za-z0-9]", "-", str(clone))  # Claude Code's folder name
+    return latest_change(
+        [
+            transcript
+            for folder in TRANSCRIPTS_DIR.glob(f"{prefix}*")
+            if folder.name == prefix or folder.name.startswith(prefix + "-")
+            for transcript in folder.glob("*.jsonl")
+        ]
+    )
 
 
 def read_activity(project: Project, start: datetime, end: datetime) -> None:
-    moments = [last_file_change(project.home)]
+    home = project.home
+    files = [home] if home.is_file() else [p for p in home.rglob("*") if p.is_file()]
+    moments = [latest_change(files)]
     if project.clone:
         last_commit = git(project.clone, "log", "--all", "-1", "--format=%cI")
         moments.append(datetime.fromisoformat(last_commit) if last_commit else None)
@@ -282,21 +283,15 @@ def read_failed_run(project: Project) -> None:
     if not remote or not branch:
         return
     branch = branch.removeprefix("origin/")
-    result = subprocess.run(
+    is_ok, output, why = run_command(
         ["gh", "run", "list", "-R", remote[1], "--branch", branch]
-        + ["--limit", str(RUNS_READ), "--json", "conclusion,workflowName,url"],
-        check=False,
-        capture_output=True,
-        text=True,
+        + ["--limit", str(RUNS_READ), "--json", "conclusion,workflowName,url"]
     )
-    if result.returncode != 0:
-        message = result.stderr.strip().splitlines()
-        project.failed_run = (
-            f"not read: {message[-1] if message else result.returncode}"
-        )
+    if not is_ok:
+        project.failed_run = f"not read: {why}"
         return
     latest: dict[str, dict] = {}
-    for run in json.loads(result.stdout or "[]"):  # newest first
+    for run in json.loads(output or "[]"):  # newest first
         latest.setdefault(run["workflowName"], run)
     failed = [run for run in latest.values() if run["conclusion"] == "failure"]
     project.failed_run = ", ".join(
@@ -304,37 +299,33 @@ def read_failed_run(project: Project) -> None:
     )
 
 
-def days_ago(moment: datetime | None, now: datetime) -> str:
-    return "never" if moment is None else f"{(now - moment).days} d ago"
-
-
-def render_project(project: Project, today: date) -> list[str]:
+def render_project(project: Project, now: datetime) -> list[str]:
+    today = now.date()
+    last = project.last_activity
     parts = [
         f"- {project.name}" + ("" if project.home.is_dir() else " (note)"),
         project.goal or "no goal",
-        f"last activity {days_ago(project.last_activity, datetime.now().astimezone())}",
-        f"in the period: {project.period_commits} commits, {project.period_sessions} sessions",
+        f"last activity {(now - last).days} d ago" if last else "no activity found",
+        (
+            f"in the period: {project.period_commits} commits,"
+            f" {project.period_sessions} sessions"
+        ),
         f"open items: {project.open_items}",
     ]
     if project.section == "Active":
         parts.append("listed Active")
     if project.due:
-        parts.append(f"due {project.due} ({(project.due - today).days} d)")
-    lines = [" · ".join(parts)]
-    for deliverable in project.deliverables:
-        due = (
-            f"due {deliverable.due} ({(deliverable.due - today).days} d)"
-            if deliverable.due
-            else "no date"
-        )
-        lines.append(
-            f"  - {deliverable.tag}: {deliverable.outcome} · {due}"
-            f" · open tasks: {deliverable.open_tasks}"
-        )
-    return lines
+        parts.append(format_due(project.due, today))
+    return [" · ".join(parts)] + [
+        f"  - {deliverable.tag}: {deliverable.outcome}"
+        f" · {format_due(deliverable.due, today)}"
+        f" · open tasks: {deliverable.open_tasks}"
+        for deliverable in project.deliverables
+    ]
 
 
-def assess_risks(project: Project, today: date, now: datetime) -> list[str]:
+def assess_risks(project: Project, now: datetime) -> list[str]:
+    today = now.date()
     label = f"{project.owner}/{project.name}"
     risks = []
     if project.due and project.due < today:
@@ -350,70 +341,38 @@ def assess_risks(project: Project, today: date, now: datetime) -> list[str]:
                 f"{label}/{deliverable.tag}: due in {left} d,"
                 f" {deliverable.open_tasks} open tasks"
             )
-    if project.is_committed() and project.last_activity is None:
-        risks.append(f"{label}: no activity found")
-    elif project.is_committed() and project.last_activity:
-        quiet_days = (now - project.last_activity).days
-        if quiet_days >= QUIET_DAYS:
+    if project.is_committed():
+        if project.last_activity is None:
+            risks.append(f"{label}: no activity found")
+        elif (quiet_days := (now - project.last_activity).days) >= QUIET_DAYS:
             risks.append(f"{label}: no activity for {quiet_days} d")
     if project.failed_run:
         risks.append(f"{label}: CI {project.failed_run}")
     return risks
 
 
-def report_store(
-    owner: str,
-    store: Path,
-    period: tuple[datetime, datetime],
-    sessions_by_clone: dict[Path, int],
-    now: datetime,
+def render_store(
+    owner: str, store: Path, projects: list[Project], now: datetime
 ) -> tuple[list[str], list[str]]:
-    """One store's Projects lines and its risks."""
-    today = now.date()
-    projects = find_projects(owner, store)
-    read_projects_file(store, projects)
-    risks = read_items(store, projects, today)
-    for project in projects.values():
-        read_goal(project)
-    with ThreadPoolExecutor() as pool:
-        list(
-            pool.map(lambda project: read_activity(project, *period), projects.values())
-        )
-    shown, quiet, paused = [], [], []
-    for project in projects.values():
-        if project.clone:
-            project.period_sessions = sessions_by_clone.get(project.clone, 0)
-        is_recent = (
-            project.last_activity is not None
-            and (now - project.last_activity).days < ACTIVE_DAYS
-        )
-        if project.section == "Paused":
-            paused.append(project)
-        elif project.section == "Done":
-            continue
-        elif project.section == "Active" or is_recent:
-            shown.append(project)
-        else:
-            quiet.append(project)
-    with ThreadPoolExecutor() as pool:
-        list(pool.map(read_failed_run, shown))
-    shown.sort(
+    """One store's Projects lines and its projects' risks."""
+    shown = sorted(
+        (project for project in projects if project.is_shown(now)),
         key=lambda project: (
             project.deadline() or date.max,
             -(project.last_activity.timestamp() if project.last_activity else 0),
-        )
+        ),
     )
     lines = [f"## {owner} · {store}"]
+    risks = []
     for project in shown:
-        lines += render_project(project, today)
-        risks += assess_risks(project, today, now)
+        lines += render_project(project, now)
+        risks += assess_risks(project, now)
+    quiet = [p.name for p in projects if not p.section and not p.is_shown(now)]
     if quiet:
-        lines.append("- quiet: " + ", ".join(project.name for project in quiet))
+        lines.append("- quiet: " + ", ".join(quiet))
+    paused = [f"{p.name} ({p.goal})" for p in projects if p.section == "Paused"]
     if paused:
-        lines.append(
-            "- paused: "
-            + ", ".join(f"{project.name} ({project.goal})" for project in paused)
-        )
+        lines.append("- paused: " + ", ".join(paused))
     return lines, risks
 
 
@@ -425,22 +384,38 @@ def collect_projects(
     if not owners:
         return ["# Projects", "- not set up: DEBRIEF_OWNERS is not set", "# At risk"]
     now = datetime.now().astimezone()
+    stores: list[tuple[str, Path | None, list[Project]]] = []
+    risks: list[str] = []
+    for owner in owners:
+        found = find_stores(owner)
+        if not found:
+            stores.append((owner, None, []))
+        for store in found:
+            projects = find_projects(owner, store)
+            read_projects_file(store, projects)
+            risks += read_items(store, projects, now.date())
+            stores.append((owner, store, list(projects.values())))
+    every = [project for _, _, projects in stores for project in projects]
+    for project in every:
+        read_goal(project)
+        if project.clone:
+            project.period_sessions = sessions_by_clone.get(project.clone, 0)
+    # Mostly waiting on git and gh: one pool for every store's projects.
+    with ThreadPoolExecutor() as pool:
+        visible = [p for p in every if p.section != "Done"]
+        list(pool.map(lambda project: read_activity(project, start, end), visible))
+        list(pool.map(read_failed_run, [p for p in every if p.is_shown(now)]))
     lines = [
         (
             f"# Projects, shown: listed Active or active in {ACTIVE_DAYS} d;"
             " nearest deadline first, then latest activity"
         )
     ]
-    risks: list[str] = []
-    for owner in owners:
-        pattern = STORE_PATTERN.format(owner=owner)
-        markers = sorted(Path.home().glob(f"{pattern}/{STORE_MARKER}"))
-        if not markers:
-            lines += [f"## {owner}", f"- not set up: no notebook store at ~/{pattern}"]
-        for marker in markers:
-            store_lines, store_risks = report_store(
-                owner, marker.parent, (start, end), sessions_by_clone, now
-            )
-            lines += store_lines
-            risks += store_risks
+    for owner, store, projects in stores:
+        if store is None:
+            lines += [f"## {owner}", no_store(owner)]
+            continue
+        store_lines, store_risks = render_store(owner, store, projects, now)
+        lines += store_lines
+        risks += store_risks
     return [*lines, "# At risk", *(f"- {risk}" for risk in risks)]
