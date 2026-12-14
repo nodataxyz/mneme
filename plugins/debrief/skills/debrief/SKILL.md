@@ -39,9 +39,9 @@ At most one screen: one line per item, nothing the sections below do not ask for
 
 ## Projects
 **<owner>**
-- **<name>**: <goal> · <what moved: n commits, n sessions, or "no activity"> · <n> open
+- **<name>**: <goal> · <n commits, n sessions in the period, or "last active n d ago"> · <n> open
   - <deliverable>: <outcome> · <days left, or "late by n d"> · <n> open tasks
-- Quiet: <names> · Paused: <names>
+- Quiet: <names> · Paused: <names (what they wait for)>
 
 ## Needs you
 1. <item, shortened> · <link or TODO path>
@@ -56,11 +56,13 @@ At most one screen: one line per item, nothing the sections below do not ask for
 
 **Projects**: the owners in the collected order, their projects in the collected
 order (nearest deadline, then latest activity); a project's goal shortened to a few
-words. What moved is the period's; say "no activity" when nothing moved.
+words. What moved is the period's; when nothing did, its last activity instead (a
+project is quiet only after 7 days: At risk says so, never this line).
 
 **Needs you**: at most 5 from Waiting on you: pull requests first (review requested,
 then approved, then waiting for the go), then the `You` items, questions first, the
-projects' items in the Projects order. Group a repository's Dependabot pull requests
+shown projects' items in the Projects order, then the others' (quiet or paused
+projects still ask). Group a repository's Dependabot pull requests
 into one item. Then the count left out. Nothing waiting: say so in one line.
 
 **At risk**: the At risk lines, then the problems of Health (the lines not `ok`,

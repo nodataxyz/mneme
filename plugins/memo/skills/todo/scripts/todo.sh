@@ -306,12 +306,12 @@ check_projects() {
       "- "*)
         if [[ -z $section ]]; then
           report_error "$line_number" "project before any section"
-        elif [[ ! $line =~ ^-\ ($NAME):\ (.+)$ ]]; then
-          report_error "$line_number" 'expected "- <name>: <goal>"'
+        elif [[ ! $line =~ ^-\ ($NAME)(:\ (.+))?$ ]]; then
+          report_error "$line_number" 'expected "- <name>" or "- <name>: <goal>"'
         else
           name=${BASH_REMATCH[1]}
           # A paused or done project's date is checked, not listed.
-          if is_past_due "$line_number" "${BASH_REMATCH[2]}" && [[ $section == Active ]]; then
+          if is_past_due "$line_number" "${BASH_REMATCH[3]}" && [[ $section == Active ]]; then
             past_due_projects+=("$line_number: $line")
           fi
         fi

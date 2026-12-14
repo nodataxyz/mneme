@@ -10,7 +10,8 @@ readonly COLLECT="$REPO_DIR/plugins/debrief/skills/debrief/scripts/collect.py"
 # Run as a git hook (pre-commit), git exports the outer repository's GIT_DIR and
 # GIT_INDEX_FILE: the knowledge fixture would read its index and commit into it.
 # shellcheck disable=SC2046 # one variable name per word
-unset $(git rev-parse --local-env-vars) GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+unset $(git rev-parse --local-env-vars) GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL \
+  GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE
 
 export GH_CONFIG_DIR=${GH_CONFIG_DIR:-$HOME/.config/gh}
 HOME=$(mktemp -d)
@@ -257,7 +258,8 @@ cat >"$store/PROJECTS.md" <<PROJECTS
 - project: The project's goal.
   - soon: Due soon. due $soon
   - late: Past due. due 2020-01
-- client-x: A client's project.
+- client-x
+- ghost: listed, but its notebook is gone.
 
 ## Paused
 - held: waiting for a release.
@@ -274,7 +276,7 @@ TODO
 mkdir -p "$store/old" "$store/tool" "$store/held"
 touch "$store/held/.notebook"
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Held back. due 2020-01-01' \
-  >"$store/held/TODO.md"
+  '- [ ] [soon] A paused project'"'"'s task for another'"'"'s deliverable.' >"$store/held/TODO.md"
 touch -d '60 days ago' "$store/old/.notebook"
 touch "$store/tool/.notebook"
 tool=$HOME/src/GitHub/nodataxyz/tool
@@ -282,6 +284,8 @@ git init -q "$tool"
 printf '# Tool\n\n[![badge](x)](y)\nThe tool does one thing,\nwell. And more.\n' >"$tool/README.md"
 git -C "$tool" add README.md
 git -C "$tool" commit -q -m "Add the README"
+git -C "$tool" -c user.name='dependabot[bot]' commit -q --allow-empty -m "Bump a dependency"
+git -C "$tool" stash -q 2>/dev/null || true
 # A quiet clone whose sibling (its name plus "-site") has a session today.
 mkdir -p "$store/calm"
 touch -d '60 days ago' "$store/calm/.notebook"
@@ -297,9 +301,10 @@ check "projects: the PROJECTS.md checks clean" \
 check "projects: nearest deadline first, its goal, untagged open items" contains \
   $'## nodataxyz · '"$store"$'\n- project · The project\'s goal · last activity 0 d ago · in the period: 0 commits, 0 sessions · open items: 4 · listed Active'
 check "projects: a deliverable with its days and tasks" \
-  contains "  - soon: Due soon · due $soon (3 d) · open tasks: 1"
+  contains "  - soon: Due soon · due $soon (3 d) · open tasks: 2"
 check "projects: a month counts from its first day" contains "  - late: Past due · due 2020-01-01 ("
-check "projects: a #project note, listed Active though quiet" contains "- client-x (note) · A client's project · last activity 10 d ago"
+check "projects: a #project note, listed Active though quiet, its goal from the note" \
+  contains "- client-x (note) · What we know · last activity 10 d ago"
 check "projects: README's first sentence, commits in the period" \
   contains "- tool · The tool does one thing, well · last activity 0 d ago · in the period: 1 commits"
 check "projects: quiet and paused on one line each" \
@@ -307,7 +312,11 @@ check "projects: quiet and paused on one line each" \
 check "projects: a sibling clone's sessions are not its own" lacks "- calm ·"
 check "at risk: a paused project's items wait with it" lacks "Held back"
 check "projects: a notebook of another store's layout shown too" contains "## nodataxyz · $HOME/notes/nodataxyz/notebooks"
-check "at risk: due soon with open tasks" contains "- nodataxyz/project/soon: due in 3 d, 1 open tasks"
+check "at risk: due soon with open tasks, a paused project's among them" \
+  contains "- nodataxyz/project/soon: due in 3 d, 2 open tasks"
+check "at risk: a PROJECTS.md line naming no home" \
+  contains "- $store/PROJECTS.md: ghost has neither a notebook nor a #project note"
+check "projects: bots' commits are no activity" contains "in the period: 1 commits"
 check "at risk: past-due deliverable" contains "- nodataxyz/project/late: past due since 2020-01-01"
 check "at risk: past-due item" contains "- item due 2020-01-01: Overdue work · $store/project/TODO.md:"
 check "at risk: a committed project gone quiet" contains "- nodataxyz/client-x: no activity for 10 d"

@@ -461,8 +461,8 @@ skills/debrief/
 
 | Section | What | Sources |
 |---|---|---|
-| Projects | per owner: its projects (notebooks, `#project` notes) listed Active or active in 30 days, nearest deadline first, then latest activity; goal, what moved in the period, open items, deliverables with days left and open tasks; the quiet and the paused on one line | the notebook stores, `PROJECTS.md`, `TODO.md`, git (any author), transcripts' folders |
-| At risk | deliverables due within 7 days with open tasks, past-due projects, deliverables and items, projects listed Active or with deliverables quiet for 7 days, a workflow's failed latest run on a shown project's default branch | the same, `gh run list` |
+| Projects | per owner: its projects (notebooks, `#project` notes) listed Active or active in 30 days, nearest deadline first, then latest activity; goal, what moved in the period, open items, deliverables with days left and open tasks; the quiet and the paused on one line | the notebook stores, `PROJECTS.md`, `TODO.md`, git (branches; bots and the stash left out), transcripts' folders |
+| At risk | deliverables due within 7 days with open tasks, past-due projects, deliverables and items, projects listed Active quiet for 7 days, a workflow's failed latest run on a shown project's default branch, `PROJECTS.md` lines naming no home | the same, `gh run list` |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
 | Running | live sessions: folder, kind, status, tmux pane, ages, latest recap | `claude agents --json`, the process tree, transcripts |
 | Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the `You` items of the owners' `TODO.md` files | `gh search prs`, the notebook stores |

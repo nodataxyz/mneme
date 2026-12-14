@@ -106,8 +106,10 @@ data shows. One file per owner: owners stay separate.
 - delta: Rulesets on every repository (2026-12-02).
 ```
 
-- `- <name>: <goal>`, the name of the project's home: its notebook folder or its
-  reference note. A project has a line only to carry what follows; the others need none.
+- `- <name>`, the name of the project's home (its notebook folder or its reference
+  note), then optionally `: <goal>` when the README's first sentence (or the note's)
+  does not say it. A project has a line only to carry what follows; the others need
+  none.
 - **Deliverables**: an outcome for someone, by a date, with its own tasks; indented
   under its project (`- <tag>: <outcome>`, the tag in lowercase letters, digits and
   `-`, unique in the file), with an optional due date. A finished deliverable is
@@ -125,8 +127,11 @@ data shows. One file per owner: owners stay separate.
 
 Operations:
 - **Record** a deliverable or a deadline as soon as the user states one, in any
-  session: add the project's line under `Active` if it has none (its goal from its
-  README or note), then the deliverable or the date. Say what you recorded.
+  session: add the project's line under `Active` if it has none (`- <name>`, no goal
+  copied from its README), then the deliverable or the date (`- <name>: due …` for
+  the project's own). Say what you recorded. Outside a notebook (`~/ops`), name the
+  store's file: `@~/notes/<owner>/notebooks/PROJECTS.md`. A project needs its home
+  first: a client's, a `#project` note the user writes with `/note reference`.
 - **projects init**: `todo.sh projects init [file]`. Refuses an existing file.
 - A project's line moves with its deliverables, the indented lines under it.
 - **projects pause / resume / finish**: only on the user's word. Pause moves the line

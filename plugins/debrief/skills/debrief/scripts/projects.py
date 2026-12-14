@@ -7,7 +7,8 @@ shows: a project's section (Active: shown even when quiet; Paused, Done: hidden)
 its goal and due date, its deliverables.
 
 Per project, read-only:
-  - activity: the latest of its clone's commits (any branch, any author), its
+  - activity: the latest of its clone's commits (local and remote
+    branches, bots and the stash left out), its
     transcripts' writes (any session in its clone's folder or below: reading
     each transcript over ACTIVE_DAYS would cost seconds), and its notebook's
     files or its note; "in the period": the clone's commits and the period's
@@ -24,15 +25,16 @@ nearest deadline (the project's or a deliverable's), then latest activity. The
 quiet and the paused are one line each.
 
 At risk: a deliverable due within DUE_SOON_DAYS days with open tasks; past-due
-projects, deliverables and items; a project the user committed to (listed Active,
-or with deliverables) with no activity for QUIET_DAYS days; a failed CI run.
+projects, deliverables and items; a project the user committed to (listed Active)
+with no activity for QUIET_DAYS days; a failed CI run; a PROJECTS.md line naming
+no home.
 """
 
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from health import run_command
@@ -55,7 +57,7 @@ RUNS_READ = 20
 PROJECTS_FILE = "PROJECTS.md"
 NOTEBOOK_MARKER = ".notebook"
 PROJECT_TAG = re.compile(r"(^|\s)#project(\s|$)")
-PROJECT_LINE = re.compile(r"^- ([A-Za-z0-9._-]+): (.+)$")
+PROJECT_LINE = re.compile(r"^- ([A-Za-z0-9._-]+)(?:: (.+))?$")
 DELIVERABLE_LINE = re.compile(r"^\s+- ([a-z0-9-]+): (.+)$")
 DUE = re.compile(r"(?:^|\s)due\s+(\d{4}-\d{2})(-\d{2})?\.?\s*$")
 TASK_TAG = re.compile(r"^(?:[?!] )?\[([a-z0-9-]+)\] ")
@@ -64,6 +66,9 @@ HIDDEN_SECTIONS = ("Paused", "Done")
 # A workflow run's conclusions that mean it failed (not success, skipped, neutral,
 # cancelled, or waiting for an approval).
 FAILED_CONCLUSIONS = ("failure", "timed_out", "startup_failure")
+# Commits read back at most for a project's last activity (older: "no activity found").
+COMMITS_LOOKBACK_DAYS = 90
+BOT_SUFFIX = "[bot]"  # a bot's author name, as GitHub's apps sign
 # Lines read at most to find a transcript's working folder.
 CWD_LINES = 20
 
@@ -99,8 +104,8 @@ class Project:
         return min((day for day in dates if day), default=None)
 
     def is_committed(self) -> bool:
-        """The user said it matters: listed Active, or with deliverables."""
-        return self.section == "Active" or bool(self.deliverables)
+        """The user said it matters: listed Active (deliverables included)."""
+        return self.section == "Active"
 
     def is_shown(self, now: datetime) -> bool:
         """Listed Active, or active in ACTIVE_DAYS days, and neither paused nor done."""
@@ -187,30 +192,38 @@ def find_projects(owner: str, store: Path) -> dict[str, Project]:
     return projects
 
 
-def read_projects_file(store: Path, projects: dict[str, Project]) -> None:
-    """Apply PROJECTS.md: sections, goals, due dates, deliverables."""
+def read_projects_file(store: Path, projects: dict[str, Project]) -> list[str]:
+    """Apply PROJECTS.md: sections, goals, due dates, deliverables; return the
+    risks of lines naming no home (their deliverables would go unseen)."""
     path = store / PROJECTS_FILE
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError):
-        return
+        return []
     if not lines or lines[0] != TODO_MARKER:
-        return
+        return []
+    homeless: list[str] = []
     section, project = "", None
     for line in lines:
         if line.startswith("## "):
             section, project = line[3:].strip(), None
         elif match := PROJECT_LINE.match(line):
             project = projects.get(match[1])
-            if project is None:  # a home gone: memo's check lists it
+            if project is None:
+                if section != "Done":  # a done project's home may be gone
+                    homeless.append(
+                        f"{path}: {match[1]} has neither a notebook nor a #project"
+                        " note: its line is not shown"
+                    )
                 continue
             project.section = section
-            project.goal, project.due = parse_due(match[2])
+            project.goal, project.due = parse_due(match[2] or "")
         elif project and (match := DELIVERABLE_LINE.match(line)):
             outcome, due = parse_due(match[2])
             project.deliverables.append(Deliverable(match[1], outcome, due))
         elif not line.startswith((" ", "\t")):
             project = None
+    return homeless
 
 
 def read_items(store: Path, projects: dict[str, Project], today: date) -> list[str]:
@@ -223,14 +236,19 @@ def read_items(store: Path, projects: dict[str, Project], today: date) -> list[s
         except (OSError, UnicodeDecodeError):
             continue  # the Waiting on you section reports it
         project = projects.get(todo_file.parent.name)
-        if project and project.section in HIDDEN_SECTIONS:
-            continue  # a paused or done project's items wait with it
+        # A paused or done project's own items wait with it; its tasks for another
+        # project's deliverable still count there.
+        is_waiting = project is not None and project.section in HIDDEN_SECTIONS
         for item in items:
             tag = TASK_TAG.match(item.title)
             if tag and tag[1] in by_tag:
                 by_tag[tag[1]].open_tasks += 1
+            elif is_waiting:
+                continue
             elif project and item.section in OPEN_ITEM_SECTIONS:
                 project.open_items += 1
+            if is_waiting:
+                continue
             text, due = parse_due(item.title)  # on its own line, as memo reads it
             if due and due < today:
                 past_due.append(f"item due {due}: {text} · {todo_file}:{item.line}")
@@ -280,24 +298,40 @@ def last_session(clone: Path) -> datetime | None:
     return latest_change([t for folder in folders for t in folder.glob("*.jsonl")])
 
 
+def read_commits(clone: Path, since: datetime) -> list[datetime]:
+    """The commit times since <since> on its branches, local and remote, newest
+    first: the stash and bots (Dependabot) are no activity of the user's."""
+    log = git(
+        clone,
+        "log",
+        "--branches",
+        "--remotes",
+        f"--since={since.isoformat()}",
+        "--format=%cI%x09%an",
+    )
+    return [
+        datetime.fromisoformat(moment)
+        for moment, _, author in (line.partition("\t") for line in log.splitlines())
+        if not author.endswith(BOT_SUFFIX)
+    ]
+
+
 def read_activity(project: Project, start: datetime, end: datetime) -> None:
     """Set its last activity and the period's commits."""
     home = project.home
-    files = [home] if home.is_file() else [p for p in home.rglob("*") if p.is_file()]
+    # Its notes and items, not folio's markers.
+    files = (
+        [home]
+        if home.is_file()
+        else [path for path in home.rglob("[!.]*") if path.is_file()]
+    )
     moments = [latest_change(files)]
     if project.clone:
-        last_commit = git(project.clone, "log", "--all", "-1", "--format=%cI")
-        moments.append(datetime.fromisoformat(last_commit) if last_commit else None)
+        lookback = datetime.now().astimezone() - timedelta(days=COMMITS_LOOKBACK_DAYS)
+        commits = read_commits(project.clone, min(start, lookback))
+        moments.append(max(commits, default=None))
         moments.append(last_session(project.clone))
-        count = git(
-            project.clone,
-            "rev-list",
-            "--all",
-            "--count",
-            f"--since={start.isoformat()}",
-            f"--until={end.isoformat()}",
-        )
-        project.period_commits = int(count or 0)
+        project.period_commits = sum(start <= moment < end for moment in commits)
     project.last_activity = max((m for m in moments if m), default=None)
 
 
@@ -317,9 +351,18 @@ def read_failed_run(project: Project) -> None:
     if not project.clone:
         return
     remote = GITHUB_REMOTE.search(git(project.clone, "remote", "get-url", "origin"))
+    if not remote:
+        return  # not on GitHub: no CI to read
     branch = git(project.clone, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
-    if not remote or not branch:
-        return
+    if not branch:  # a clone made by `git init` and a push has no origin/HEAD
+        is_ok, output, why = run_command(
+            ["gh", "repo", "view", remote[1], "--json", "defaultBranchRef"]
+            + ["--jq", ".defaultBranchRef.name"]
+        )
+        if not is_ok:
+            project.ci_not_read = why
+            return
+        branch = output.strip()
     branch = branch.removeprefix("origin/")
     is_ok, output, why = run_command(
         ["gh", "run", "list", "-R", remote[1], "--branch", branch]
@@ -411,7 +454,11 @@ def render_store(
     quiet = [p.name for p in projects if not p.section and not p.is_shown(now)]
     if quiet:
         lines.append("- quiet: " + ", ".join(quiet))
-    paused = [f"{p.name} ({p.goal})" for p in projects if p.section == "Paused"]
+    paused = [
+        f"{p.name} ({p.goal})" if p.goal else p.name
+        for p in projects
+        if p.section == "Paused"
+    ]
     if paused:
         lines.append("- paused: " + ", ".join(paused))
     return lines, risks
@@ -433,7 +480,7 @@ def collect_projects(
             stores.append((owner, None, []))
         for store in found:
             projects = find_projects(owner, store)
-            read_projects_file(store, projects)
+            risks += read_projects_file(store, projects)
             risks += read_items(store, projects, now.date())
             stores.append((owner, store, list(projects.values())))
     every = [project for _, _, projects in stores for project in projects]
@@ -461,5 +508,6 @@ def collect_projects(
         risks += store_risks
     unread = [p for p in every if p.ci_not_read]
     if unread:  # one line, not one per project: gh is down for all of them
-        risks.append(f"CI not read for {len(unread)} projects: {unread[0].ci_not_read}")
+        names = ", ".join(f"{p.owner}/{p.name}" for p in unread)
+        risks.append(f"CI not read for {names}: {unread[0].ci_not_read}")
     return [*lines, "# At risk", *(f"- {risk}" for risk in risks)]
