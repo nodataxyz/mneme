@@ -154,6 +154,9 @@ def first_sentence(path: Path) -> str:
         lines = path.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError):
         return ""
+    if lines and lines[0].strip() == "---":  # frontmatter (a note's `created:`)
+        ends = [n for n, line in enumerate(lines[1:], 1) if line.strip() == "---"]
+        lines = lines[ends[0] + 1 :] if ends else []
     paragraph: list[str] = []
     for line in lines:
         text = line.strip()
@@ -197,8 +200,10 @@ def read_projects_file(store: Path, projects: dict[str, Project]) -> list[str]:
     path = store / PROJECTS_FILE
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError):
-        return []
+    except FileNotFoundError:
+        return []  # a store with nothing to add
+    except (OSError, UnicodeDecodeError) as error:
+        return [f"{path}: not read: {error}"]
     if not lines or lines[0] != TODO_MARKER:
         return []
     homeless: list[str] = []

@@ -86,6 +86,8 @@ check() {
 contains() { [[ $output == *"$1"* ]]; }
 # Outside Done, which holds the caller's real GitHub text.
 lacks() { [[ ${output#*$'\n# Running'} != *"$1"* ]]; }
+# Not in the one screen's Projects and At risk, which come before Running.
+screen_lacks() { [[ ${output%%$'\n# Running'*} != *"$1"* ]]; }
 signed_out() { GH_CONFIG_DIR=$HOME/no-gh GH_TOKEN='' GITHUB_TOKEN='' "$@"; }
 # The report's section headings, without what follows their comma.
 sections() { grep -E '^# ' <<<"$output" | cut -d, -f1; }
@@ -264,7 +266,7 @@ cat >"$store/PROJECTS.md" <<PROJECTS
 ## Paused
 - held: waiting for a release.
 PROJECTS
-printf '# Client X\n\n#project #client\n\nWhat we know.\n' >"$store/client-x.md"
+printf -- '---\ncreated: 2026-12-01\n---\n# Client X\n\n#project #client\n\nWhat we know.\n' >"$store/client-x.md"
 touch -d '10 days ago' "$store/client-x.md"
 cat >>"$store/project/TODO.md" <<'TODO'
 
@@ -310,8 +312,8 @@ check "projects: README's first sentence, commits in the period" \
   contains "- tool · The tool does one thing, well · last activity 0 d ago · in the period: 1 commits"
 check "projects: quiet and paused on one line each" \
   contains $'- quiet: calm, old\n- paused: held (waiting for a release)'
-check "projects: a sibling clone's sessions are not its own" lacks "- calm ·"
-check "at risk: a paused project's items wait with it" lacks "Held back"
+check "projects: a sibling clone's sessions are not its own" screen_lacks "- calm ·"
+check "at risk: a paused project's items wait with it" screen_lacks "Held back"
 check "projects: a notebook of another store's layout shown too" contains "## nodataxyz · $HOME/notes/nodataxyz/notebooks"
 check "at risk: due soon with open tasks, a paused project's among them" \
   contains "- nodataxyz/project/soon: due in 3 d, 2 open tasks"
@@ -322,7 +324,7 @@ check "projects: bots' and the stash's commits are no activity" \
 check "at risk: past-due deliverable" contains "- nodataxyz/project/late: past due since 2020-01-01"
 check "at risk: past-due item" contains "- item due 2020-01-01: Overdue work · $store/project/TODO.md:"
 check "at risk: a committed project gone quiet" contains "- nodataxyz/client-x: no activity for 10 d"
-check "at risk: a quiet project nobody committed to is not" lacks "nodataxyz/old:"
+check "at risk: a quiet project nobody committed to is not" screen_lacks "nodataxyz/old:"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" 2>&1) || true
 check "projects: no owners, not set up" contains $'# Projects\n- not set up: DEBRIEF_OWNERS is not set'
 check "sessions: short and test runs left out" python3 -I -c '
