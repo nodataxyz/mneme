@@ -146,7 +146,8 @@ def collect_pull_request_groups(
 @dataclass(frozen=True)
 class OpenItem:
     section: str  # its "## " heading
-    text: str  # its line after "- [ ] ", detail lines folded in
+    title: str  # its own line after "- [ ] "
+    text: str  # the title, detail lines folded in
     line: int
 
 
@@ -164,10 +165,11 @@ def read_open_items(todo_file: Path) -> list[OpenItem]:
             is_in_open_item = line.startswith(TODO_OPEN_ITEM)
             if is_in_open_item:
                 text = line.removeprefix(TODO_OPEN_ITEM).strip()
-                items.append(OpenItem(section, text, number))
+                items.append(OpenItem(section, text, text, number))
         elif is_in_open_item and line.startswith(TODO_DETAIL_INDENT) and line.strip():
             last = items[-1]
-            items[-1] = OpenItem(last.section, f"{last.text} {line.strip()}", last.line)
+            folded = f"{last.text} {line.strip()}"
+            items[-1] = OpenItem(last.section, last.title, folded, last.line)
     return items
 
 

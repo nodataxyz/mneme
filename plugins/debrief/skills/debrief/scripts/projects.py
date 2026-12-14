@@ -61,6 +61,11 @@ DUE = re.compile(r"(?:^|\s)due\s+(\d{4}-\d{2})(-\d{2})?\.?\s*$")
 TASK_TAG = re.compile(r"^(?:[?!] )?\[([a-z0-9-]+)\] ")
 OPEN_ITEM_SECTIONS = ("You", "Now", "Next")
 HIDDEN_SECTIONS = ("Paused", "Done")
+# A workflow run's conclusions that mean it failed (not success, skipped, neutral,
+# cancelled, or waiting for an approval).
+FAILED_CONCLUSIONS = ("failure", "timed_out", "startup_failure")
+# Lines read at most to find a transcript's working folder.
+CWD_LINES = 20
 
 
 @dataclass
@@ -86,6 +91,7 @@ class Project:
     period_commits: int = 0
     period_sessions: int = 0
     failed_run: str = ""
+    ci_not_read: str = ""  # why gh could not be read
 
     def deadline(self) -> date | None:
         """The nearest of its own and its deliverables' due dates."""
@@ -121,6 +127,7 @@ def parse_due(text: str) -> tuple[str, date | None]:
 
 
 def format_due(day: date | None, today: date) -> str:
+    """'due <day> (<days left> d)', or 'no date'."""
     return f"due {day} ({(day - today).days} d)" if day else "no date"
 
 
@@ -155,7 +162,10 @@ def first_sentence(path: Path) -> str:
 
 def is_project_note(note: Path) -> bool:
     """Tagged #project on the first non-blank line after its title, as memo reads it."""
-    lines = note.read_text(encoding="utf-8", errors="replace").splitlines()
+    try:
+        lines = note.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:  # a broken link, or gone since the glob
+        return False
     titles = [number for number, line in enumerate(lines) if line.startswith("# ")]
     after_title = (
         [line for line in lines[titles[0] + 1 :] if line.strip()] if titles else []
@@ -213,37 +223,65 @@ def read_items(store: Path, projects: dict[str, Project], today: date) -> list[s
         except (OSError, UnicodeDecodeError):
             continue  # the Waiting on you section reports it
         project = projects.get(todo_file.parent.name)
+        if project and project.section in HIDDEN_SECTIONS:
+            continue  # a paused or done project's items wait with it
         for item in items:
-            tag = TASK_TAG.match(item.text)
+            tag = TASK_TAG.match(item.title)
             if tag and tag[1] in by_tag:
                 by_tag[tag[1]].open_tasks += 1
             elif project and item.section in OPEN_ITEM_SECTIONS:
                 project.open_items += 1
-            text, due = parse_due(item.text)
+            text, due = parse_due(item.title)  # on its own line, as memo reads it
             if due and due < today:
                 past_due.append(f"item due {due}: {text} · {todo_file}:{item.line}")
     return past_due
 
 
 def latest_change(paths: list[Path]) -> datetime | None:
-    times = [path.stat().st_mtime for path in paths]
+    """The latest modification time of paths; those gone since listed are skipped."""
+    times = []
+    for path in paths:
+        try:
+            times.append(path.stat().st_mtime)
+        except OSError:
+            continue  # deleted since the glob (Claude Code's cleanup, an editor)
     return datetime.fromtimestamp(max(times)).astimezone() if times else None
+
+
+def transcript_folder(folder: Path) -> Path | None:
+    """The working folder of a transcript folder's sessions, from a record's cwd."""
+    for transcript in folder.glob("*.jsonl"):
+        try:
+            with transcript.open(encoding="utf-8", errors="replace") as lines:
+                for _, line in zip(range(CWD_LINES), lines, strict=False):
+                    cwd = json.loads(line).get("cwd") if '"cwd"' in line else None
+                    if cwd:
+                        return Path(cwd)
+        except (OSError, json.JSONDecodeError):
+            continue
+    return None
 
 
 def last_session(clone: Path) -> datetime | None:
     """The latest transcript write of a session in clone or a folder below it."""
-    prefix = re.sub(r"[^A-Za-z0-9]", "-", str(clone))  # Claude Code's folder name
-    return latest_change(
-        [
-            transcript
-            for folder in TRANSCRIPTS_DIR.glob(f"{prefix}*")
-            if folder.name == prefix or folder.name.startswith(prefix + "-")
-            for transcript in folder.glob("*.jsonl")
-        ]
-    )
+    # Claude Code names a folder after its path, every other character a "-": a
+    # longer name may be a sibling's (mneme-site for mneme), so its cwd decides.
+    prefix = re.sub(r"[^A-Za-z0-9]", "-", str(clone))
+    folders = [
+        folder
+        for folder in TRANSCRIPTS_DIR.glob(f"{prefix}*")
+        if folder.name == prefix
+        or (
+            folder.name.startswith(prefix + "-")
+            and (cwd := transcript_folder(folder)) is not None
+            and cwd.is_relative_to(clone)
+        )
+    ]
+    return latest_change([t for folder in folders for t in folder.glob("*.jsonl")])
 
 
 def read_activity(project: Project, start: datetime, end: datetime) -> None:
+    """Set its last activity and the period's commits."""
     home = project.home
     files = [home] if home.is_file() else [p for p in home.rglob("*") if p.is_file()]
     moments = [latest_change(files)]
@@ -285,21 +323,23 @@ def read_failed_run(project: Project) -> None:
     branch = branch.removeprefix("origin/")
     is_ok, output, why = run_command(
         ["gh", "run", "list", "-R", remote[1], "--branch", branch]
-        + ["--limit", str(RUNS_READ), "--json", "conclusion,workflowName,url"]
+        + ["--limit", str(RUNS_READ), "--json", "status,conclusion,workflowName,url"]
     )
     if not is_ok:
-        project.failed_run = f"not read: {why}"
+        project.ci_not_read = why
         return
     latest: dict[str, dict] = {}
     for run in json.loads(output or "[]"):  # newest first
-        latest.setdefault(run["workflowName"], run)
-    failed = [run for run in latest.values() if run["conclusion"] == "failure"]
+        if run["status"] == "completed":  # one in progress hides nothing
+            latest.setdefault(run["workflowName"], run)
+    failed = [run for run in latest.values() if run["conclusion"] in FAILED_CONCLUSIONS]
     project.failed_run = ", ".join(
         f"{run['workflowName']} failed on {branch} · {run['url']}" for run in failed
     )
 
 
 def render_project(project: Project, now: datetime) -> list[str]:
+    """Its line, then one per deliverable."""
     today = now.date()
     last = project.last_activity
     parts = [
@@ -325,6 +365,7 @@ def render_project(project: Project, now: datetime) -> list[str]:
 
 
 def assess_risks(project: Project, now: datetime) -> list[str]:
+    """Its deadlines near or past, its silence if committed, its failed CI."""
     today = now.date()
     label = f"{project.owner}/{project.name}"
     risks = []
@@ -402,7 +443,7 @@ def collect_projects(
             project.period_sessions = sessions_by_clone.get(project.clone, 0)
     # Mostly waiting on git and gh: one pool for every store's projects.
     with ThreadPoolExecutor() as pool:
-        visible = [p for p in every if p.section != "Done"]
+        visible = [p for p in every if p.section not in HIDDEN_SECTIONS]
         list(pool.map(lambda project: read_activity(project, start, end), visible))
         list(pool.map(read_failed_run, [p for p in every if p.is_shown(now)]))
     lines = [
@@ -418,4 +459,7 @@ def collect_projects(
         store_lines, store_risks = render_store(owner, store, projects, now)
         lines += store_lines
         risks += store_risks
+    unread = [p for p in every if p.ci_not_read]
+    if unread:  # one line, not one per project: gh is down for all of them
+        risks.append(f"CI not read for {len(unread)} projects: {unread[0].ci_not_read}")
     return [*lines, "# At risk", *(f"- {risk}" for risk in risks)]

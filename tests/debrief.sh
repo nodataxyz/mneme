@@ -269,9 +269,12 @@ cat >>"$store/project/TODO.md" <<'TODO'
 ## Next
 - [ ] [soon] A task for the deliverable.
 - [ ] Overdue work. due 2020-01-01
+  A detail line after the date.
 TODO
 mkdir -p "$store/old" "$store/tool" "$store/held"
 touch "$store/held/.notebook"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Held back. due 2020-01-01' \
+  >"$store/held/TODO.md"
 touch -d '60 days ago' "$store/old/.notebook"
 touch "$store/tool/.notebook"
 tool=$HOME/src/GitHub/nodataxyz/tool
@@ -279,6 +282,15 @@ git init -q "$tool"
 printf '# Tool\n\n[![badge](x)](y)\nThe tool does one thing,\nwell. And more.\n' >"$tool/README.md"
 git -C "$tool" add README.md
 git -C "$tool" commit -q -m "Add the README"
+# A quiet clone whose sibling (its name plus "-site") has a session today.
+mkdir -p "$store/calm"
+touch -d '60 days ago' "$store/calm/.notebook"
+calm=$HOME/src/GitHub/nodataxyz/calm
+git init -q "$calm"
+GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$calm" commit -q --allow-empty -m old
+sibling=$HOME/.claude/projects/${calm//[^A-Za-z0-9]/-}-site
+mkdir -p "$sibling"
+printf '{"type":"user","cwd":"%s"}\n' "$calm-site" >"$sibling/s.jsonl"
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "projects: the PROJECTS.md checks clean" \
   "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" projects check "$store/PROJECTS.md"
@@ -291,7 +303,9 @@ check "projects: a #project note, listed Active though quiet" contains "- client
 check "projects: README's first sentence, commits in the period" \
   contains "- tool · The tool does one thing, well · last activity 0 d ago · in the period: 1 commits"
 check "projects: quiet and paused on one line each" \
-  contains $'- quiet: old\n- paused: held (waiting for a release)'
+  contains $'- quiet: calm, old\n- paused: held (waiting for a release)'
+check "projects: a sibling clone's sessions are not its own" lacks "- calm ·"
+check "at risk: a paused project's items wait with it" lacks "Held back"
 check "projects: a notebook of another store's layout shown too" contains "## nodataxyz · $HOME/notes/nodataxyz/notebooks"
 check "at risk: due soon with open tasks" contains "- nodataxyz/project/soon: due in 3 d, 1 open tasks"
 check "at risk: past-due deliverable" contains "- nodataxyz/project/late: past due since 2020-01-01"
