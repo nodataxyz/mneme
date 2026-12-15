@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Print a JSON digest of lines FROM..TO of a Claude Code transcript: the
 # user's prompts (typed ones, see ARCHITECTURE.md, Typed prompts, and a `claude -p`
-# run's), dixie's replies, the commits, issues and memory notes that an
+# run's), the tasks another session relayed, dixie's replies, the commits, issues and memory notes that an
 # entry may link, and the facts the user asked knowledge to remember. Deterministic;
 # the model only summarises it.
 # Usage: extract.sh <transcript.jsonl> <from_line> <to_line>
@@ -19,14 +19,23 @@ transcript_part() { sed -n "${FROM_LINE},${TO_LINE}p" "$TRANSCRIPT"; }
 # Skips unparsable lines: the last one may be half-written by a live session.
 messages_json=$(transcript_part | jq -R -s --argjson max "$MAX_TEXT_CHARS" \
   '
+  # A user record, or one queued while Claude worked: its origin.
+  def origin:
+    if .type == "user" then .origin
+    elif .type == "attachment" and .attachment.type == "queued_command" then .attachment.origin
+    else null end;
   # A prompt: typed (ARCHITECTURE.md, Typed prompts), or the prompt of a `claude -p` run.
   def is_prompt:
-    (.type == "user" and (.origin.kind == "human" or .promptSource == "sdk"))
-    or (.type == "attachment" and .attachment.type == "queued_command"
-      and .attachment.origin.kind == "human");
-  # Its text: a string, or its text blocks (an image beside them).
+    origin.kind == "human" or (.type == "user" and .promptSource == "sdk");
+  # Relayed (ARCHITECTURE.md, Typed prompts): sent by another session, from its
+  # address; a subagent hand-back, a bare agent id, is not.
+  def is_relayed:
+    origin.kind == "peer" and (origin.from | tostring | contains(":"));
+  # Its text: a string, or its text blocks (an image beside them); a relayed one,
+  # its message without the wrapper when its origin carries it.
   def prompt_text:
-    (if .type == "attachment" then .attachment.prompt else .message.content end)
+    (origin.body | select(. != null and . != ""))
+    // (if .type == "attachment" then .attachment.prompt else .message.content end)
     | if type == "array" then map(select(.type == "text") | .text) | join("\n")
       else tostring end;
   [split("\n")[] | fromjson? // empty | select(.isSidechain != true)] as $records
@@ -38,6 +47,8 @@ messages_json=$(transcript_part | jq -R -s --argjson max "$MAX_TEXT_CHARS" \
       messages: [$records[]
         | if is_prompt then
             {t: .timestamp, who: "user", text: prompt_text[:$max]}
+          elif is_relayed then
+            {t: .timestamp, who: "relayed", text: prompt_text[:$max]}
           elif .type == "assistant" then
             .message.content[]? | select(.type == "text")
             | {t: null, who: "dixie", text: .text[:$max]}
