@@ -73,10 +73,12 @@ from transcripts import (
     RELAYED,
     find_transcript,
     is_work,
+    local_midnight,
     parse_timestamp,
     prompt_content,
     prompt_origin,
     read_records,
+    week_start,
     written_since,
 )
 from waiting import collect_waiting, read_waiting, render_needs_you
@@ -166,10 +168,6 @@ class LiveSession:
     started: datetime | None
 
 
-def local_midnight(day: date) -> datetime:
-    return datetime.combine(day, datetime.min.time()).astimezone()
-
-
 def parse_day(text: str) -> date:
     try:
         return date.fromisoformat(text)
@@ -185,7 +183,7 @@ def parse_period(words: list[str], today: date) -> Window:
         case ["yesterday"]:
             first = last = today - timedelta(days=1)
         case ["week"]:
-            first, last = today - timedelta(days=6), today
+            first, last = week_start(today), today
         case [day]:
             first = last = parse_day(day)
         case [start, "to", end]:
@@ -755,7 +753,7 @@ def collect_one_screen(session_id: str | None) -> list[str]:
 def collect_needs_you() -> list[str]:
     """Every item of the machine's Needs you, in the one screen's order."""
     with ThreadPoolExecutor(max_workers=2) as pool:
-        projects = pool.submit(collect_projects)
+        projects = pool.submit(collect_projects, is_ci_read=False)
         waiting = pool.submit(read_waiting, None, set())
         try:
             order = projects.result().order
@@ -765,10 +763,12 @@ def collect_needs_you() -> list[str]:
 
 
 def collect(argv: list[str]) -> str:
-    if argv == [NEEDS_YOU]:
+    target, period_words, session_id, is_detail = parse_args(argv)
+    if target == NEEDS_YOU:
+        if period_words or is_detail:
+            raise UsageError(f"{NEEDS_YOU} takes no period nor {DETAIL}")
         select_root(MACHINE)  # refused inside a clone, as the machine is
         return "\n".join(collect_needs_you())
-    target, period_words, session_id, is_detail = parse_args(argv)
     is_detail = is_detail or bool(period_words)  # the period is Done's only
     root = select_root(target)
     window = parse_period(period_words, date.today())

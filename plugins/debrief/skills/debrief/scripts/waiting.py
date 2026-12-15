@@ -58,6 +58,7 @@ TODO_MARKER = "<!-- managed by /todo -->"
 TODO_USER_SECTION = "You"
 TODO_OPEN_ITEM = "- [ ] "
 TODO_DETAIL_INDENT = "  "
+STORE_TODO_FILES = "*/TODO.md"  # a store's notebooks' TODO.md files
 # Items shown on the one screen; the rest are counted.
 NEEDS_YOU_SHOWN = 5
 DEPENDABOT = "dependabot"  # in its login: dependabot[bot], app/dependabot
@@ -192,6 +193,10 @@ class OpenItem:
         """The user wrote an answer after its text: it waits on Claude."""
         return bool(TODO_ANSWER.search(self.last_line))
 
+    def is_on_user(self) -> bool:
+        """Under You and unanswered: it waits on the user."""
+        return self.section == TODO_USER_SECTION and not self.is_answered()
+
 
 def read_open_items(todo_file: Path) -> list[OpenItem]:
     """The open items of a TODO.md managed by /todo; none for any other file."""
@@ -218,11 +223,7 @@ def read_open_items(todo_file: Path) -> list[OpenItem]:
 
 def read_user_items(todo_file: Path) -> list[str]:
     """The unanswered open items of <todo_file>'s You section, one line each, questions first."""
-    items = [
-        item.text
-        for item in read_open_items(todo_file)
-        if item.section == TODO_USER_SECTION and not item.is_answered()
-    ]
+    items = [item.text for item in read_open_items(todo_file) if item.is_on_user()]
     return sorted(items, key=lambda item: not item.startswith("?"))
 
 
@@ -265,7 +266,7 @@ def read_store_groups(owners: list[str]) -> list[Group]:
         if not stores:
             groups.append(Group("", note=no_store(owner)))
         for store in stores:
-            for todo_file in sorted(store.glob("*/TODO.md")):
+            for todo_file in sorted(store.glob(STORE_TODO_FILES)):
                 label = f"{owner}/{todo_file.parent.name}"
                 if group := read_user_group(label, todo_file):
                     groups.append(group)

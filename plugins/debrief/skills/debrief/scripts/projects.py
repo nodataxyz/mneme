@@ -20,7 +20,7 @@ Per project, read-only:
     You and unanswered on the user; its tasks done this week: items tagged [<tag>]
     the store's history (and its uncommitted changes) deleted since the week began,
     as Done's `week` counts it, and open nowhere in the store now (a moved item is
-    not done);
+    not done; one reworded is);
   - CI: each workflow's latest run on the clone's default branch (gh), shown
     projects only.
 
@@ -44,11 +44,11 @@ from pathlib import Path
 
 from health import run_command
 from repositories import COMMIT_REFS, GITHUB_REMOTE, clones_named, shorten_home
-from transcripts import latest_work
+from transcripts import latest_work, local_midnight, week_start
 from waiting import (
+    STORE_TODO_FILES,
     TODO_ANSWER,
     TODO_MARKER,
-    TODO_USER_SECTION,
     find_stores,
     no_store,
     read_open_items,
@@ -56,7 +56,6 @@ from waiting import (
 )
 
 QUIET_DAYS = 7  # also how recent a project not listed must be to be shown
-WEEK_DAYS = 7  # "done this week": today and the 6 days before, as Done's `week`
 DUE_SOON_DAYS = 7
 # Runs read per repository: enough to hold each workflow's latest.
 RUNS_READ = 20
@@ -115,10 +114,9 @@ class Project:
 
     def is_shown(self, now: datetime) -> bool:
         """Listed Active, or not listed and active in QUIET_DAYS days."""
-        if self.section is not None:
-            return self.section == "Active"
-        return (
-            self.last_activity is not None
+        return self.is_committed() or (
+            self.section is None
+            and self.last_activity is not None
             and days_since(self.last_activity, now) < QUIET_DAYS
         )
 
@@ -236,14 +234,14 @@ def read_projects_file(store: Path, projects: dict[str, Project]) -> list[str]:
 
 
 def read_items(
-    store: Path, projects: dict[str, Project], today: date, week_start: datetime
+    store: Path, projects: dict[str, Project], today: date, week_began: datetime
 ) -> list[str]:
     """Count each deliverable's open tasks and those done this week; return the
     past-due items."""
     by_tag = {d.tag: d for p in projects.values() for d in p.deliverables}
     past_due = []
     open_keys = set()
-    for todo_file in sorted(store.glob("*/TODO.md")):
+    for todo_file in sorted(store.glob(STORE_TODO_FILES)):
         try:
             items = read_open_items(todo_file)
         except (OSError, UnicodeDecodeError):
@@ -258,12 +256,14 @@ def read_items(
             if tag and tag[1] in by_tag:
                 deliverable = by_tag[tag[1]]
                 deliverable.open_tasks += 1
-                if item.section == TODO_USER_SECTION and not item.is_answered():
+                if item.is_on_user():
                     deliverable.on_user += 1
             text, due = parse_due(item.title)  # on its own line, as memo reads it
             if due and due < today and not is_waiting:
                 past_due.append(f"item due {due}: {text} · {todo_file}:{item.line}")
-    for tag, keys in read_deleted_tasks(store, week_start).items():
+    if not by_tag:
+        return past_due  # no deliverable: no task to count done
+    for tag, keys in read_deleted_tasks(store, week_began).items():
         if tag in by_tag:
             by_tag[tag].done_this_week = len(keys - open_keys)
     return past_due
@@ -272,7 +272,7 @@ def read_items(
 def read_deleted_tasks(store: Path, since: datetime) -> dict[str, set[str]]:
     """Per tag, the keys of the tagged items the store's TODO.md files lost since
     <since>: in its history, then in its changes not committed yet."""
-    pathspec = "*/TODO.md"
+    pathspec = STORE_TODO_FILES
     diffs = git(
         store,
         "log",
@@ -466,11 +466,11 @@ def render_store(
     """One store's Projects lines, its projects' risks, and the shown ones'
     <owner>/<name> in the lines' order."""
     listed = sorted(
-        (project for project in projects if project.section == "Active"),
+        (project for project in projects if project.is_committed()),
         key=lambda project: project.listed_at,
     )
     unlisted = sorted(
-        (p for p in projects if p.section is None and p.is_shown(now)),
+        (p for p in projects if not p.is_committed() and p.is_shown(now)),
         key=lambda p: p.last_activity or now,  # shown: active, so dated
         reverse=True,
     )
@@ -501,15 +501,14 @@ class ProjectsReport:
     order: list[str] = field(default_factory=list)
 
 
-def collect_projects() -> ProjectsReport:
-    """The Projects section and its risks, as of now."""
+def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
+    """The Projects section and its risks, as of now; without CI (a failed run),
+    when only the order is wanted."""
     owners = read_setting("DEBRIEF_OWNERS")
     if not owners:
         return ProjectsReport(["# Projects", "- not set up: DEBRIEF_OWNERS is not set"])
     now = datetime.now().astimezone()
-    week_start = datetime.combine(
-        now.date() - timedelta(days=WEEK_DAYS - 1), datetime.min.time()
-    ).astimezone()
+    week_began = local_midnight(week_start(now.date()))
     stores: list[tuple[str, Path | None, list[Project]]] = []
     risks: list[str] = []
     for owner in owners:
@@ -519,12 +518,13 @@ def collect_projects() -> ProjectsReport:
         for store in found:
             projects = find_projects(owner, store)
             risks += read_projects_file(store, projects)
-            risks += read_items(store, projects, now.date(), week_start)
+            risks += read_items(store, projects, now.date(), week_began)
             stores.append((owner, store, list(projects.values())))
     every = [project for _, _, projects in stores for project in projects]
     read_activity(every, now)
-    with ThreadPoolExecutor() as pool:  # mostly waiting on gh
-        list(pool.map(read_failed_run, [p for p in every if p.is_shown(now)]))
+    if is_ci_read:
+        with ThreadPoolExecutor() as pool:  # mostly waiting on gh
+            list(pool.map(read_failed_run, [p for p in every if p.is_shown(now)]))
     lines = ["# Projects"]
     order: list[str] = []
     for owner, store, projects in stores:
