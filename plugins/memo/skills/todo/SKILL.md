@@ -115,15 +115,17 @@ data shows. One file per owner: owners stay separate.
   note), then optionally `: <goal>`, for the sessions that read this file (under
   `Paused`: what it waits for, which `/debrief` shows). A project has a line only to
   carry what follows; the others need none.
-- **Deliverables**: an outcome for someone, by a date, with its own tasks; indented
-  under its project (`- <tag>: <outcome>`, the tag in lowercase letters, digits and
-  `-`, unique in the file), with an optional due date. A finished deliverable is
-  deleted, with its tasks; the store's history keeps them.
+- **Deliverables**: an outcome for someone, by a date, with its own tasks: the
+  project's milestones, set in a discussion with the user by memo's `/milestone
+  <project>`; indented under its project (`- <tag>: <outcome>`, the tag in lowercase
+  letters, digits and `-`, unique in the file), with an optional due date. A finished
+  deliverable is deleted, with its tasks; the store's history keeps them.
 - Optional `due YYYY-MM-DD` (or `YYYY-MM`) at the end of a project's or deliverable's
   line.
 - State is the section: `Active` (shown even when quiet), `Paused` (hidden even when
   active; the line says what it waits for), `Done` (the line ends with the finishing
-  date). No priority marks: the order is computed.
+  date). No priority marks: `/debrief` shows `Active` in the file's order, a new line
+  goes last, and only the user reorders.
 - `todo.sh projects check` fails on format errors (sections, duplicate names or tags,
   deliverables away from their project or under `Done`) and lists, without failing:
   past-due active projects and deliverables, projects with neither a notebook nor
@@ -169,7 +171,10 @@ Run `projects check` after every edit.
 - **Add:** when work leaves something open, add it to the right section before moving
   on. An unanswered question goes under `You` before the session ends.
 - **Answer:** the user answers on the item's line (` → yes`, see Format), ticks it
-  (`[x]`), or answers in the session. Act on it, then delete the item.
+  (`[x]`), or answers in the session. Act on it, then delete the item. Answered
+  outside the project's session (`/triage`, `~/ops`; the file named with `@`): record
+  it only, ` → <answer>` in the user's words at the end of the item's last line, as
+  Format says, and act on nothing; the project's session acts on it.
 - **Finish:** delete the item; if it was `Now`, move the first `Next` item up. Delete
   its detail file in `todo/` too, after moving any lasting content to the project's
   `README.md` or `ARCHITECTURE.md`. A linked note is left as it is.

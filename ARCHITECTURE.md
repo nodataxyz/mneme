@@ -424,9 +424,18 @@ history records them.
   with a tag), and tasks (`TODO.md` items: tagged with a deliverable, or the project's
   ongoing work). A task may work for another project's deliverable in the same store.
   Projects are computed, not listed: debrief finds them in the store, with their
-  activity and order; `PROJECTS.md`
-  holds only what no data shows: deliverables and deadlines, recorded by the session
-  that hears them, and pauses and Done, on the user's word.
+  activity; `PROJECTS.md` holds only what no data shows: deliverables and deadlines,
+  recorded by the session that hears them or set with `milestone`, the order of the
+  `Active` projects (the user's), and pauses and Done, on the user's word.
+- **Milestones**: a project's deliverables, set by `milestone` in a discussion with
+  the user: it reads the project's `TODO.md`, notes, recent commits and pull
+  requests, says where the project stands, asks one question at a time (the next
+  outcome and for whom, done checks, scope, an optional date), then writes the
+  deliverable and tags its tasks once the user approves the wording. Progress is its
+  open tasks, not a share of a total: tasks get added as the work shows them.
+- **Answers recorded elsewhere**: outside the project's session (`triage`, `~/ops`),
+  `todo` writes the user's answer on the item's line and acts on nothing; the
+  project's session acts on it.
 - When adding an item, the user may name an existing note to link. todo never
   creates or deletes a note.
 
