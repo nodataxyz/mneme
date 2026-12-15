@@ -19,8 +19,9 @@ Per project, read-only:
   - a deliverable's open tasks: the store's open items tagged [<tag>], those under
     You and unanswered on the user; its tasks done this week: items tagged [<tag>]
     the store's history (and its uncommitted changes) deleted since the week began,
-    as Done's `week` counts it, and open nowhere in the store now (a moved item is
-    not done; one reworded is);
+    as Done's `week` counts it, open nowhere in the store now and not retagged (a
+    moved item is not done; one reworded, dropped or declined is: a deletion does
+    not say why);
   - CI: each workflow's latest run on the clone's default branch (gh), shown
     projects only.
 
@@ -69,8 +70,11 @@ DUE = re.compile(
     r"(?:^|\s)due\s+(\d{4}-\d{2})(-\d{2})?\.?\s*(?:→.*)?$"
 )  # an answer after
 TASK_TAG = re.compile(r"^(?:[?!] )?\[([a-z0-9-]+)\] ")
-# An item's line deleted, in a diff (`-` then memo's "- [ ] ", or "- [x] " ticked).
-DELETED_ITEM = re.compile(r"^-- \[[ xX]\] (.+)$")
+# An item's line deleted or added, in a diff (`-` or `+`, then memo's "- [ ] ", or
+# "- [x] " ticked).
+CHANGED_ITEM = re.compile(r"^([-+])- \[[ xX]\] (.+)$")
+# A store's notebooks' TODO.md files, as a git pathspec (a bare `*` crosses `/`).
+STORE_TODO_PATHSPEC = f":(glob){STORE_TODO_FILES}"
 HIDDEN_SECTIONS = ("Paused", "Done")
 # A workflow run's conclusions that mean it failed (not success, skipped, neutral,
 # cancelled, or waiting for an approval).
@@ -263,16 +267,21 @@ def read_items(
                 past_due.append(f"item due {due}: {text} · {todo_file}:{item.line}")
     if not by_tag:
         return past_due  # no deliverable: no task to count done
-    for tag, keys in read_deleted_tasks(store, week_began).items():
+    deleted, added = read_changed_tasks(store, week_began)
+    for tag, keys in deleted.items():
         if tag in by_tag:
-            by_tag[tag].done_this_week = len(keys - open_keys)
+            # A task retagged since is another deliverable's.
+            retagged = set().union(*(k for t, k in added.items() if t != tag))
+            by_tag[tag].done_this_week = len(keys - open_keys - retagged)
     return past_due
 
 
-def read_deleted_tasks(store: Path, since: datetime) -> dict[str, set[str]]:
-    """Per tag, the keys of the tagged items the store's TODO.md files lost since
-    <since>: in its history, then in its changes not committed yet."""
-    pathspec = STORE_TODO_FILES
+def read_changed_tasks(
+    store: Path, since: datetime
+) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
+    """Per tag, the keys of the tagged items the store's TODO.md files lost, then of
+    those they gained, since <since>: in its history and its uncommitted changes."""
+    pathspec = STORE_TODO_PATHSPEC
     diffs = git(
         store,
         "log",
@@ -287,11 +296,11 @@ def read_deleted_tasks(store: Path, since: datetime) -> dict[str, set[str]]:
     diffs += "\n" + git(
         store, "diff", "HEAD", "--no-renames", "--unified=0", "--", pathspec
     )
-    deleted: dict[str, set[str]] = {}
+    changed: dict[str, dict[str, set[str]]] = {"-": {}, "+": {}}
     for line in diffs.splitlines():
-        if (item := DELETED_ITEM.match(line)) and (tag := TASK_TAG.match(item[1])):
-            deleted.setdefault(tag[1], set()).add(item_key(item[1]))
-    return deleted
+        if (item := CHANGED_ITEM.match(line)) and (tag := TASK_TAG.match(item[2])):
+            changed[item[1]].setdefault(tag[1], set()).add(item_key(item[2]))
+    return changed["-"], changed["+"]
 
 
 def read_latest_commit(clone: Path, *limits: str) -> datetime | None:

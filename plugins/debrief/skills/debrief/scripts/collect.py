@@ -11,7 +11,7 @@ Usage: collect.py [machine|<repository>] [period] [detail] [--session <id>]
   <repository>  one clone, named `<name>`, `<owner>/<name>` or by a path
                 (~/src/<Host>/<owner>/<name> or ~/<Host>/<owner>/<name>);
                 inside a clone, only that clone. A name that reads as a
-                period (week, a date) needs its <owner>/ or path
+                period (week, a date) or needs-you needs its <owner>/ or path
   period        today (default), yesterday, week (the last 7 days), YYYY-MM-DD,
                 or YYYY-MM-DD to YYYY-MM-DD (both days included)
   needs-you     the machine's Needs you, every item numbered as on the one
@@ -759,7 +759,10 @@ def collect_needs_you() -> list[str]:
             order = projects.result().order
         except Exception:  # noqa: BLE001 - the order only: the items still come
             order = []
-        return render_needs_you(waiting.result(), order, shown=None)
+        try:
+            return render_needs_you(waiting.result(), order, shown=None)
+        except Exception as error:  # noqa: BLE001 - said, not raised
+            return not_read("# Needs you", error)
 
 
 def collect(argv: list[str]) -> str:
@@ -767,7 +770,13 @@ def collect(argv: list[str]) -> str:
     if target == NEEDS_YOU:
         if period_words or is_detail:
             raise UsageError(f"{NEEDS_YOU} takes no period nor {DETAIL}")
-        select_root(MACHINE)  # refused inside a clone, as the machine is
+        try:
+            select_root(MACHINE)  # refused inside a clone, as the machine is
+        except ScopeError:
+            raise ScopeError(
+                f"{NEEDS_YOU} (/triage) covers the machine: run it outside clones"
+                " (~/ops, home)"
+            ) from None
         return "\n".join(collect_needs_you())
     is_detail = is_detail or bool(period_words)  # the period is Done's only
     root = select_root(target)

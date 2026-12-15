@@ -114,7 +114,8 @@ data shows. One file per owner: owners stay separate.
 - `- <name>`, the name of the project's home (its notebook folder or its reference
   note), then optionally `: <goal>`, for the sessions that read this file (under
   `Paused`: what it waits for, which `/debrief` shows). A project has a line only to
-  carry what follows; the others need none.
+  carry what follows; the others need none. Under `Active` the line alone carries the
+  project's place: it stays when its last deliverable is finished.
 - **Deliverables**: an outcome for someone, by a date, with its own tasks: the
   project's milestones, set in a discussion with the user by memo's `/milestone
   <project>`; indented under its project (`- <tag>: <outcome>`, the tag in lowercase
@@ -143,12 +144,12 @@ Operations:
 - **projects init**: `todo.sh projects init [file]`. Refuses an existing file.
 - A project's line moves with its deliverables, the indented lines under it.
 - **projects pause / resume / finish**: only on the user's word. Pause moves the line
-  to `Paused`, with what it waits for; resume moves it back (or deletes it, when it
-  carries nothing). Finish moves it to `Done`, its due date replaced by today's date
+  to `Paused`, with what it waits for; resume moves it back to `Active`, last unless
+  the user places it. Finish moves it to `Done`, its due date replaced by today's date
   in parentheses, its deliverables finished first (see below): `Done` holds none.
 - **deliverable finish**: `todo.sh projects tasks <tag> [file]` lists its open tasks in
   every `TODO.md` of the store; ask the user about each (done, moved, dropped), then
-  delete the deliverable. A project line left carrying nothing is deleted.
+  delete the deliverable. Its project's line stays.
 
 Run `projects check` after every edit.
 

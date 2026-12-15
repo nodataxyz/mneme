@@ -370,6 +370,7 @@ cat >>"$store/project/TODO.md" <<'TODO'
 - [ ] [soon] Moved to another notebook.
 - [ ] [soon] Finished, not committed yet.
 - [ ] [late] Finished before the week.
+- [ ] [late] Retagged, then finished.
 TODO
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## You' \
   '- [ ] ! [soon] An action for the deliverable.' \
@@ -380,8 +381,9 @@ commit_notes 8 project/TODO.md
 sed -i '/Finished this week\.$/d; /Moved to another notebook/d' "$store/project/TODO.md"
 echo '- [ ] [soon] Moved to another notebook.' >>"$store/held/TODO.md"
 sed -i 's/Recommended: yes\.$/& → yes/' "$store/tool/TODO.md"
+sed -i 's/\[late\] Retagged/[soon] Retagged/' "$store/project/TODO.md"
 commit_notes 2 project/TODO.md held/TODO.md tool/TODO.md
-sed -i '/Finished, not committed yet/d' "$store/project/TODO.md"
+sed -i '/Finished, not committed yet/d; /Retagged, then finished/d' "$store/project/TODO.md"
 tool=$HOME/src/GitHub/nodataxyz/tool
 git init -q "$tool"
 printf '# Tool\n' >"$tool/README.md"
@@ -451,7 +453,7 @@ output=$(signed_out "$COLLECT" 2>&1) || true
 check "projects: the PROJECTS.md checks clean" \
   "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" projects check "$store/PROJECTS.md"
 check "projects: PROJECTS.md's Active in its order, a line per deliverable, then the others worked on this week, then the paused" \
-  contains $'\n- project › soon: Due soon · due '"$soon"$' (3 d) · 5 open tasks (1 on you) · 2 done this week\n- project › late: Past due · due 2020-01-01 ('
+  contains $'\n- project › soon: Due soon · due '"$soon"$' (3 d) · 5 open tasks (1 on you) · 3 done this week\n- project › late: Past due · due 2020-01-01 ('
 check "projects: a listed project without a deliverable" \
   contains $' · 0 open tasks · 0 done this week\n- client-x · no milestone: `/milestone client-x`\n- ancient · no milestone: `/milestone ancient`\n- No milestone: '
 check "projects: the paused on one line" contains $'\n- Paused: held (waiting for a release)\n'
