@@ -2,6 +2,7 @@
 """Collect the /debrief report.
 
 Usage: collect.py [machine|<repository>] [period] [detail] [--session <id>]
+       collect.py needs-you
   (none)        inside a clone, that clone's repository; elsewhere, machine
   machine       the machine's one screen: Projects (projects.py), Needs you
                 (the top of Waiting on you), At risk (projects.py's risks and
@@ -13,6 +14,8 @@ Usage: collect.py [machine|<repository>] [period] [detail] [--session <id>]
                 period (week, a date) needs its <owner>/ or path
   period        today (default), yesterday, week (the last 7 days), YYYY-MM-DD,
                 or YYYY-MM-DD to YYYY-MM-DD (both days included)
+  needs-you     the machine's Needs you, every item numbered as on the one
+                screen (for /triage). Outside clones only
 --session marks the calling session in Running.
 A repository's report: Done, Running, Waiting on you. The period applies to
 Done only: on the machine, a period gives the detail. Scopes and
@@ -80,6 +83,7 @@ from waiting import collect_waiting, read_waiting, render_needs_you
 
 MACHINE = "machine"
 DETAIL = "detail"
+NEEDS_YOU = "needs-you"
 TEST_FOLDERS = (Path("/tmp"), Path.home() / "tmp")
 # The scopes before repositories: a usage error that names the new form.
 OLD_SCOPES = ("repo", "session")
@@ -748,7 +752,22 @@ def collect_one_screen(session_id: str | None) -> list[str]:
     return lines
 
 
+def collect_needs_you() -> list[str]:
+    """Every item of the machine's Needs you, in the one screen's order."""
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        projects = pool.submit(collect_projects)
+        waiting = pool.submit(read_waiting, None, set())
+        try:
+            order = projects.result().order
+        except Exception:  # noqa: BLE001 - the order only: the items still come
+            order = []
+        return render_needs_you(waiting.result(), order, shown=None)
+
+
 def collect(argv: list[str]) -> str:
+    if argv == [NEEDS_YOU]:
+        select_root(MACHINE)  # refused inside a clone, as the machine is
+        return "\n".join(collect_needs_you())
     target, period_words, session_id, is_detail = parse_args(argv)
     is_detail = is_detail or bool(period_words)  # the period is Done's only
     root = select_root(target)

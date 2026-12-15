@@ -404,16 +404,16 @@ def needs_you_items(waiting: Waiting, order: list[str]) -> list[str]:
     return items
 
 
-def render_needs_you(waiting: Waiting, order: list[str]) -> list[str]:
-    """The one screen's Needs you: the first NEEDS_YOU_SHOWN items, the count left out,
-    then one line naming the groups not set up, not read or incomplete."""
+def render_needs_you(
+    waiting: Waiting, order: list[str], shown: int | None = NEEDS_YOU_SHOWN
+) -> list[str]:
+    """Needs you: the first <shown> items (None: all), the count left out, then one
+    line naming the groups not set up, not read or incomplete."""
     items = needs_you_items(waiting, order)
     lines = ["# Needs you"]
-    lines += [
-        f"{number}. {item}" for number, item in enumerate(items[:NEEDS_YOU_SHOWN], 1)
-    ]
-    if len(items) > NEEDS_YOU_SHOWN:
-        lines.append(f"… and {len(items) - NEEDS_YOU_SHOWN} more: `/debrief detail`")
+    lines += [f"{number}. {item}" for number, item in enumerate(items[:shown], 1)]
+    if shown is not None and len(items) > shown:
+        lines.append(f"… and {len(items) - shown} more: `/debrief detail`")
     if not items:
         lines.append("Nothing waits on you.")
     unread = [group.note for group in waiting.pull_requests + waiting.todo_files]

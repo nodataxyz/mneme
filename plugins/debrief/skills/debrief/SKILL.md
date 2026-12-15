@@ -111,4 +111,5 @@ findings of one kind (e.g. "3 orphan notebooks: <owner>/<notebook>, …; `folio 
   section naming them. `not read` (a failure) or `incomplete`: say so in one line
   at the end of its section.
 
-Both: change nothing (no commits, edits, reviews, merges or comments).
+Both: change nothing (no commits, edits, reviews, merges or comments). To answer
+Needs you's items one at a time, the user runs `/triage`.

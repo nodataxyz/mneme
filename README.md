@@ -11,8 +11,8 @@ Design: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 | Plugin | Skills | Use |
 |---|---|---|
 | `memex` | `log`, `knowledge`, `retro` | Memory that writes itself: a session log from transcripts, linked knowledge filed from it, an encrypted backup; `/retro`, a weekly report on what slowed sessions down and what the week cost at API prices |
-| `memo` | `todo`, `note` | Each folder's open items in a managed `TODO.md` (`You`, `Now`, `Next`, `Later`, with optional `due` dates) and each owner's project deliverables and deadlines in a `PROJECTS.md`, checked after every edit by a hook; working notes, written only on request, until turned into docs |
-| `debrief` | `debrief` | `/debrief [machine\|<repository>] [period] [detail]`: one read-only report. On the machine, one screen: Projects (computed from the notebook stores), Needs you (pull requests, open knowledge proposals, `You` items), At risk (deadlines, quiet projects, failed CI, Health's problems), Running (live sessions); `detail`, or inside a clone that repository only, gives Done (git, GitHub events, transcripts) instead |
+| `memo` | `todo`, `milestone`, `note` | Each folder's open items in a managed `TODO.md` (`You`, `Now`, `Next`, `Later`, with optional `due` dates) and each owner's project deliverables and deadlines in a `PROJECTS.md`, checked after every edit by a hook; `/milestone <project>`, a project's next milestone set in a discussion, written as a deliverable with tagged tasks; working notes, written only on request, until turned into docs |
+| `debrief` | `debrief`, `triage` | `/debrief [machine\|<repository>] [period] [detail]`: one read-only report. On the machine, one screen: Projects (each Active project's milestones, open tasks and tasks done this week), Needs you (pull requests, open knowledge proposals, `You` items), At risk (deadlines, quiet projects, failed CI, Health's problems), Running (live sessions); `detail`, or inside a clone that repository only, gives Done (git, GitHub events, transcripts) instead. `/triage`: Needs you one item at a time, the answers recorded with memo's `/todo` |
 
 Each works alone; enable the ones you want.
 

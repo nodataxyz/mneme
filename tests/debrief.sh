@@ -116,6 +116,10 @@ check "one screen: dated title" contains "# Debrief, $(hostname), now ($(date +%
 check "needs you: proposals as one item, then the You items, questions first" contains \
   $'# Needs you\n1. Knowledge proposals: 2 open (global 1, nodataxyz 1) · `/knowledge dream [owner]`\n2. ? A question for the user, folded onto one line. Recommended: yes. · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n3. ! An action'
 check "needs you: groups not read, one line" contains $'\n- not read: '
+output=$(signed_out "$COLLECT" needs-you 2>&1) && code=0 || code=$?
+check "needs-you: exit 0, Needs you only, numbered as on the one screen" test "$code" -eq 0 -a \
+  "$(sections)" = "# Needs you" -a "$(grep -c '^[0-9]*\. ' <<<"$output")" -eq 4
+output=$(signed_out "$COLLECT" 2>&1) || true
 check "at risk: health's problems" contains "- backup: last success 3 d ago, see ~/.cache/memex/log/run.log"
 check "at risk: folio check's findings by kind" \
   contains "- notebooks: stray folder (2): ~/GitHub/nodataxyz/notebooks/binary, ~/GitHub/nodataxyz/notebooks/unmanaged; \`folio check\`"
@@ -154,6 +158,8 @@ assert lines[1:7] == [
     "… and 3 more: `/debrief detail`",
 ], lines
 assert render_needs_you(Waiting(), [])[1:] == ["Nothing waits on you."]
+every = render_needs_you(waiting, ["o/first"], shown=None)  # collect.py needs-you
+assert every[1:6] == lines[1:6] and every[-1] == "8. ! First action · p", every
 ' "$(dirname "$COLLECT")"
 
 output=$("$COLLECT" detail 2>&1) && code=0 || code=$?
@@ -229,7 +235,7 @@ check "repository without a GitHub remote: said, notebook still looked up" conta
   $'# Waiting on you\n- not set up: no GitHub remote of DEBRIEF_OWNERS\n## You items in the notebooks\n- not set up: folio: '
 output=$(cd "$clone" && signed_out "$COLLECT" week 2>&1) || true
 check "inside a clone: that repository by default" contains "# Done, $clone, "
-for target in machine local; do
+for target in machine local needs-you; do
   exits "inside a clone: $target refused" 1 env -C "$clone" "$COLLECT" "$target"
 done
 exits "no such clone" 1 "$COLLECT" nowhere
