@@ -91,6 +91,8 @@ contains() { [[ $output == *"$1"* ]]; }
 lacks() { [[ ${output#*$'\n# Running'} != *"$1"* ]]; }
 # Not in the one screen's Projects and At risk, which come before Running.
 screen_lacks() { [[ ${output%%$'\n# Running'*} != *"$1"* ]]; }
+# Not in the one screen's Projects, its first section.
+projects_lack() { [[ ${output%%$'\n# Needs you'*} != *"$1"* ]]; }
 signed_out() { GH_CONFIG_DIR=$HOME/no-gh GH_TOKEN='' GITHUB_TOKEN='' "$@"; }
 # The report's section headings, without what follows their comma.
 sections() { grep -E '^# ' <<<"$output" | cut -d, -f1; }
@@ -355,6 +357,25 @@ printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Held back
   '- [ ] [soon] A paused project'"'"'s task for another'"'"'s deliverable.' >"$store/held/TODO.md"
 touch -d '60 days ago' "$store/old/.notebook"
 touch "$store/tool/.notebook"
+# A deliverable's tasks done this week: deleted since the week began and open nowhere
+# in the store now; a task moved, answered, or deleted before the week is not.
+cat >>"$store/project/TODO.md" <<'TODO'
+- [ ] [soon] Finished this week.
+- [ ] [soon] Moved to another notebook.
+- [ ] [soon] Finished, not committed yet.
+- [ ] [late] Finished before the week.
+TODO
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## You' \
+  '- [ ] ! [soon] An action for the deliverable.' \
+  '- [ ] ? [soon] Answered this week? Recommended: yes.' >"$store/tool/TODO.md"
+commit_notes 10 project/TODO.md tool/TODO.md
+sed -i '/Finished before the week/d' "$store/project/TODO.md"
+commit_notes 8 project/TODO.md
+sed -i '/Finished this week\.$/d; /Moved to another notebook/d' "$store/project/TODO.md"
+echo '- [ ] [soon] Moved to another notebook.' >>"$store/held/TODO.md"
+sed -i 's/Recommended: yes\.$/& → yes/' "$store/tool/TODO.md"
+commit_notes 2 project/TODO.md held/TODO.md tool/TODO.md
+sed -i '/Finished, not committed yet/d' "$store/project/TODO.md"
 tool=$HOME/src/GitHub/nodataxyz/tool
 git init -q "$tool"
 printf '# Tool\n' >"$tool/README.md"
@@ -423,22 +444,18 @@ GIT_COMMITTER_DATE=$(date -d '120 days ago' -R) git -C "$HOME/src/GitHub/nodatax
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "projects: the PROJECTS.md checks clean" \
   "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" projects check "$store/PROJECTS.md"
-# project's clone has neither commits nor sessions, and no store commit of its own.
-check "projects: older, nearest deadline first, with age and open items" contains \
-  $'\n- Older: project (no activity found, 6 open), client-x (10 d), tool (12 d), ancient (120 d)\n'
-check "projects: a deliverable with its days and tasks" \
-  contains "- Due: project › soon: Due soon · due $soon (3 d) · 2 open tasks"
-check "projects: a month counts from its first day" contains "- Due: project › late: Past due · due 2020-01-01 ("
-check "projects: quiet and paused on one line each" \
-  contains $'- Quiet: calm, old\n- Paused: held (waiting for a release)'
+check "projects: PROJECTS.md's Active in its order, a line per deliverable, then the others worked on this week, then the paused" \
+  contains $'\n- project › soon: Due soon · due '"$soon"$' (3 d) · 5 open tasks (1 on you) · 2 done this week\n- project › late: Past due · due 2020-01-01 ('
+check "projects: a listed project without a deliverable" \
+  contains $' · 0 open tasks · 0 done this week\n- client-x · no milestone: `/milestone client-x`\n- ancient · no milestone: `/milestone ancient`\n- No milestone: '
+check "projects: the paused on one line" contains $'\n- Paused: held (waiting for a release)\n'
+check "projects: the quiet not listed left out" projects_lack "calm"
 # calm's sibling and short sessions and shared store commit, recent's commit shared
 # with a paused project, a removed worktree's session (pruned: work), a relayed
 # session (branched: work), tool's bot commit and
 # stash, client-x's file time: all today.
 check "projects: today's work only; a sibling's or short session, a commit shared with another notebook, file times, bots and the stash are no work" \
-  contains $'**nodataxyz** · ~/GitHub/nodataxyz/notebooks\n- Today: pruned, branched, fresh\n- This week: planned, recent\n- Older:'
-check "projects: Due lines by date, the late one first" \
-  contains $' open tasks\n- Due: project › soon: '
+  contains $'\n- No milestone: pruned, branched, fresh, planned, recent\n'
 check "projects: ages count calendar days" python3 -I -c '
 import sys
 from datetime import datetime
@@ -452,7 +469,7 @@ assert days_since(datetime(2026, 1, 3, 9, 0).astimezone(), now) == 0, "a clock a
 check "at risk: a paused project's items wait with it" screen_lacks "Held back"
 check "projects: a notebook of another store's layout shown too" contains "**nodataxyz** · ~/notes/nodataxyz/notebooks"
 check "at risk: due soon with open tasks, a paused project's among them" \
-  contains "- nodataxyz/project/soon: due in 3 d, 2 open tasks"
+  contains "- nodataxyz/project/soon: due in 3 d, 5 open tasks"
 check "at risk: a PROJECTS.md line naming no home" \
   contains "- $store/PROJECTS.md: ghost has neither a notebook nor a #project note"
 check "at risk: past-due deliverable" contains "- nodataxyz/project/late: past due since 2020-01-01"
