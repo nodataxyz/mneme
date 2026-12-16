@@ -178,16 +178,14 @@ def is_project_note(note: Path) -> bool:
 
 
 def find_projects(
-    owner: str, store: Path, local: dict[str, Path]
+    owner: str, store: Path, local: dict[str, Project]
 ) -> dict[str, Project]:
-    """The store's notebooks and #project notes, and the given local notebooks of the
-    owner's clones, by name."""
+    """By name: the store's notebooks, the given local ones, then #project notes."""
     projects: dict[str, Project] = {}
     for marker in sorted(store.glob(f"*/{NOTEBOOK_MARKER}")):
         name = marker.parent.name
         projects[name] = Project(owner, name, marker.parent, find_clone(owner, name))
-    for name, notebook in local.items():
-        projects[name] = Project(owner, name, notebook, notebook.parent)
+    projects.update(local)
     for note in sorted(store.glob("*.md")):
         if note.name == PROJECTS_FILE or note.stem in projects:
             continue
@@ -317,7 +315,8 @@ def read_activity(every: list[Project], now: datetime) -> None:
     clones = sorted({project.clone for project in projects if project.clone})
     stores: dict[Path, dict[str, Project]] = {}
     for project in every:  # a home is its store's folder or note
-        stores.setdefault(project.home.parent, {})[project.name] = project
+        if project.home.parent != project.clone:  # a local notebook: the clone's work
+            stores.setdefault(project.home.parent, {})[project.name] = project
     # Mostly waiting on git: one pool for every store and clone.
     with ThreadPoolExecutor() as pool:
         sessions = pool.submit(latest_work, set(clones), since)
@@ -333,7 +332,8 @@ def read_activity(every: list[Project], now: datetime) -> None:
             )
         )
         for project in projects:
-            moments = [work[project.home.parent].result().get(project.name)]
+            store_work = work.get(project.home.parent)
+            moments = [store_work.result().get(project.name) if store_work else None]
             if project.clone:
                 moments += [
                     commits[project.clone],
@@ -502,14 +502,18 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
         found = find_stores(owner)
         if not found:
             stores.append((owner, None, []))
-        local = local_notebooks(owner, found)  # listed with the first store
-        for store in found:
-            projects = find_projects(owner, store, local)
-            risks += read_projects_file(store, projects)
+        local = {
+            name: Project(owner, name, notebook, notebook.parent)
+            for name, notebook in local_notebooks(owner, found).items()
+        }
+        for index, store in enumerate(found):
+            # The owner's local notebooks: listed with its first store, homes in all.
+            projects = find_projects(owner, store, local if index == 0 else {})
+            risks += read_projects_file(store, {**local, **projects})
             todo_files = sorted(store.glob(STORE_TODO_FILES))
-            todo_files += [notebook / TODO_FILE for notebook in local.values()]
+            if index == 0:
+                todo_files += [project.home / TODO_FILE for project in local.values()]
             risks += read_items(todo_files, projects, now.date())
-            local = {}
             stores.append((owner, store, list(projects.values())))
     every = [project for _, _, projects in stores for project in projects]
     read_activity(every, now)

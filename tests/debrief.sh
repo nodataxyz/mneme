@@ -301,6 +301,11 @@ output=$(signed_out "$COLLECT" detail 2>&1) || true
 check "store by role read" contains "### nodataxyz/project · $HOME/notes/nodataxyz/notebooks/project/TODO.md"
 check "store beside the clones still read" contains "### nodataxyz/project · $store/project/TODO.md"
 check "unmarked notebooks/ left out" lacks "unmarked"
+printf '%s\n' '<!-- managed by /todo -->' '# Projects' '' '## Active' '- docsrepo' \
+  >"$HOME/notes/nodataxyz/notebooks/PROJECTS.md"
+output=$(signed_out "$COLLECT" 2>&1) || true
+check "a clone's local notebook is a home in every store" \
+  test "$(grep -c 'docsrepo has neither' <<<"$output")" -eq 0
 
 # Settings missing
 output=$(DEBRIEF_USER_LOGIN='' signed_out "$COLLECT" detail 2>&1) || true

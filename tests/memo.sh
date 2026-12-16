@@ -318,6 +318,9 @@ mkdir -p "$acme/finn" "$acme/library" "$trigger_home/notes/client/notebooks/secr
   "$trigger_home/src/GitHub/acme/docsrepo/.git" "$trigger_home/src/GitHub/acme/docsrepo/notes"
 touch "$trigger_home/src/GitHub/acme/docsrepo/notes/.notebook"
 mkdir -p "$acme/.git"  # a store is a git clone too, no project's
+mkdir -p "$trigger_home/GitHub/other/app/.git" "$trigger_home/src/GitHub/acme/go-tools/.git" \
+  "$trigger_home/notes/client/notebooks/work"
+printf '# Secret project\n' >"$trigger_home/notes/agent/notebooks/secret-project.md"
 touch "$acme/finn/.notebook" "$acme/finn/TODO.md" "$acme/library/.notebook" \
   "$trigger_home/notes/client/notebooks/secret-project/.notebook"
 printf '# Library\n\naliases: the desk, card index\n' >"$acme/library/index.md"
@@ -361,6 +364,14 @@ check "trigger: the agent's own notes in every session" contains "- machine: age
 trigger s4 src/GitHub/other/tool "About client-x and finn."
 check "trigger: a clone of an owner with no store matches its own only" \
   exits "" "$output"
+trigger s9 GitHub/other/app "About client-x and finn."
+check "trigger: a clone beside the stores, owner with no store, matches its own only" \
+  exits "" "$output"
+trigger s10 notes/client/notebooks/work "Back to secret-project."
+check "trigger: the session's owner wins a name over the agent's" contains \
+  "- secret-project: client's project" "$output"
+trigger s11 ops "Shall we go now?"
+check "trigger: a short part before a hyphen is no name" exits "" "$output"
 trigger s7 ops "What is left in docsrepo?"
 check "trigger: a clone's local notebook" contains \
   "- docsrepo: acme's project, its notebook ~/src/GitHub/acme/docsrepo/notes" "$output"

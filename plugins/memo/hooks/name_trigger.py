@@ -22,6 +22,7 @@ Input: Claude Code's hook JSON on stdin (prompt, cwd, session_id).
 Output: the hook JSON with additionalContext, or nothing.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -40,6 +41,7 @@ TODO_FILE = "TODO.md"
 ALIASES = re.compile(r"^aliases:\s*(.+)$", re.IGNORECASE)
 ALIAS_LINES_READ = 10  # an aliases line sits among a note's first lines
 MAX_POINTERS = 3
+MIN_PREFIX = 3  # a shorter part before a hyphen ("my-site", "go-tools") is no name
 SEEN_DIR = Path.home() / ".cache/mneme/seen"
 SESSION_ID = re.compile(r"^[A-Za-z0-9_-]+$")  # used as a file name
 SEEN_KEPT_SECONDS = 7 * 24 * 3600  # a session's record outlives it by a week
@@ -47,8 +49,7 @@ SEEN_KEPT_SECONDS = 7 * 24 * 3600  # a session's record outlives it by a week
 
 @dataclass
 class Target:
-    """What a name points to, of an owner: a project (its notebook, its clone, either
-    or both) or a note."""
+    """An owner's project (its notebook, its clone, or both) or note, a name's target."""
 
     owner: str
     name: str
@@ -70,8 +71,9 @@ def find_stores() -> dict[str, list[Path]]:
 
 
 def find_clones(owner: str) -> list[Path]:
-    """The owner's clones, in either layout: debrief's repositories.is_clone rules
-    (main checkouts, outside hidden folders, not a notebook store), without git."""
+    """The owner's clones, in either layout."""
+    # debrief's repositories.is_clone rules, without git: main checkouts, outside
+    # hidden folders, not a notebook store.
     home = Path.home()
     return [
         git_dir.parent
@@ -99,9 +101,10 @@ def read_aliases(note: Path) -> list[str]:
     return []
 
 
-def index_owner(owner: str, stores: list[Path]) -> dict[str, Target]:
-    """The names of an owner: its stores' notebooks and root notes, its clones, and the
-    aliases they declare."""
+def index_owner(
+    owner: str, stores: list[Path]
+) -> tuple[dict[str, Target], dict[str, Target]]:
+    """An owner's names (notebooks, root notes, clones) and the aliases they declare."""
     names: dict[str, Target] = {}
     aliases: dict[str, Target] = {}
     for entry in sorted(entry for store in stores for entry in store.iterdir()):
@@ -123,23 +126,25 @@ def index_owner(owner: str, stores: list[Path]) -> dict[str, Target]:
             local = clone / LOCAL_NOTEBOOK  # folio's `init --local`, in the repository
             if target.notebook is None and (local / NOTEBOOK_MARKER).exists():
                 target.notebook = local
-    return {**aliases, **names}
+    return names, aliases
 
 
 def locate_session(
     cwd: Path, stores: dict[str, list[Path]]
 ) -> tuple[str | None, str | None]:
-    """The owner and project a session works in, from its folder: a store's notebook,
-    or a clone beside the stores (~/<host>/<owner>/<repo>, ~/src/<host>/<owner>/<repo>);
-    (None, None) elsewhere."""
+    """The owner and project of a session's folder, (None, None) outside them."""
+    # An owner's folder: a store's notebook, or a clone, store or not: anything under
+    # ~/src/<host>/<owner>/<repo>, a repository at ~/<host>/<owner>/<repo>.
+    home = Path.home().resolve()
     try:
-        parts = cwd.resolve().relative_to(Path.home().resolve()).parts
+        parts = cwd.resolve().relative_to(home).parts
     except ValueError:
         return None, None
-    # ~/src/<host>/<owner>/<repo>: an owner's, store or not.
-    is_clone = bool(parts) and parts[0] == "src"
+    is_clone = parts[:1] == ("src",)
     if is_clone:
         parts = parts[1:]
+    else:
+        is_clone = len(parts) >= 3 and (home.joinpath(*parts[:3]) / ".git").exists()
     if len(parts) >= 3 and (is_clone or parts[1] in stores):
         owner, project = parts[1], parts[2]
         if project == STORE_FOLDER:
@@ -164,7 +169,8 @@ def match_names(prompt: str, names: dict[str, Target]) -> list[str]:
             whole.append((position, name))
         elif (
             "-" in name
-            and (position := find_word(name.split("-")[0], prompt)) is not None
+            and len(prefix := name.split("-")[0]) >= MIN_PREFIX
+            and (position := find_word(prefix, prompt)) is not None
         ):
             started.append((position, name))
     return [name for _, name in sorted(whole) + sorted(started)]
@@ -215,11 +221,21 @@ def pointers(event: dict) -> list[str]:
     stores = find_stores()
     owner, project = locate_session(Path(event.get("cwd", ".")), stores)
     agent_owner = os.environ.get("MNEME_AGENT_OWNER", "").strip()
-    owners = [o for o in stores if owner is None or o in (owner, agent_owner)]
+    # The session's owner first, then the agent's: the first owner's target of a name
+    # wins, and a name beats another owner's alias.
+    owners = sorted(
+        (o for o in stores if owner is None or o in (owner, agent_owner)),
+        key=lambda o: (o != owner, o != agent_owner),
+    )
     names: dict[str, Target] = {}
+    aliases: dict[str, Target] = {}
     for store_owner in owners:
-        for name, target in index_owner(store_owner, stores[store_owner]).items():
+        owner_names, owner_aliases = index_owner(store_owner, stores[store_owner])
+        for name, target in owner_names.items():
             names.setdefault(name, target)
+        for alias, target in owner_aliases.items():
+            aliases.setdefault(alias, target)
+    names = {**aliases, **names}
     seen = read_seen(session_id)
     pointed: dict[str, str] = {}  # target key: its pointer line
     for name in match_names(prompt, names):
@@ -244,8 +260,9 @@ def record_seen(session_id: str, keys: list[str]) -> None:
         file.write("\n".join(keys) + "\n")
     cutoff = time.time() - SEEN_KEPT_SECONDS
     for record in SEEN_DIR.iterdir():
-        if record.stat().st_mtime < cutoff:
-            record.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):  # another session's hook may prune it too
+            if record.stat().st_mtime < cutoff:
+                record.unlink()
 
 
 def main() -> None:

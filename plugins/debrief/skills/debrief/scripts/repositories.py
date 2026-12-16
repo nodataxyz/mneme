@@ -63,9 +63,8 @@ def clones_named(owner: str, name: str) -> list[Path]:
 
 
 def local_notebooks(owner: str, stores: list[Path]) -> dict[str, Path]:
-    """The local notebooks of <owner>'s clones (folio's `init --local`: a project
-    keeping its notebook in its private repository), by the clone's name; a notebook
-    of the same name in one of the owner's stores wins."""
+    """<owner>'s clones' own notebooks (folio's `init --local`), by clone name."""
+    # A notebook of the same name in one of the owner's stores wins.
     marker = f"{LOCAL_NOTEBOOK}/{NOTEBOOK_MARKER}"
     clones = sorted(
         {

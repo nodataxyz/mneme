@@ -44,7 +44,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from health import DREAM_COMMAND, describe_open_proposals, run_command
-from repositories import STORE_MARKER, local_notebooks, shorten_home
+from repositories import LOCAL_NOTEBOOK, STORE_MARKER, local_notebooks, shorten_home
 
 # An owner's notebook stores, as folio finds them: ~/<host>/<owner>/notebooks beside
 # the clones, ~/notes/<owner>/notebooks in its layout by role; folio marks each one.
@@ -306,8 +306,10 @@ def read_repository_groups(root: Path) -> list[Group]:
     if not has_notebook or not notebook.is_absolute():
         reason = why if not has_notebook else "folio --dir printed no folder"
         return [Group("", note=f"not set up: {reason}")]
-    # Labelled as the machine's report labels it: <owner>/<notebook>.
-    label = f"{root.parent.name}/{notebook.name}"
+    # Labelled as the machine's report labels it: <owner>/<notebook>, a local
+    # notebook by its clone's name.
+    name = root.name if notebook == root / LOCAL_NOTEBOOK else notebook.name
+    label = f"{root.parent.name}/{name}"
     group = read_user_group(label, notebook / TODO_FILE)
     return [group] if group else []
 
