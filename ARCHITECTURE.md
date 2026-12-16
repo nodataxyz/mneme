@@ -474,13 +474,14 @@ knowledge is derived. `folio check` flags only folders there.
   the user's message against the names of the owners' projects and notes (notebook
   folders, clones, root notes, the `aliases:` they declare; a word of three letters or
   more also matches the names it starts before a hyphen, after the whole ones; a name
-  two owners share goes to the session's owner, then the agent's; a word inside a
-  path is none) and adds one pointer line per name, never content; Claude reads the
-  notebook, the clone's README or the note when the request concerns it. In an
-  owner's folder (a notebook of its store, or `~/[src/]<host>/<owner>/` where it has
-  a clone: knowledge's `scope_of` rule), only its store and the agent's own
-  (`MNEME_AGENT_OWNER`) are matched; elsewhere (`~/ops`, `~/scratch`, `~/tmp`),
-  every store. Each target once per session, never the session's own project, at most three a message. A notebook's
+  two owners share goes to the session's owner, then the agent's; a path's part is
+  none, a slug's is) and adds one pointer line per name, never content; Claude reads
+  the notebook, the clone's README or the note when the request concerns it. In an
+  owner's folder, `~/[src/]<host>/<owner>/` where it has a clone (knowledge's
+  `scope_of` rule), its store, or under `~/src` (a repository not cloned yet), only
+  its store and the agent's own (`MNEME_AGENT_OWNER`) are matched; elsewhere
+  (`~/ops`, `~/scratch`, `~/tmp`), every store. Each target once per session, never
+  the session's own project, at most three a message. A notebook's
   entry is its `index.md`, listing every note (`wkref orphans` finds those it
   misses).
 - Notes hold only what is private and what nothing else can tell (decisions and

@@ -10,11 +10,11 @@ notebook, the clone's README or the note itself when the request concerns it. A 
 also matches the names it starts before a hyphen ("relay": relay-console; at least
 MIN_PREFIX letters), after the names it matches whole.
 
-- Organisations stay apart: in a session inside an owner's folder (a notebook of its
-  store, or ~/[src/]<host>/<owner>/ where it has a clone, as memex's scope_of reads
-  it), only that owner's store is matched, plus the agent's own (MNEME_AGENT_OWNER,
-  Claude Code's `env` settings); elsewhere (~/ops, home, ~/scratch, ~/tmp) every
-  store is.
+- Organisations stay apart: in a session inside an owner's folder
+  (~/[src/]<host>/<owner>/, where it has a clone, as memex's scope_of reads it, or
+  its store, or under ~/src), only that owner's store is matched, plus the agent's
+  own (MNEME_AGENT_OWNER, Claude Code's `env` settings); elsewhere (~/ops, home,
+  ~/scratch, ~/tmp) every store is.
 - A word inside a path (plugins/memo/hooks) is no name.
 - A name two owners share points to the session's owner's, then the agent's (in
   ~/ops too), then the first store's; an owner's name beats another's alias.
@@ -153,23 +153,34 @@ def locate_session(
     cwd: Path, stores: dict[str, list[Path]]
 ) -> tuple[str | None, str | None]:
     """The owner and project of a session's folder, (None, None) outside them."""
-    # An owner's folder: ~/[src/]<host>/<owner>[/<project>], a host's where it has a
-    # store or a clone, in either layout (memex's knowledge.sh scope_of).
-    try:
-        parts = cwd.resolve().relative_to(Path.home().resolve()).parts
-    except ValueError:
+    # ~/[src/]<host>/<owner>[/<project>] is the owner's where it has a clone (memex's
+    # knowledge.sh scope_of), and where its store is or under ~/src (a repository
+    # not cloned yet). Unresolved first: a sandbox's ~/src links outside its HOME.
+    home = Path.home()
+    for folder, base in (
+        (Path(os.path.abspath(cwd)), home),
+        (cwd.resolve(), home.resolve()),
+    ):
+        if folder.is_relative_to(base):
+            parts = folder.relative_to(base).parts
+            break
+    else:
         return None, None
-    if parts[:1] == ("src",):
+    is_code = parts[:1] == ("src",)
+    if is_code:
         parts = parts[1:]
     if len(parts) < 2 or not is_host(parts[0]):
         return None, None
     host, owner, project = parts[0], parts[1], parts[2] if len(parts) >= 3 else None
     if project == STORE_FOLDER:  # a notebook of its store
         project = parts[3] if len(parts) >= 4 else None
+    has_store = any(
+        is_code or store.parents[1].name == host for store in stores.get(owner, [])
+    )
     has_clone = any(
         next((root / host / owner).glob("*/.git"), None) for root in CLONE_ROOTS
     )
-    return (owner, project) if owner in stores or has_clone else (None, None)
+    return (owner, project) if has_store or has_clone else (None, None)
 
 
 def find_word(word: str, prompt: str) -> int | None:
