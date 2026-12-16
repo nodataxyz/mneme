@@ -1,21 +1,19 @@
 #!/usr/bin/env bash
 # Create or check the files managed by the todo skill: a notebook's TODO.md (its
-# project's goals and their tasks) and a notebook store's PROJECTS.md (what no data
-# shows about its projects: deadlines, pauses, Done).
+# project's goals and their tasks) and the machine's focus list (the user's order of
+# projects, across owners).
 #
 # Usage: todo.sh init  [--local|file]     create a TODO.md from the template
 #        todo.sh check [file]             check its format, list what needs acting on
-#        todo.sh projects init  [file]    create a PROJECTS.md from the template
-#        todo.sh projects check [file]    check its format, list what needs acting on
-#                                         (both lists: the skill's SKILL.md)
+#        todo.sh focus check [file]       check the focus list, list the lines naming
+#                                         no project (both lists: the skill's SKILL.md)
 #
 # A TODO.md [file] defaults to TODO.md in the current folder's folio notebook. init
 # creates the notebook when the folder has none: in the owner's notebooks/ store
 # (folio init), or with --local as a notes/ folder in the folder (folio init --local).
 # Without --local and without a store, folio refuses and says so.
-# A PROJECTS.md [file] defaults to PROJECTS.md in the store holding that notebook;
-# a local notes/ folder has none.
-# Dates and mismatches between the files are listed, never errors: the hook runs the
+# The focus list [file] defaults to ~/.config/mneme/focus.
+# Dates and lines naming no project are listed, never errors: the hook runs the
 # check after every edit, and a date going by is no format error.
 # Exit codes: 0 ok, 1 format errors, 2 file missing / not managed / already exists
 # / no store, 64 usage error.
@@ -27,21 +25,17 @@ readonly TODO_TITLE="# TODO"
 readonly UPKEEP=Upkeep
 # A goal's heading: "## <name>" (its note link and due date, if any, part of it).
 readonly GOAL_PATTERN='^## ([^[:space:]].*[^[:space:]]|[^[:space:]])$'
-readonly PROJECTS_TITLE="# Projects"
-readonly PROJECTS_SECTIONS=(Active Paused Done)
-readonly STORE_MARKER=.folio      # folio's marker of a notebook store
-readonly NOTEBOOK_MARKER=.notebook  # and of a notebook
+readonly NOTEBOOK_MARKER=.notebook  # folio's marker of a notebook
 readonly LOCAL_NOTEBOOK=notes       # a folder's own notebook (folio init --local)
 # A deadline ends a goal's heading, an item's or a project's line: "due YYYY-MM-DD",
 # or "due YYYY-MM" (day not set yet: counted from the month's first day), then an
 # optional period, and on a question or action the user's answer (" → <answer>").
 # Checked with GNU date.
 readonly DUE_PATTERN='(^|[[:space:]])due[[:space:]]+([0-9]{4}-[0-9]{2})(-[0-9]{2})?\.?[[:space:]]*(→.*)?$'
-# A project's name: its notebook's folder name, or the name of its reference note at
-# the store's root (<name>.md: a project with no folder, a client's or a research
-# project). A reference note tagged #project is one; other reference notes are not.
-readonly PROJECT_TAG='(^|[[:space:]])#project([[:space:]]|$)'
-readonly NAME='[A-Za-z0-9._-]+'
+# The machine's focus list: one "<owner>/<name>" per line (a project: an owner's
+# notebook, in its store or a clone's own), in the user's order; "#" comments.
+readonly FOCUS_FILE="$HOME/.config/mneme/focus"
+readonly FOCUS_LINE='^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$'
 # An answer: " → <answer>" that the user writes on a question's or action's last line
 # (an item starting "? " or "! "), right after the end of its text (a period, question
 # or exclamation mark, or a due date); an arrow inside the text ("Settings → Users",
@@ -63,26 +57,6 @@ current_notebook() {
     folio init || exit 2
   else
     folio --dir || exit 2
-  fi
-}
-
-# Prints the PROJECTS.md of the store holding notebook $1; fails when the notebook is
-# in no store (a local notes/ folder).
-projects_path_of() {
-  local store
-  store=$(dirname "$1")
-  [[ -e $store/$STORE_MARKER ]] || return 1
-  echo "$store/PROJECTS.md"
-}
-
-# Prints the default PROJECTS.md path: in the store holding the current notebook.
-default_projects_path() {
-  local notebook
-  notebook=$(current_notebook) || exit 2
-  if ! projects_path_of "$notebook"; then
-    echo "$notebook is not in a notebook store: PROJECTS.md lives in an owner's store" \
-      "(~/notes/<owner>/notebooks)" >&2
-    exit 2
   fi
 }
 
@@ -130,7 +104,7 @@ require_managed() {
 }
 
 # State shared by the checks below: the file, its errors, the current section.
-checked_file="" error_count=0 section="" last_rank=-1
+checked_file="" error_count=0 section=""
 
 report_error() { echo "$checked_file:$1: $2"; error_count=$((error_count + 1)); }
 
@@ -139,24 +113,6 @@ check_title() {
   local title=""
   { IFS= read -r _ && IFS= read -r title; } <"$checked_file" || true
   [[ $title == "$1" ]] || report_error 2 "second line must be \"$1\""
-}
-
-# Line $1 is "## $2": checks that $2 is one of the rest of the arguments, in order.
-enter_section() {
-  local line_number="$1" rank="" index=0 known
-  section=$2
-  shift 2
-  for known in "$@"; do
-    [[ $known == "$section" ]] && rank=$index
-    index=$((index + 1))
-  done
-  if [[ -z $rank ]]; then
-    report_error "$line_number" "unknown section \"$section\" (allowed: $*)"
-  elif ((rank <= last_rank)); then
-    report_error "$line_number" "section \"$section\" out of order or repeated (order: $*)"
-  else
-    last_rank=$rank
-  fi
 }
 
 # True when text $2 has a due date before today (a month alone counts from its first
@@ -170,30 +126,6 @@ is_past_due() {
     return 1
   fi
   [[ $due_date < $TODAY ]]
-}
-
-# True when reference note $1's kind tags, the first line after its "# " title that is
-# not blank, include #project: its text may mention the tag without being one.
-is_project_note() {
-  local line is_after_title=false
-  while IFS= read -r line || [[ -n $line ]]; do
-    if $is_after_title && [[ -n ${line//[[:space:]]/} ]]; then
-      [[ $line =~ $PROJECT_TAG ]]
-      return
-    fi
-    [[ $line != "# "* ]] || is_after_title=true
-  done <"$1"
-  return 1
-}
-
-# True when a clone of owner $1 named $2 keeps its own notebook (folio's init --local:
-# <clone>/$LOCAL_NOTEBOOK), in either layout (~/src/<host>/<owner>/<name>, ~/<host>/<owner>/<name>).
-has_local_notebook() {
-  local marker
-  for marker in "$HOME"/{src/*,*}/"$1"/"$2"/"$LOCAL_NOTEBOOK"/"$NOTEBOOK_MARKER"; do
-    [[ -e $marker ]] && return 0
-  done
-  return 1
 }
 
 # Prints <heading> then each further argument indented, when there is any.
@@ -295,66 +227,47 @@ check_todo() {
   finish_check
 }
 
-# Checks a PROJECTS.md; prints each error with its line number, then what needs acting
-# on (dates, projects and their homes in the store).
-check_projects() {
-  checked_file="$1"
-  require_managed "$checked_file" "/todo projects init"
-  check_title "$PROJECTS_TITLE"
-  local store line_number=0 line name
-  local -A listed=()
-  local past_due_projects=() without_home=()
-  store=$(dirname "$checked_file")
+# True when owner $1 has a project named $2: a notebook in one of its stores
+# (~/<host or notes>/<owner>/notebooks), or a clone's own (<clone>/notes, either layout).
+is_project() {
+  local marker
+  for marker in "$HOME"/*/"$1"/notebooks/"$2"/"$NOTEBOOK_MARKER" \
+    "$HOME"/{src/*,*}/"$1"/"$2"/"$LOCAL_NOTEBOOK"/"$NOTEBOOK_MARKER"; do
+    [[ -e $marker ]] && return 0
+  done
+  return 1
+}
 
+# Checks the focus list; prints each error with its line number, then the lines naming
+# no project.
+check_focus() {
+  checked_file="$1"
+  if [[ ! -f $checked_file ]]; then
+    echo "$checked_file: no focus list yet. Create it: /todo focus" >&2
+    exit 2
+  fi
+  local line_number=0 line
+  local -A listed=()
+  local no_project=()
   while IFS= read -r line || [[ -n $line ]]; do
     line_number=$((line_number + 1))
-    ((line_number <= 2)) && continue # the marker and the title, checked above
-    name=""
-    [[ ! $line =~ ^[[:space:]]+$ ]] || line=""  # spaces only: a blank line
-    case $line in
-      "") ;;
-      [[:space:]]*)
-        report_error "$line_number" "an indented line (a deliverable, former format): move it to a goal in the project's TODO.md"
-        ;;
-      "## "*) enter_section "$line_number" "${line#"## "}" "${PROJECTS_SECTIONS[@]}" ;;
-      "- "*)
-        if [[ -z $section ]]; then
-          report_error "$line_number" "project before any section"
-        elif [[ ! $line =~ ^-\ ($NAME)(:\ (.+))?$ ]]; then
-          report_error "$line_number" 'expected "- <name>" or "- <name>: <purpose>"'
-        else
-          name=${BASH_REMATCH[1]}
-          # A paused or done project's date is checked, not listed.
-          if is_past_due "$line_number" "${BASH_REMATCH[3]}" && [[ $section == Active ]]; then
-            past_due_projects+=("$line_number: $line")
-          fi
-        fi
-        ;;
-      *)
-        report_error "$line_number" 'expected "## <Section>", a project or a blank line'
-        ;;
-    esac
-    [[ -n $name ]] || continue
-    if [[ -n ${listed[$name]:-} ]]; then
-      report_error "$line_number" "$name already listed on line ${listed[$name]}"
+    line=${line%"${line##*[![:space:]]}"}  # trailing spaces
+    case $line in "" | "#"*) continue ;; esac
+    if [[ ! $line =~ $FOCUS_LINE ]]; then
+      report_error "$line_number" 'expected "<owner>/<name>", a "#" comment or a blank line'
+    elif [[ -n ${listed[$line]:-} ]]; then
+      report_error "$line_number" "$line already listed on line ${listed[$line]}"
     else
-      listed[$name]=$line_number
-      # A done project's home may be gone: only the others need one.
-      if [[ $section != Done && ! -e $store/$name/$NOTEBOOK_MARKER ]] &&
-        ! { [[ -f $store/$name.md ]] && is_project_note "$store/$name.md"; } &&
-        ! has_local_notebook "$(basename "$(dirname "$store")")" "$name"; then
-        without_home+=("$line_number: $name")
-      fi
+      listed[$line]=$line_number
+      is_project "${line%%/*}" "${line#*/}" || no_project+=("$line_number: $line")
     fi
   done <"$checked_file"
-
-  print_list "Past due:" "${past_due_projects[@]}"
-  print_list "Neither a notebook nor a #project note in $store:" "${without_home[@]}"
+  print_list "No such project (no notebook):" "${no_project[@]}"
   finish_check
 }
 
 usage() {
-  echo "usage: todo.sh init [--local|file] | check [file] | projects init|check [file]" >&2
+  echo "usage: todo.sh init [--local|file] | check [file] | focus check [file]" >&2
   exit 64
 }
 
@@ -371,17 +284,9 @@ main() {
         check_todo "$managed_file"
       fi
       ;;
-    projects)
-      case ${2:-} in
-        init | check) managed_file=${3:-} ;;
-        *) usage ;;
-      esac
-      [[ $managed_file != -* ]] || usage
-      [[ -n $managed_file ]] || managed_file=$(default_projects_path)
-      case $2 in
-        init) init_file "$managed_file" "$PROJECTS_TITLE" "${PROJECTS_SECTIONS[@]}" ;;
-        check) check_projects "$managed_file" ;;
-      esac
+    focus)
+      [[ ${2:-} == check && ${3:-} != -* ]] || usage
+      check_focus "${3:-$FOCUS_FILE}"
       ;;
     *) usage ;;
   esac

@@ -41,6 +41,7 @@ import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
+from datetime import date
 from pathlib import Path
 
 from health import DREAM_COMMAND, describe_open_proposals, run_command
@@ -60,14 +61,38 @@ TODO_USER_PREFIXES = ("? ", "! ")
 TODO_OPEN_ITEM = "- [ ] "
 TODO_DETAIL_INDENT = "  "
 TODO_FILE = "TODO.md"  # a notebook's
+# The heading of a TODO.md's tasks that serve no goal, last.
+UPKEEP = "Upkeep"
+# The sections of the former TODO.md format, which has no goals, shown as such until
+# converted (/todo goals); to delete once every TODO.md is.
+OLD_TODO_SECTIONS = {"You", "Now", "Next", "Later"}
 STORE_TODO_FILES = f"*/{TODO_FILE}"  # a store's notebooks' TODO.md files
-# Items shown on the one screen; the rest are counted.
-NEEDS_YOU_SHOWN = 5
+# Items shown on the overview; the rest are counted, for /triage.
+WAITS_ON_YOU_SHOWN = 5
 DEPENDABOT = "dependabot"  # in its login: dependabot[bot], app/dependabot
 PROPOSALS_GROUP = "## Knowledge proposals, waiting for your decision"
 # " → <answer>" right after the end of an item's text (its final punctuation or due
 # date), on its last line.
 TODO_ANSWER = re.compile(r"([.?!]|(?:^|\s)due\s+\d{4}-\d{2}(-\d{2})?)\s+→\s+\S")
+
+# A due date ending an item's line or a goal's heading (on a question or action,
+# before the user's answer).
+DUE = re.compile(r"(?:^|\s)due\s+(\d{4}-\d{2})(-\d{2})?\.?\s*(?:→.*)?$")
+# A goal's note link, after its name in its heading: " · [[<note>]]".
+GOAL_NOTE = re.compile(r"\s+·\s+\[\[[^]]*\]\]")
+
+
+def parse_due(text: str) -> tuple[str, date | None]:
+    """(text without its due date and final period, the date); a month is its 1st."""
+    match = DUE.search(text)
+    day = None
+    if match:
+        try:
+            day = date.fromisoformat(match[1] + (match[2] or "-01"))
+            text = text[: match.start()]
+        except ValueError:
+            pass  # memo's check reports it
+    return text.rstrip(" ."), day
 
 
 def read_setting(name: str) -> list[str]:
@@ -114,6 +139,7 @@ class Item:
     repository: str = ""  # a pull request's: owner/name, its number, its author
     number: int = 0
     author: str = ""
+    goal: str = ""  # a TODO.md item's: the goal it blocks, if any
 
 
 @dataclass
@@ -209,7 +235,12 @@ class OpenItem:
 def read_todo(todo_file: Path) -> tuple[list[str], list[OpenItem]]:
     """The "## " headings, in order, and the open items of a TODO.md managed by /todo;
     none for any other file."""
-    lines = todo_file.read_text(encoding="utf-8").splitlines()
+    return parse_todo(todo_file.read_text(encoding="utf-8"))
+
+
+def parse_todo(text: str) -> tuple[list[str], list[OpenItem]]:
+    """read_todo's, from a TODO.md's text."""
+    lines = text.splitlines()
     if not lines or lines[0] != TODO_MARKER:
         return [], []
     headings: list[str] = []
@@ -232,30 +263,45 @@ def read_todo(todo_file: Path) -> tuple[list[str], list[OpenItem]]:
     return headings, items
 
 
-def read_open_items(todo_file: Path) -> list[OpenItem]:
-    """The open items of a TODO.md managed by /todo; none for any other file."""
-    return read_todo(todo_file)[1]
+def goal_names(headings: list[str]) -> list[str] | None:
+    """A TODO.md's goals: its headings but Upkeep; None in the former format (every
+    heading one of its sections: a goal may be named so)."""
+    if headings and set(headings) <= OLD_TODO_SECTIONS:
+        return None
+    return [heading for heading in headings if heading != UPKEEP]
 
 
-def read_user_items(todo_file: Path) -> list[str]:
-    """The unanswered questions and actions of <todo_file>, one line each, questions first."""
-    items = [item.text for item in read_open_items(todo_file) if item.is_on_user()]
-    return sorted(items, key=lambda item: not item.startswith("?"))
+def goal_title(heading: str) -> str:
+    """A goal's name: its heading without its note link and due date."""
+    return parse_due(GOAL_NOTE.sub("", heading))[0]
 
 
 def read_user_group(label: str, todo_file: Path) -> Group | None:
-    """The questions and actions of one TODO.md as a group; None for no file or no item."""
+    """The unanswered questions and actions of one TODO.md as a group, questions first,
+    each with the goal it blocks; None for no file or no item."""
     try:
-        items = read_user_items(todo_file)
+        headings, items = read_todo(todo_file)
     except FileNotFoundError:
         return None  # a notebook without a TODO.md
     except (OSError, UnicodeDecodeError) as error:
         return Group("", note=f"not read: {todo_file}: {error}")
-    if not items:
+    goals = set(goal_names(headings) or [])
+    on_user = sorted(
+        (item for item in items if item.is_on_user()),
+        key=lambda item: not item.title.startswith("?"),
+    )
+    if not on_user:
         return None
     return Group(
         f"### {label} · {todo_file}",
-        [Item(item, str(todo_file)) for item in items],
+        [
+            Item(
+                item.text,
+                str(todo_file),
+                goal=goal_title(item.section) if item.section in goals else "",
+            )
+            for item in on_user
+        ],
         project=label,
     )
 
@@ -417,50 +463,67 @@ def pull_request_items(group: Group) -> list[str]:
     ]
 
 
-def needs_you_items(
-    waiting: Waiting, order: list[str], hidden: frozenset[str]
-) -> list[str]:
-    """Every item, "<text> · <link>" (a pull request's "<text> · your <what it waits
-    for> · <link>"), in the one screen's order: pull requests by group,
-    the open proposals, then the questions and actions, questions first, the projects' in order
-    (<owner>/<name>), then the others', then the paused and done projects'
-    (<hidden>)."""
-    items = [
-        item for group in waiting.pull_requests for item in pull_request_items(group)
-    ]
-    if waiting.proposals:
-        items.append(f"Knowledge proposals: {waiting.proposals} · {DREAM_COMMAND}")
+def ordered_items(waiting: Waiting, order: list[str]) -> tuple[list[str], int]:
+    """Every item, "<text> · <link>", in /triage's order, and how many block a goal:
+    those first (questions first, the projects' in <order> (<owner>/<name>), then the
+    others'), then the pull requests by group ("<text> · your <what it waits for> ·
+    <link>"), the open proposals, the other questions and actions."""
     rank = {name: index for index, name in enumerate(order)}
     files = sorted(
         (group for group in waiting.todo_files if group.items),
         key=lambda group: (rank.get(group.project, len(rank)), group.project),
     )
-    you_items = sorted(  # stable: the files' order within each rank
-        ((group.project in hidden, item) for group in files for item in group.items),
-        key=lambda pair: (pair[0], not pair[1].text.startswith("?")),
-    )
-    items += [f"{item.text} · {shorten_home(item.link)}" for _, item in you_items]
-    return items
+    todo_items = [(group, item) for group in files for item in group.items]
+    blocking = [
+        f"{item.text} · {group.project} › {item.goal} · {shorten_home(item.link)}"
+        for group, item in todo_items
+        if item.goal
+    ]
+    others = [
+        item for group in waiting.pull_requests for item in pull_request_items(group)
+    ]
+    if waiting.proposals:
+        others.append(f"Knowledge proposals: {waiting.proposals} · {DREAM_COMMAND}")
+    others += [
+        f"{item.text} · {shorten_home(item.link)}"
+        for _, item in todo_items
+        if not item.goal
+    ]
+    return blocking + others, len(blocking)
 
 
-def render_needs_you(
-    waiting: Waiting,
-    order: list[str],
-    hidden: frozenset[str],
-    shown: int | None = NEEDS_YOU_SHOWN,
-) -> list[str]:
-    """Needs you: the first <shown> items (None: all), the count left out, then one
-    line naming the groups not set up, not read or incomplete."""
-    items = needs_you_items(waiting, order, hidden)
+def unread_notes(waiting: Waiting) -> list[str]:
+    """The groups not set up, not read or incomplete, each said once."""
+    notes = [group.note for group in waiting.pull_requests + waiting.todo_files]
+    notes += [waiting.note, waiting.pull_request_note]
+    return list(dict.fromkeys(note for note in notes if note))
+
+
+def render_needs_you(waiting: Waiting, order: list[str]) -> list[str]:
+    """/triage's list: every item, numbered, then one line naming the groups not set
+    up, not read or incomplete."""
+    items, _ = ordered_items(waiting, order)
     lines = ["# Needs you"]
+    lines += [f"{number}. {item}" for number, item in enumerate(items, 1)]
+    lines += [] if items else ["Nothing waits on you."]
+    if unread := unread_notes(waiting):
+        lines.append(f"- {'; '.join(unread)}: `/debrief detail`")
+    return lines
+
+
+def render_waits_on_you(waiting: Waiting, order: list[str]) -> list[str]:
+    """The overview's: the first items blocking a goal, numbered as /triage numbers
+    them, the rest counted, then the groups not set up, not read or incomplete."""
+    items, blocking = ordered_items(waiting, order)
+    shown = min(blocking, WAITS_ON_YOU_SHOWN)
+    lines = ["# Waits on you"]
     lines += [f"{number}. {item}" for number, item in enumerate(items[:shown], 1)]
-    if shown is not None and len(items) > shown:
-        lines.append(f"… and {len(items) - shown} more: `/debrief detail`")
     if not items:
         lines.append("Nothing waits on you.")
-    unread = [group.note for group in waiting.pull_requests + waiting.todo_files]
-    unread = [note for note in unread if note]
-    unread += [note for note in (waiting.note, waiting.pull_request_note) if note]
-    if unread:
-        lines.append(f"- {'; '.join(dict.fromkeys(unread))}: `/debrief detail`")
+    elif not shown:
+        lines.append("Nothing blocks a goal.")
+    if len(items) > shown:
+        lines.append(f"… and {len(items) - shown} more: `/triage`")
+    if unread := unread_notes(waiting):
+        lines.append(f"- {'; '.join(unread)}: `/debrief detail`")
     return lines

@@ -1,8 +1,8 @@
 ---
 name: todo
-description: Track the current project's goals and tasks in its TODO.md, kept in the folder's folio notebook, outside the repo - init, convert, goals (group a TODO's tasks into goals, proposed by Claude, corrected by the user), what's next, add, answer, finish, reorder, check and fix - and what no data shows about an owner's projects (their order, deadlines, pauses, Done) in its notebook store's PROJECTS.md (record, projects init, pause, resume, finish, reopen, check). Use whenever work leaves something open (a task, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends, when the user asks "what's next", when they want a project's work grouped into goals, or when they state a deadline, or pause or finish a project. Acts only on files managed by /todo. Argument, if any, is an optional `@path/TODO.md` (or `@path/PROJECTS.md`) then what to do (e.g. "init", "goals", "add ...", "check", "projects check").
-argument-hint: "[@path/TODO.md] [init|convert|goals|check|fix|add ...|projects ...]"
-allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/todo.sh *), Bash(folio --dir), Read(~/*/*/notebooks/**), Edit(~/*/*/notebooks/**), Write(~/*/*/notebooks/**), Read(~/**/notes/**), Edit(~/**/notes/**), Write(~/**/notes/**)
+description: Track the current project's goals and tasks in its TODO.md, kept in the folder's folio notebook, outside the repo - init, convert, goals (group a TODO's tasks into goals, proposed by Claude, corrected by the user), what's next, add, answer, finish, reorder, check and fix - and the machine's focus list, the user's order of projects across owners (focus). Use whenever work leaves something open (a task, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends, when the user asks "what's next", when they want a project's work grouped into goals, when they state a deadline, or when they say which projects they focus on, in which order, or drop one from their focus. Acts only on files managed by /todo. Argument, if any, is an optional `@path/TODO.md` then what to do (e.g. "init", "goals", "add ...", "check", "focus ...").
+argument-hint: "[@path/TODO.md] [init|convert|goals|check|fix|add ...|focus ...]"
+allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/todo.sh *), Bash(folio --dir), Read(~/*/*/notebooks/**), Edit(~/*/*/notebooks/**), Write(~/*/*/notebooks/**), Read(~/**/notes/**), Edit(~/**/notes/**), Write(~/**/notes/**), Read(~/.config/mneme/**), Edit(~/.config/mneme/**), Write(~/.config/mneme/**)
 ---
 
 # TODO
@@ -30,10 +30,10 @@ unmanaged `TODO.md`, except through `convert`.
 
 ## Script
 
-`${CLAUDE_SKILL_DIR}/scripts/todo.sh init [--local|file] | check [file] | projects init|check [file]`.
+`${CLAUDE_SKILL_DIR}/scripts/todo.sh init [--local|file] | check [file] | focus check [file]`.
 Exit 0 ok, 1 format errors, 2 missing / not managed / already exists / no store. On
 exit 2, relay its message and stop: it names the command to run (`/todo init`,
-`/todo projects init` or `/todo convert`). Never create a file unasked.
+`/todo focus` or `/todo convert`). Never create a file unasked.
 
 ## Format
 
@@ -87,64 +87,30 @@ made of tasks. Several are open at once, in no order between them.
 - A file in the former format (sections `You`, `Now`, `Next`, `Later`) reads as goals
   so named; `/debrief` says it is in the former format. Convert it with `goals`.
 
-## Projects
+## Projects and the focus list
 
-An owner's projects are computed, not listed by hand: every notebook folder of its
-notebook store (a repository, a tool), the local notebook of its clones (`<clone>/notes`,
-a private repository keeping its notebook itself) and every reference note `<name>.md` tagged
-`#project` at the store's root (a project with no folder: a client's, a research
-project; written with `/note reference <name>`). `/debrief` finds them and shows
-them. A project's goals are in its notebook's `TODO.md`; a `#project` note alone has
-none.
+An owner's projects are its notebooks, never listed by hand: every notebook folder of
+its notebook store (a repository, a tool) and the local notebook of its clones
+(`<clone>/notes`, a private repository keeping its notebook itself; a store's notebook
+of the same name wins). A project's goals and deadlines are in its notebook's
+`TODO.md`.
 
-`PROJECTS.md`, at the root of the store (`projects` commands default to the store
-holding the current folder's notebook; a local `notes/` has none), holds only what no
-data shows. One file per owner: owners stay separate.
+The **focus list** is the machine's, across owners: the projects the user focuses on,
+in their order, in `~/.config/mneme/focus` (local, never synced). `/debrief now` shows
+them with their goals, then the projects active this week that are not in it.
 
-```markdown
-<!-- managed by /todo -->
-# Projects
-
-## Active
-- alpha: Tools for participatory workshops.
-- beta: Make beta's report fit one screen. due 2026-12-20
-
-## Paused
-- gamma: waiting for alpha's release.
-
-## Done
-- delta: Rulesets on every repository (2026-12-02).
+```
+# My order
+nodataxyz/finn
+acme/website
 ```
 
-- `- <name>`, the name of the project's home (its notebook folder or its reference
-  note), then optionally `: <purpose>`, for the sessions that read this file (under
-  `Paused`: what it waits for, which `/debrief` shows). A project has a line only to
-  carry what follows; the others need none.
-- Optional `due YYYY-MM-DD` (or `YYYY-MM`) at the end of a project's line.
-- State is the section: `Active` (shown even when quiet), `Paused` (hidden even when
-  active; the line says what it waits for), `Done` (the line ends with the finishing
-  date). No priority marks: `/debrief` shows `Active` in the file's order, a new line
-  goes last, and only the user reorders.
-- `todo.sh projects check` fails on format errors (sections, duplicate names,
-  indented lines) and lists, without failing: past-due active projects, and projects
-  with neither a notebook nor a reference note in the store. Report those to the
-  user; never create a notebook to clear them.
-
-Operations:
-- **Record** a project's deadline as soon as the user states one, in any session: add
-  the project's line under `Active` if it has none (`- <name>`, no purpose copied from
-  its README), then the date (`- <name>: due …`). A goal's deadline goes on its
-  heading in `TODO.md`. Say what you recorded. Outside a notebook (`~/ops`), name the
-  store's file: `@~/notes/<owner>/notebooks/PROJECTS.md`. A project needs its home
-  first: a client's, a `#project` note the user writes with `/note reference`.
-- **projects init**: `todo.sh projects init [file]`. Refuses an existing file.
-- **projects pause / resume / finish / reopen**: only on the user's word. Pause moves
-  the line to `Paused`, with what it waits for; resume moves it back to `Active`, last
-  unless the user places it; reopen does the same from `Done`, its finishing date
-  dropped. Finish moves it to `Done`, its due date replaced by today's date in
-  parentheses.
-
-Run `projects check` after every edit.
+- One `<owner>/<name>` per line, a project; `#` comments and blank lines allowed. No
+  dates and no states: a paused or finished project is left out of it, which drops
+  nothing.
+- `todo.sh focus check` fails on format errors (a line not `<owner>/<name>`, a
+  project twice) and lists, without failing, the lines naming no project. Report
+  those; never create a notebook to clear them.
 
 ## Operations
 
@@ -182,6 +148,11 @@ Run `projects check` after every edit.
   heading.
 - **Reorder:** move tasks within or between goals when priorities change. Never
   reword the user's items.
+- **Deadline:** as soon as the user states one, put it on its goal's heading (or its
+  task's line), in any session; say what you recorded.
+- **Focus** (only on the user's word): show the focus list, or write it as they say:
+  add a project (last unless they place it), remove one, reorder. Create the file and
+  its folder when they first set it. Run `focus check` after every edit.
 - **Check / fix:** `todo.sh check [file]` prints each format error with its line number
   and lists ticked and answered items, to act on and delete. Fix by hand, keeping the
   wording, and rerun until it passes.

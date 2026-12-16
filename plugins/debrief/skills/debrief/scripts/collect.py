@@ -2,20 +2,23 @@
 """Collect the /debrief report.
 
 Usage: collect.py [machine|<repository>] [period] [detail] [--session <id>]
-       collect.py needs-you
+       collect.py now | needs-you
   (none)        inside a clone, that clone's repository; elsewhere, machine
-  machine       the machine's one screen: Projects (projects.py), Needs you
-                (the top of Waiting on you), At risk (projects.py's risks and
-                Health's problems), Running; with detail, Done, Running, Waiting
-                on you, Health. Outside clones only
+  machine       the machine's overview: Running, Waits on you (waiting.py: what
+                blocks a goal), Changed since you last looked (changes.py), and At
+                risk (projects.py's risks and Health's problems) when something is
+                wrong; with detail, Done, Running, Waiting on you, Health. Outside
+                clones only
   <repository>  one clone, named `<name>`, `<owner>/<name>` or by a path
                 (~/src/<Host>/<owner>/<name> or ~/<Host>/<owner>/<name>);
                 inside a clone, only that clone. A name that reads as a
-                period (week, a date) or needs-you needs its <owner>/ or path
+                period (week, a date), now or needs-you needs its <owner>/ or path
   period        today (default), yesterday, week (the last 7 days), YYYY-MM-DD,
                 or YYYY-MM-DD to YYYY-MM-DD (both days included)
-  needs-you     the machine's Needs you, every item numbered as on the one
-                screen (for /triage). Outside clones only
+  now           what now: the focus list's projects with their goals, then the
+                others active this week (projects.py). Outside clones only
+  needs-you     every item waiting on the user, numbered as on the overview (for
+                /triage). Outside clones only
 --session marks the calling session in Running.
 A repository's report: Done, Running, Waiting on you. The period applies to
 Done only: on the machine, a period gives the detail. Scopes and
@@ -40,8 +43,8 @@ Sources of Done and Running, read-only:
     hold secrets.
 
 Prints a title line (`# Debrief, <host or folder>, <period or now>`), then one
-`# ` heading per section. The one screen is rendered: ordered, grouped, capped
-and counted, the skill only shortening its items and recaps. The others are a
+`# ` heading per section. The overview and now are rendered: ordered, grouped,
+capped and counted, the skill only shortening their items and recaps. The others are a
 compact dump, one line per item, Done grouped by repository. A source that
 cannot be read is printed in its section instead of stopping the rest.
 Exit codes: 0 done, 1 bad scope (no such clone, several, or one refused
@@ -59,6 +62,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from changes import collect_changes, read_last_looked, record_last_looked
 from health import collect_health, health_problems, read_health
 from projects import ProjectsReport, collect_projects
 from repositories import (
@@ -81,11 +85,21 @@ from transcripts import (
     week_start,
     written_since,
 )
-from waiting import collect_waiting, read_waiting, render_needs_you
+from waiting import (
+    collect_waiting,
+    read_setting,
+    read_waiting,
+    render_needs_you,
+    render_waits_on_you,
+)
 
 MACHINE = "machine"
 DETAIL = "detail"
 NEEDS_YOU = "needs-you"
+NOW = "now"  # /debrief now: the focus list's projects
+# The machine's own screens: outside clones only, no period nor detail.
+MACHINE_SCREENS = {NEEDS_YOU: "/triage", NOW: "/debrief now"}
+RUNNING_SHOWN = 5  # the overview's sessions; the rest are counted
 TEST_FOLDERS = (Path("/tmp"), Path.home() / "tmp")
 # The scopes before repositories: a usage error that names the new form.
 OLD_SCOPES = ("repo", "session")
@@ -553,7 +567,7 @@ def render_live_session(
     is_compact: bool,
 ) -> list[str]:
     """One line for the session, plus its latest recap when it has one; compact, for
-    the one screen: its folder, name, status and last activity only."""
+    the overview: its folder, name, status and last activity only."""
     transcript = find_transcript(session.id)
     try:
         written = read_session(transcript, None) if transcript else None
@@ -586,12 +600,20 @@ def render_live_session(
 def render_live_sessions(
     own_session_id: str | None, root: Path | None, is_compact: bool = False
 ) -> list[str]:
-    """The Claude sessions running now (in root's clone only, if given)."""
+    """The Claude sessions running now (in root's clone only, if given); compact, for
+    the overview: those waiting on the user first (on a prompt to allow a tool, then
+    done with their turn), the busy last, the first RUNNING_SHOWN, the rest counted."""
     sessions = [  # unreadable: collect() reports the section
         session
         for session in read_live_sessions()
         if root is None or find_repo_root(session.cwd) == root
     ]
+    more = 0
+    if is_compact:
+        rank = {"waiting": 0, "busy": 2}  # any other (idle): done with its turn
+        sessions.sort(key=lambda session: rank.get(session.status, 1))  # stable
+        more = max(0, len(sessions) - RUNNING_SHOWN)
+        sessions = sessions[:RUNNING_SHOWN]
     panes = list_tmux_panes()
     now = datetime.now().astimezone()
     lines = [
@@ -605,6 +627,7 @@ def render_live_sessions(
             is_compact,
         )
     ]
+    lines += [f"… and {more} more: `/debrief detail`"] if more else []
     return ["# Running", *(lines or ["- none"])]
 
 
@@ -718,9 +741,11 @@ def collect_detail(
     return lines
 
 
-def collect_one_screen(session_id: str | None) -> list[str]:
-    """The machine's one screen, rendered: Projects, Needs you, At risk, Running."""
+def collect_overview(session_id: str | None) -> list[str]:
+    """The machine's overview, rendered: Running, Waits on you, Changed since you last
+    looked, and At risk when something is wrong; then now is when the user looked."""
     now = datetime.now().astimezone()
+    since = read_last_looked(now)
     lines = [f"# Debrief, {socket.gethostname()}, now ({format_time(now)})"]
     # Independent and mostly waiting on gh and git: read at once, rendered in order.
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -729,64 +754,84 @@ def collect_one_screen(session_id: str | None) -> list[str]:
         health = pool.submit(read_health)
         running = pool.submit(render_live_sessions, session_id, None, True)
         try:
-            report = projects.result()
+            lines += running.result()
         except Exception as error:  # noqa: BLE001 - any failure stays in its section
-            report = ProjectsReport(not_read("# Projects", error))
-        lines += report.lines
+            lines += not_read("# Running", error)
         try:
-            lines += render_needs_you(waiting.result(), report.order, report.hidden)
+            report = projects.result()
         except Exception as error:  # noqa: BLE001
-            lines += not_read("# Needs you", error)
+            report = ProjectsReport(
+                [], [f"- projects: not read: {describe_failure(error)}"]
+            )
+        try:
+            lines += render_waits_on_you(waiting.result(), report.order)
+        except Exception as error:  # noqa: BLE001
+            lines += not_read("# Waits on you", error)
+        lines.append(f"# Changed since you last looked ({format_time(since)})")
+        try:
+            owners = read_setting("DEBRIEF_OWNERS")
+            lines += collect_changes(report.projects, owners, since)
+        except Exception as error:  # noqa: BLE001
+            lines.append(f"- not read: {describe_failure(error)}")
         risks = report.risks
         try:
             risks += health_problems(health.result())
         except Exception as error:  # noqa: BLE001
             risks.append(f"- health: not read: {describe_failure(error)}")
-        lines += ["# At risk", *(risks or ["Nothing at risk."])]
-        try:
-            lines += running.result()
-        except Exception as error:  # noqa: BLE001
-            lines += not_read("# Running", error)
+        if risks:  # only when something is wrong
+            lines += ["# At risk", *risks]
+    record_last_looked(now)
     return lines
 
 
+def collect_now() -> list[str]:
+    """/debrief now: the focus list's projects with their goals, then the others
+    active this week."""
+    now = datetime.now().astimezone()
+    lines = [f"# Debrief, {socket.gethostname()}, what now ({format_time(now)})"]
+    try:
+        return lines + collect_projects(is_ci_read=False).lines
+    except Exception as error:  # noqa: BLE001 - said, not raised
+        return lines + not_read("# Focus", error)
+
+
 def collect_needs_you() -> list[str]:
-    """Every item of the machine's Needs you, in the one screen's order."""
+    """Every item waiting on the user, in /triage's order, numbered as the overview
+    numbers them."""
     with ThreadPoolExecutor(max_workers=2) as pool:
         projects = pool.submit(collect_projects, is_ci_read=False)
         waiting = pool.submit(read_waiting, None, set())
         try:
-            report = projects.result()
+            order = projects.result().order
         except Exception:  # noqa: BLE001 - for the order only: the items still come
-            report = ProjectsReport([])
+            order = []
         try:
-            return render_needs_you(
-                waiting.result(), report.order, report.hidden, shown=None
-            )
+            return render_needs_you(waiting.result(), order)
         except Exception as error:  # noqa: BLE001 - said, not raised
             return not_read("# Needs you", error)
 
 
 def collect(argv: list[str]) -> str:
     target, period_words, session_id, is_detail = parse_args(argv)
-    if target == NEEDS_YOU:
+    if target in MACHINE_SCREENS:
         if period_words or is_detail:
-            raise UsageError(f"{NEEDS_YOU} takes no period nor {DETAIL}")
+            raise UsageError(f"{target} takes no period nor {DETAIL}")
         try:
             select_root(MACHINE)  # refused inside a clone, as the machine is
         except ScopeError:
             raise ScopeError(
-                f"{NEEDS_YOU} (/triage) covers the machine: run it outside clones"
-                " (~/ops, home)"
+                f"{target} ({MACHINE_SCREENS[target]}) covers the machine: run it"
+                " outside clones (~/ops, home)"
             ) from None
-        return "\n".join(collect_needs_you())
+        screen = collect_needs_you() if target == NEEDS_YOU else collect_now()
+        return "\n".join(screen)
     is_detail = is_detail or bool(period_words)  # the period is Done's only
     root = select_root(target)
     window = parse_period(period_words, date.today())
     names = read_github_names(root)  # None: every repository
     if root or is_detail:
         return "\n".join(collect_detail(root, names, window, session_id))
-    return "\n".join(collect_one_screen(session_id))
+    return "\n".join(collect_overview(session_id))
 
 
 def main() -> None:

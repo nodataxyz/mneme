@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks memo's todo.sh (TODO.md goals, answers, due dates; PROJECTS.md), its edit hook and notes.sh
+# Checks memo's todo.sh (TODO.md goals, answers, due dates; the focus list), its edit hook and notes.sh
 # links (a reference note's links) on fixture files in a temporary folder.
 # Usage: tests/memo.sh     Prints each check; exit 1 on a failure.
 set -euo pipefail
@@ -157,108 +157,31 @@ printf '%s\n' '<!-- managed by /todo -->' '# Todo' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
 check "todo: wrong title" contains ':2: second line must be "# TODO"' "$output"
 
-# PROJECTS.md: init, then a valid file.
-run_todo projects init "$store/PROJECTS.md"
-check "projects: init creates" contains "created" "$output"
-run_todo projects check "$store/PROJECTS.md"
-check "projects: template passes" exits 0 "$status"
-check "projects: template lists nothing: projects are computed" lacks "alpha" "$output"
-run_todo projects init "$store/PROJECTS.md"
-check "projects: init refuses an existing file" exits 2 "$status"
-
-cat >"$store/PROJECTS.md" <<'PROJECTS'
-<!-- managed by /todo -->
-# Projects
-
-## Active
-- alpha: Deliver alpha v1. due 2099-12-20
-- beta: Make beta usable in one screen. due 2020-01-01
-- ghost: A project with no notebook yet.
-- client-x: A project kept in one note.
-- client-y: Its note is a client's, not a project's.
-
-## Paused
-- gamma: waiting for a release.
-
-## Done
-PROJECTS
-run_todo projects check "$store/PROJECTS.md"
-check "projects: valid file passes" exits 0 "$status"
-check "projects: past due listed" contains $'Past due:\n  6: - beta' "$output"
-check "projects: project without notebook" contains $'Neither a notebook nor a #project note in '"$store"$':\n  7: ghost' "$output"
-check "projects: a note not tagged #project is no home" contains "  9: client-y" "$output"
-check "projects: a note is a project's home" lacks "client-x" "$output"
-check "projects: an unlisted notebook is fine" lacks "unlisted" "$output"
-store_owner=$(basename "$(dirname "$store")")
-mkdir -p "$work/home/src/GitHub/$store_owner/docsrepo/notes"
-touch "$work/home/src/GitHub/$store_owner/docsrepo/notes/.notebook"
-mv "$store/PROJECTS.md" "$store/PROJECTS.md.kept"
-printf '%s\n' '<!-- managed by /todo -->' '# Projects' '' '## Active' '- docsrepo' >"$store/PROJECTS.md"
-status=0; output=$(HOME=$work/home "$TODO_SCRIPT" projects check "$store/PROJECTS.md" 2>&1) || status=$?
-check "projects: a clone's local notebook is a home" exits 0 "$status"
-mv "$store/PROJECTS.md.kept" "$store/PROJECTS.md"
-printf '%s\n' '<!-- managed by /todo -->' '# Projects' '' '## Active' '- alpha' '- beta: due 2020-01' \
-  >"$work/goal-less.md"
-mkdir -p "$work/goal-less-store/alpha" "$work/goal-less-store/beta"
-touch "$work/goal-less-store/.folio" "$work/goal-less-store/alpha/.notebook" "$work/goal-less-store/beta/.notebook"
-mv "$work/goal-less.md" "$work/goal-less-store/PROJECTS.md"
-run_todo projects check "$work/goal-less-store/PROJECTS.md"
-check "projects: a line without a goal passes" exits 0 "$status"
-check "projects: a date alone is read" contains $'Past due:\n  6: - beta: due 2020-01' "$output"
-
-cat >"$store/PROJECTS.md" <<'PROJECTS'
-<!-- managed by /todo -->
-# Projects
-- beta: before any section.
-
-## Done
-- alpha: shipped (2026-12-01).
-
-## Active
-1. beta: a numbered line.
-- gamma: fine.
-
-## Paused
-- alpha listed twice.
-- alpha: twice.
-  indented detail
-PROJECTS
-run_todo projects check "$store/PROJECTS.md"
-check "projects: errors exit 1" exits 1 "$status"
-check "projects: section order" contains ':8: section "Active" out of order' "$output"
-check "projects: a numbered line is no project" contains ':9: expected "## <Section>", a project' "$output"
-check "projects: malformed bullet" contains ':13: expected "- <name>" or "- <name>: <purpose>"' "$output"
-check "projects: duplicate name" contains ":14: alpha already listed on line 6" "$output"
-check "projects: no indented lines" contains ":15: an indented line (a deliverable, former format)" "$output"
-check "projects: item before any section" contains ":3: project before any section" "$output"
-
-# A paused project's date is checked, not listed; a done project needs no home. In a
-# store of their own: the hook's checks below reuse the first store's file.
-done_store=$work/done-store
-mkdir -p "$done_store"
-touch "$done_store/.folio"
-cat >"$done_store/PROJECTS.md" <<'PROJECTS'
-<!-- managed by /todo -->
-# Projects
-
-## Paused
-- gamma: waiting. due 2026-13-45
-- delta: waiting. due 2020-01-01
-
-## Done
-- gone: shipped, its notebook removed (2026-12-01).
-PROJECTS
-run_todo projects check "$done_store/PROJECTS.md"
-check "projects: a paused project's date is checked" contains ":5: not a date: due 2026-13-45" "$output"
-check "projects: a paused project is never past due" lacks "Past due" "$output"
-check "done: no home needed" lacks "9: gone" "$output"
-
-run_todo projects check "$work/none/PROJECTS.md"
-check "projects: missing file exits 2" exits 2 "$status"
-run_todo projects list
-check "projects: unknown subcommand is usage" exits 64 "$status"
-run_todo projects init --local
-check "projects: an option is usage, not a file" exits 64 "$status"
+# The focus list: <owner>/<name> lines, the user's order, in a private HOME.
+focus_home=$work/focus-home
+mkdir -p "$focus_home/notes/acme/notebooks/alpha" "$focus_home/src/GitHub/acme/docs/notes" \
+  "$focus_home/.config/mneme"
+touch "$focus_home/notes/acme/notebooks/alpha/.notebook" "$focus_home/src/GitHub/acme/docs/notes/.notebook"
+focus() { status=0; output=$(HOME=$focus_home "$TODO_SCRIPT" focus "$@" 2>&1) || status=$?; }
+focus check
+check "focus: no list yet exits 2" exits 2 "$status"
+check "focus: no list yet says how to make one" contains "Create it: /todo focus" "$output"
+printf '%s\n' '# My order' 'acme/alpha' 'acme/docs  ' '' 'acme/ghost' >"$focus_home/.config/mneme/focus"
+focus check
+check "focus: a valid list passes" exits 0 "$status"
+check "focus: a line naming no project listed, not an error" \
+  contains $'No such project (no notebook):\n  5: acme/ghost' "$output"
+check "focus: a store's notebook is a project" lacks "2: acme/alpha" "$output"
+check "focus: a clone's own notebook is a project" lacks "3: acme/docs" "$output"
+printf '%s\n' 'acme/alpha' 'alpha' 'acme/alpha' >"$work/focus-bad"
+focus check "$work/focus-bad"
+check "focus: errors exit 1" exits 1 "$status"
+check "focus: a line not <owner>/<name>" contains ':2: expected "<owner>/<name>"' "$output"
+check "focus: a project twice" contains ":3: acme/alpha already listed on line 1" "$output"
+focus list
+check "focus: an unknown subcommand is usage" exits 64 "$status"
+focus check --local
+check "focus: an option is usage, not a file" exits 64 "$status"
 
 # notes.sh links: a reference note's links at a store's root, repeated TODO.md or not.
 readonly NOTES_SCRIPT="$REPO_DIR/plugins/memo/skills/note/scripts/notes.sh"
@@ -288,16 +211,19 @@ status=0; "$NOTES_SCRIPT" init --locl >/dev/null 2>&1 || status=$?
 check "notes: a mistyped init option is a usage error" exits 64 "$status"
 rm "$store/ref.md" "$store/alpha/note-a.md"
 
-# The hook: PROJECTS.md errors go back to Claude, other files are ignored.
+# The hook: the focus list's and TODO.md's errors go back to Claude, other files are
+# ignored.
 hook() {
   status=0
   output=$(jq -n --arg file "$1" '{tool_input: {file_path: $file}}' \
-    | CLAUDE_PLUGIN_ROOT="$REPO_DIR/plugins/memo" "$HOOK" 2>&1) || status=$?
+    | HOME=$focus_home CLAUDE_PLUGIN_ROOT="$REPO_DIR/plugins/memo" "$HOOK" 2>&1) || status=$?
 }
-echo '- gamma: listed twice.' >>"$store/PROJECTS.md"
-hook "$store/PROJECTS.md"
-check "hook: PROJECTS.md errors exit 2" exits 2 "$status"
-check "hook: PROJECTS.md errors shown" contains "already listed" "$output"
+echo 'acme/alpha' >>"$focus_home/.config/mneme/focus"
+hook "$focus_home/.config/mneme/focus"
+check "hook: the focus list's errors exit 2" exits 2 "$status"
+check "hook: the focus list's errors shown" contains "already listed" "$output"
+hook "$work/focus-bad"
+check "hook: another file named focus ignored" exits 0 "$status"
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Upkeep' 'Plain text.' >"$work/TODO.md"
 hook "$work/TODO.md"
 check "hook: TODO.md errors exit 2" exits 2 "$status"

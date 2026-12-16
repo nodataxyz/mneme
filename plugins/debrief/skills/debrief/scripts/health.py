@@ -14,7 +14,7 @@ without the other, and the backup is optional) or `not read` (a failure):
   - notebooks: `folio check` (notebooks gone astray, stores that do not sync);
   - folio-sync: the systemd user unit that syncs the notebook stores;
   - user services: other systemd user units that failed.
-Infrastructure health is not checked here. On the one screen, its problems join At
+Infrastructure health is not checked here. On the overview, its problems join At
 risk (health_problems).
 """
 
@@ -243,7 +243,7 @@ def is_problem(state: str) -> bool:
 
 
 def health_problems(findings: list[tuple[str, str]]) -> list[str]:
-    """The one screen's At risk lines for Health: each problem, `folio check`'s by
+    """The overview's At risk lines for Health: each problem, `folio check`'s by
     kind; then one line naming the checks not set up, one those not read."""
     lines: list[str] = []
     notebooks: dict[str, list[str]] = {}  # folio check's findings by kind
