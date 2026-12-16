@@ -1,6 +1,6 @@
 ---
 name: todo
-description: Track the current project's open items in its TODO.md, kept in the folder's folio notebook, outside the repo - init, convert, add, answer, finish, reorder, check and fix - and what no data shows about an owner's projects (deliverables, deadlines, pauses, Done) in its notebook store's PROJECTS.md (record, projects init, pause, resume, finish, check; deliverable finish). Use whenever work leaves something open (a todo, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends, when the user asks "what's next", or when they state a deliverable or a deadline, or pause or finish a project. Acts only on files managed by /todo. Argument, if any, is an optional `@path/TODO.md` (or `@path/PROJECTS.md`) then what to do (e.g. "init", "convert", "add ...", "check", "projects check").
+description: Track the current project's open items in its TODO.md, kept in the folder's folio notebook, outside the repo - init, convert, add, answer, finish, reorder, check and fix - and what no data shows about an owner's projects (deliverables, deadlines, pauses, Done) in its notebook store's PROJECTS.md (record, projects init, pause, resume, finish, reopen, check; deliverable finish). Use whenever work leaves something open (a todo, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends, when the user asks "what's next", or when they state a deliverable or a deadline, or pause or finish a project. Acts only on files managed by /todo. Argument, if any, is an optional `@path/TODO.md` (or `@path/PROJECTS.md`) then what to do (e.g. "init", "convert", "add ...", "check", "projects check").
 argument-hint: "[@path/TODO.md] [init|convert|check|fix|add ...|projects ...]"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/todo.sh *), Bash(folio --dir), Read(~/*/*/notebooks/**), Edit(~/*/*/notebooks/**), Write(~/*/*/notebooks/**), Read(~/**/notes/**), Edit(~/**/notes/**), Write(~/**/notes/**)
 ---
@@ -66,7 +66,9 @@ exit 2, relay its message and stop: it names the command to run (`/todo init`,
   or `!` (action).
 - An answer: the user writes ` → <answer>` at the end of a `You` item, on its last
   line, right after its final period, question or exclamation mark, or its due date
-  (`- [ ] ? Keep it? Recommended: yes. → yes`). The item is answered:
+  (`- [ ] ? Keep it? Recommended: yes. → yes`). So a `You` item's last line ends with
+  one of them (`check` fails otherwise): write it so, and add a period to a line
+  without one before recording an answer. The item is answered:
   it waits for Claude, not the user, and `/debrief` no longer shows it. An arrow
   inside the text (`Settings → Users`, `foo() → bar`) is no answer.
 - `Now` holds one item at most.
@@ -138,14 +140,17 @@ Operations:
 - **Record** a deliverable or a deadline as soon as the user states one, in any
   session: add the project's line under `Active` if it has none (`- <name>`, no goal
   copied from its README), then the deliverable or the date (`- <name>: due …` for
-  the project's own). Say what you recorded. Outside a notebook (`~/ops`), name the
+  the project's own). Say what you recorded; a new deliverable has no task yet: offer
+  `/milestone <project>` to scope it, when the project has a notebook folder (a
+  `#project` note alone has no `TODO.md` for its tasks). Outside a notebook (`~/ops`), name the
   store's file: `@~/notes/<owner>/notebooks/PROJECTS.md`. A project needs its home
   first: a client's, a `#project` note the user writes with `/note reference`.
 - **projects init**: `todo.sh projects init [file]`. Refuses an existing file.
 - A project's line moves with its deliverables, the indented lines under it.
-- **projects pause / resume / finish**: only on the user's word. Pause moves the line
-  to `Paused`, with what it waits for; resume moves it back to `Active`, last unless
-  the user places it. Finish moves it to `Done`, its due date replaced by today's date
+- **projects pause / resume / finish / reopen**: only on the user's word. Pause moves
+  the line to `Paused`, with what it waits for; resume moves it back to `Active`, last
+  unless the user places it; reopen does the same from `Done`, its finishing date
+  dropped. Finish moves it to `Done`, its due date replaced by today's date
   in parentheses, its deliverables finished first (see below): `Done` holds none.
 - **deliverable finish**: `todo.sh projects tasks <tag> [file]` lists its open tasks in
   every `TODO.md` of the store; ask the user about each (done, moved, dropped), then
@@ -164,7 +169,9 @@ Run `projects check` after every edit.
   3. Show the full converted file and wait for the user's confirmation.
   4. Write it with the marker as first line, then run `check` until it passes. A
      source file in a repo is left for the user to remove.
-- **What's next:** answer in a few lines: the `Now` item, else the first `Next` item;
+- **What's next:** answer in a few lines: first the answered and ticked items `check`
+  lists, to act on (answers recorded elsewhere wait there); then the `Now` item, else
+  the first `Next` item;
   the `You` items blocking it, then the other `You` items, questions first; the count of
   remaining `Next` and `Later` items; the past-due items `check` lists. In a store, also
   this project's deliverables with their due dates, from `PROJECTS.md`.

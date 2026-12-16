@@ -143,23 +143,30 @@ pull_requests = [Group("## Review requested", [
     pull_request("o/a", 1, "Fix", "me"), pull_request("o/b", 2, "Bump x", bot),
     pull_request("o/c", 3, "Doc", "me"), pull_request("o/b", 4, "Bump y", bot),
     pull_request("o/d", 5, "Bump z", bot),
-])]
+], waits_for="review")]
 def todo(project, *items):
     return Group(f"### {project} · p", [Item(item, "p") for item in items], project=project)
-todo_files = [todo("o/quiet", "? Quiet question"), todo("o/first", "! First action", "? First question")]
+todo_files = [
+    todo("o/paused", "? Paused question"), todo("o/quiet", "? Quiet question"),
+    todo("o/first", "! First action", "? First question"),
+]
 waiting = Waiting(pull_requests=pull_requests, todo_files=todo_files, proposals="1 open (global 1)")
-lines = render_needs_you(waiting, ["o/first"])
+order, hidden = ["o/first"], frozenset({"o/paused"})
+lines = render_needs_you(waiting, order, hidden)
 assert lines[1:7] == [
-    "1. o/a#1 Fix · u1",
-    "2. o/b: 2 Dependabot pull requests (#2, #4) · https://github.com/o/b/pulls/app%2Fdependabot",
-    "3. o/c#3 Doc · u3",
-    "4. o/d#5 Bump z · u5",
+    "1. o/a#1 Fix · your review · u1",
+    "2. o/b: 2 Dependabot pull requests (#2, #4) · your review · https://github.com/o/b/pulls/app%2Fdependabot",
+    "3. o/c#3 Doc · your review · u3",
+    "4. o/d#5 Bump z · your review · u5",
     "5. Knowledge proposals: 1 open (global 1) · `/knowledge dream [owner]`",
-    "… and 3 more: `/debrief detail`",
+    "… and 4 more: `/debrief detail`",
 ], lines
-assert render_needs_you(Waiting(), [])[1:] == ["Nothing waits on you."]
-every = render_needs_you(waiting, ["o/first"], shown=None)  # collect.py needs-you
-assert every[1:6] == lines[1:6] and every[-1] == "8. ! First action · p", every
+assert render_needs_you(Waiting(), [], frozenset())[1:] == ["Nothing waits on you."]
+every = render_needs_you(waiting, order, hidden, shown=None)  # collect.py needs-you
+assert every[1:6] == lines[1:6] and every[6:] == [  # the paused projects items last
+    "6. ? First question · p", "7. ? Quiet question · p", "8. ! First action · p",
+    "9. ? Paused question · p",
+], every
 ' "$(dirname "$COLLECT")"
 
 output=$("$COLLECT" detail 2>&1) && code=0 || code=$?
@@ -378,12 +385,17 @@ printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## You' \
 commit_notes 10 project/TODO.md tool/TODO.md
 sed -i '/Finished before the week/d' "$store/project/TODO.md"
 commit_notes 8 project/TODO.md
+# Made, retagged and finished within the week: done for its last tag only.
+echo '- [ ] [late] Made this week, retagged, finished.' >>"$store/project/TODO.md"
+commit_notes 5 project/TODO.md
+sed -i 's/\[late\] Made this week/[soon] Made this week/' "$store/project/TODO.md"
+commit_notes 4 project/TODO.md
 sed -i '/Finished this week\.$/d; /Moved to another notebook/d' "$store/project/TODO.md"
 echo '- [ ] [soon] Moved to another notebook.' >>"$store/held/TODO.md"
 sed -i 's/Recommended: yes\.$/& → yes/' "$store/tool/TODO.md"
 sed -i 's/\[late\] Retagged/[soon] Retagged/' "$store/project/TODO.md"
 commit_notes 2 project/TODO.md held/TODO.md tool/TODO.md
-sed -i '/Finished, not committed yet/d; /Retagged, then finished/d' "$store/project/TODO.md"
+sed -i '/Finished, not committed yet/d; /Retagged, then finished/d; /Made this week/d' "$store/project/TODO.md"
 tool=$HOME/src/GitHub/nodataxyz/tool
 git init -q "$tool"
 printf '# Tool\n' >"$tool/README.md"
@@ -453,9 +465,9 @@ output=$(signed_out "$COLLECT" 2>&1) || true
 check "projects: the PROJECTS.md checks clean" \
   "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" projects check "$store/PROJECTS.md"
 check "projects: PROJECTS.md's Active in its order, a line per deliverable, then the others worked on this week, then the paused" \
-  contains $'\n- project › soon: Due soon · due '"$soon"$' (3 d) · 5 open tasks (1 on you) · 3 done this week\n- project › late: Past due · due 2020-01-01 ('
+  contains $'\n- project › soon: Due soon · due '"$soon"$' (3 d) · 5 open tasks (1 on you) · 4 done this week\n- project › late: Past due · due 2020-01-01 ('
 check "projects: a listed project without a deliverable" \
-  contains $' · 0 open tasks · 0 done this week\n- client-x · no milestone: `/milestone client-x`\n- ancient · no milestone: `/milestone ancient`\n- No milestone: '
+  contains $' · no open task: `/milestone project` · 0 done this week\n- client-x · no milestone\n- ancient · no milestone: `/milestone ancient`\n- No milestone: '
 check "projects: the paused on one line" contains $'\n- Paused: held (waiting for a release)\n'
 check "projects: the quiet not listed left out" projects_lack "calm"
 # calm's sibling and short sessions and shared store commit, recent's commit shared

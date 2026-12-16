@@ -89,6 +89,17 @@ check "answers: an arrow after a parenthesis inside the text is none" lacks "12:
 check "answers: a line of spaces after the answer keeps it" contains "13: ? Answered, then" "$output"
 check "answers: only You items are answered" lacks "Not a You item" "${output#*Answered}"
 
+# A You item an answer cannot follow: its last line ends without . ? ! or a due date.
+# shellcheck disable=SC2016 # a backquoted path, as text
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## You' \
+  '- [ ] ! Add the token (see todo/token.md) → done' '- [ ] ? Ends well?' '  `~/.env`' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "answers: a You item an answer cannot follow is an error" contains \
+  '5: a You item ends with ".", "?", "!" or a due date' "$output"
+check "answers: its last line counts" contains '6: a You item ends with' "$output"
+check "answers: an unreadable answer is not listed as one" lacks "Answered" "$output"
+check "answers: such an item fails the check" exits 1 "$status"
+
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Bad. due 2026-02-30' \
   >"$work/TODO.md"
 run_todo check "$work/TODO.md"

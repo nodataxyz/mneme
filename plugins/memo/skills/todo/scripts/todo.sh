@@ -46,7 +46,10 @@ readonly DELIVERABLE_PATTERN="^[[:space:]]+-[[:space:]]($TAG):[[:space:]](.+)\$"
 # An answer: " → <answer>" that the user writes on a You item's last line, right after
 # the end of its text (a period, question or exclamation mark, or a due date); an
 # arrow inside the text ("Settings → Users", "foo() → bar") is no answer.
-readonly ANSWER_PATTERN='([.?!]|(^|[[:space:]])due[[:space:]]+[0-9]{4}-[0-9]{2}(-[0-9]{2})?)[[:space:]]+→[[:space:]]+[^[:space:]]'
+readonly ITEM_END='([.?!]|(^|[[:space:]])due[[:space:]]+[0-9]{4}-[0-9]{2}(-[0-9]{2})?)'
+readonly ANSWER_PATTERN="${ITEM_END}[[:space:]]+→[[:space:]]+[^[:space:]]"
+# A You item's last line ends so that an answer can follow it.
+readonly ANSWERABLE_PATTERN="${ITEM_END}[[:space:]]*\$"
 printf -v TODAY '%(%F)T' -1
 readonly TODAY
 
@@ -255,9 +258,16 @@ check_todo() {
   # The open You item being read: "<line>: <text>", and its last line so far.
   local you_item="" you_item_last_line=""
 
-  # Lists the open You item just read when its last line holds an answer.
+  # Lists the open You item just read when its last line holds an answer; reports it
+  # when an answer could not follow it.
   end_you_item() {
-    [[ -z $you_item || ! $you_item_last_line =~ $ANSWER_PATTERN ]] || answered_items+=("$you_item")
+    if [[ -z $you_item ]]; then
+      return
+    elif [[ $you_item_last_line =~ $ANSWER_PATTERN ]]; then
+      answered_items+=("$you_item")
+    elif [[ ! $you_item_last_line =~ $ANSWERABLE_PATTERN ]]; then
+      report_error "${you_item%%:*}" 'a You item ends with ".", "?", "!" or a due date: an answer after anything else is not read'
+    fi
     you_item=""
   }
 

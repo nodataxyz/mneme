@@ -21,7 +21,8 @@ ${CLAUDE_SKILL_DIR}/../debrief/scripts/collect.py needs-you
 ```
 
 It prints `# Needs you`, then every item numbered as `/debrief`'s one screen numbers
-them, each `<text> · <link>`, and maybe a last line naming what was not read. Exit 1
+them, each `<text> · <link>` (a pull request's `<text> · your <review|merge|go> ·
+<link>`), and maybe a last line naming what was not read. Exit 1
 (inside a clone): relay the message and stop. `Nothing waits on you.`: say so and
 stop. Otherwise say how many items there are, and start at the first (or at the
 number given).
@@ -29,13 +30,14 @@ number given).
 ## 2. One item at a time
 
 Show the item (its number, its text shortened to what the user has to answer or do,
-keeping its recommendation, and its link), then, by kind:
+keeping its recommendation, what a pull request waits for, and its link), then, by kind:
 
-- **A pull request** (`<owner>/<repo>#<number> <title> · <url>`, or a repository's
-  Dependabot ones as one item): `gh pr view <number> -R <owner>/<repo> --json
+- **A pull request** (`<owner>/<repo>#<number> <title> · your <review|merge|go> ·
+  <url>`, or a repository's Dependabot ones as one item): `gh pr view <number> -R
+  <owner>/<repo> --json
   title,body,author,baseRefName,reviewDecision,statusCheckRollup,additions,deletions`;
-  say in two to four lines what it changes, what it waits for (a review, a merge, a
-  go) and its checks, with its link. The user acts on GitHub.
+  say in two to four lines what it changes, what it waits for (the item says) and its
+  checks, with its link. The user acts on GitHub.
 - **Knowledge proposals**: the user decides them with `/knowledge dream [owner]`.
 - **A question** (`? …`): ask it with `AskUserQuestion`: its recommended answer first
   (when it has one), other plausible answers, and `Skip`; the user may answer in
