@@ -97,7 +97,8 @@ notebooks and no memory enables `memo` only.
   written in one layout still scopes in the other. A notebook store moved to
   `~/notes/<owner>/notebooks` is named `notes/<owner>/notebooks` in the log (accepted).
 - **Scope from the working directory**: for knowledge, the owner of a clone is the
-  scope; scratch topics (`~/scratch/<topic>`) and home are global.
+  scope; scratch topics (`~/scratch/<topic>`), test runs (`~/tmp/<topic>`) and home
+  are global.
 - **Typed prompts**: what the user typed to Claude is a `user` record whose
   `origin.kind` is `human`, its content a string or blocks (text beside an image),
   or a `queued_command` attachment of that origin (a prompt sent while Claude
@@ -379,6 +380,11 @@ them on purpose, never through a search of the project.
 <folder>/notes/               any other folder's notebook, local and unsynced
 ```
 
+A private repository may keep its project's notebook itself (`folio init --local` in
+its clone, while the store holds none for it): `<clone>/notes/`, versioned by the
+repository with the notes beside it. mneme reads it like a store's notebook: debrief's
+Projects and Needs you, `PROJECTS.md`'s homes, the name trigger.
+
 - **Notebook**: the current folder's, as `folio --dir` prints it: a clone's in
   its owner's store, else the nearest `notes/`. There is no global notebook: a
   folder gets one with `folio init` (or `/todo init`, `/note`), elsewhere the
@@ -463,6 +469,23 @@ knowledge is derived. `folio check` flags only folders there.
   in docs, or (no docs target) once its findings are recorded elsewhere.
 - Shared notes (meeting notes, for instance) are made by the user, from these
   files, when needed; memo publishes nothing.
+- **Notes reach a session by a trigger, not by preloading**: nothing is loaded at
+  session start. memo's `UserPromptSubmit` hook (`hooks/name_trigger.py`) matches
+  the user's message against the names of the owners' projects and notes (notebook
+  folders, clones, root notes, the `aliases:` they declare; a word of three letters or
+  more also matches the names it starts before a hyphen, after the whole ones; a name
+  two owners share goes to the session's owner, then the agent's; a path's part is
+  none, a slug's is) and adds one pointer line per name, never content; Claude reads
+  the notebook, the clone's README or the note when the request concerns it. In an
+  owner's folder, `~/[src/]<host>/<owner>/` where it has a clone (knowledge's
+  `scope_of` rule), its store, or under `~/src` (a repository not cloned yet), only
+  its store and the agent's own (`MNEME_AGENT_OWNER`) are matched; elsewhere
+  (`~/ops`, `~/scratch`, `~/tmp`), every store. Each target once per session, never
+  the session's own project, at most three a message. A notebook's
+  entry is its `index.md`, listing every note (`wkref orphans` finds those it
+  misses).
+- Notes hold only what is private and what nothing else can tell (decisions and
+  their why, outside facts, intent); what may be public goes to the project's docs.
 - Exception: research repos, where the paper is the doc. The paper is
   versioned in its repo; notes feed it.
 
@@ -496,7 +519,7 @@ skills/triage/
 |---|---|---|
 | Projects | per owner: its projects (notebooks, `#project` notes) listed Active, in `PROJECTS.md`'s order, one line each with its goals (open tasks, those on the user, due dates), or saying it has none or that its `TODO.md` is in the former format; then on one line those not listed worked on in 7 days (activity in calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its home and no other project's), latest first; the paused on one line | the notebook stores, `PROJECTS.md`, `TODO.md`, git (branches; bots and the stash left out; the stores' history), transcripts |
 | Needs you | the one screen's first 5 of Waiting on you, the rest counted: pull requests by group, each saying what it waits for (your review, merge or go; a repository's Dependabot ones as one item), the open proposals as one, then the questions and actions, questions first, the shown projects' in the Projects order, then the others', the paused and done projects' last (the user's choice: they wait with their project, still shown) | Waiting on you's |
-| At risk | goals due within 7 days with open tasks, past-due projects, goals and items, projects listed Active quiet for 7 days, a workflow's failed latest run on a shown project's default branch, `PROJECTS.md` lines naming no home; Health's problems | the same, `gh run list`, Health's |
+| At risk | goals due within 7 days with open tasks, past-due projects, goals and items, projects listed Active quiet for 7 days, a workflow's failed latest run on a shown project's default branch, `PROJECTS.md` lines naming no home or a clone's notebook another store lists first; Health's problems | the same, `gh run list`, Health's |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
 | Running | live sessions: folder, kind, status, tmux pane, ages, latest recap | `claude agents --json`, the process tree, transcripts |
 | Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the questions and actions (`?`, `!`) of the owners' `TODO.md` files, answered ones left out; on the machine, open dream proposals | `gh search prs`, the notebook stores, `~/memex/knowledge` |

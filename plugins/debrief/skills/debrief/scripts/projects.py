@@ -29,7 +29,7 @@ paused on another.
 At risk: a goal due within DUE_SOON_DAYS days with open tasks; past-due projects,
 goals and items; a project the user committed to (listed Active)
 with no activity for QUIET_DAYS days; a failed CI run; a PROJECTS.md line naming
-no home.
+no home, or a clone's notebook another store's PROJECTS.md lists first.
 """
 
 import json
@@ -40,10 +40,18 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from health import run_command
-from repositories import COMMIT_REFS, GITHUB_REMOTE, clones_named, shorten_home
+from repositories import (
+    COMMIT_REFS,
+    GITHUB_REMOTE,
+    NOTEBOOK_MARKER,
+    clones_named,
+    local_notebooks,
+    shorten_home,
+)
 from transcripts import latest_work
 from waiting import (
     STORE_TODO_FILES,
+    TODO_FILE,
     TODO_MARKER,
     find_stores,
     no_store,
@@ -57,7 +65,6 @@ DUE_SOON_DAYS = 7
 RUNS_READ = 20
 # memo's todo.sh owns these formats; this reads them as its check does.
 PROJECTS_FILE = "PROJECTS.md"
-NOTEBOOK_MARKER = ".notebook"
 PROJECT_TAG = re.compile(r"(^|\s)#project(\s|$)")
 PROJECT_LINE = re.compile(r"^- ([A-Za-z0-9._-]+)(?:: (.+))?$")
 DUE = re.compile(
@@ -99,6 +106,7 @@ class Project:
     due: date | None = None
     goals: list[Goal] | None = field(default_factory=list)  # None: former format
     listed_at: int = 0  # its line's number in PROJECTS.md
+    listed_in: Path | None = None  # the store whose PROJECTS.md lists it
     last_activity: datetime | None = None
     failed_run: str = ""
     ci_not_read: str = ""  # why gh could not be read
@@ -170,14 +178,14 @@ def is_project_note(note: Path) -> bool:
     return bool(after_title) and bool(PROJECT_TAG.search(after_title[0]))
 
 
-def find_projects(owner: str, store: Path) -> dict[str, Project]:
-    """The store's notebooks and #project notes, by name."""
+def find_projects(owner: str, store: Path, local: set[str]) -> dict[str, Project]:
+    """The store's notebooks and #project notes, by name; no note of a local name."""
     projects: dict[str, Project] = {}
     for marker in sorted(store.glob(f"*/{NOTEBOOK_MARKER}")):
         name = marker.parent.name
         projects[name] = Project(owner, name, marker.parent, find_clone(owner, name))
     for note in sorted(store.glob("*.md")):
-        if note.name == PROJECTS_FILE or note.stem in projects:
+        if note.name == PROJECTS_FILE or note.stem in projects or note.stem in local:
             continue
         if is_project_note(note):
             projects[note.stem] = Project(owner, note.stem, note, None)
@@ -185,7 +193,7 @@ def find_projects(owner: str, store: Path) -> dict[str, Project]:
 
 
 def read_projects_file(store: Path, projects: dict[str, Project]) -> list[str]:
-    """Apply PROJECTS.md; return the risks of its lines naming no home."""
+    """Apply PROJECTS.md; return the risks of its lines not shown."""
     path = store / PROJECTS_FILE
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -195,37 +203,47 @@ def read_projects_file(store: Path, projects: dict[str, Project]) -> list[str]:
         return [f"{path}: not read: {error}"]
     if not lines or lines[0] != TODO_MARKER:
         return []
-    homeless: list[str] = []
+    unshown: list[str] = []
     section, project = "", None
     for number, line in enumerate(lines, 1):
         if line.startswith("## "):
             section, project = line[3:].strip(), None
         elif match := PROJECT_LINE.match(line):
             project = projects.get(match[1])
+            if project is not None and project.listed_in not in (None, store):
+                unshown.append(  # a local notebook: the owner's, in any store's file
+                    f"{path}: {match[1]} already listed in"
+                    f" {project.listed_in / PROJECTS_FILE}: its line is not shown"
+                )
+                continue
             if project is None:
                 if section != "Done":  # a done project's home may be gone
-                    homeless.append(
+                    unshown.append(
                         f"{path}: {match[1]} has neither a notebook nor a #project"
                         " note: its line is not shown"
                     )
                 continue
             project.section, project.listed_at = section, number
+            project.listed_in = store
             project.purpose, project.due = parse_due(match[2] or "")
         elif not line.startswith((" ", "\t")):
             project = None
-    return homeless
+    return unshown
 
 
-def read_items(store: Path, projects: dict[str, Project], today: date) -> list[str]:
+def read_items(
+    todo_files: list[Path], projects: dict[str, Project], today: date
+) -> list[str]:
     """Read each project's goals from its notebook's TODO.md, with their open tasks;
     return the past-due items."""
     past_due = []
-    for todo_file in sorted(store.glob(STORE_TODO_FILES)):
+    by_file = {project.home / TODO_FILE: project for project in projects.values()}
+    for todo_file in todo_files:
         try:
             headings, items = read_todo(todo_file)
         except (OSError, UnicodeDecodeError):
             continue  # the Waiting on you section reports it
-        project = projects.get(todo_file.parent.name)
+        project = by_file.get(todo_file)
         # Former format: every heading one of its sections (a goal may be named so).
         is_old = bool(headings) and set(headings) <= OLD_TODO_SECTIONS
         goals = {
@@ -302,7 +320,8 @@ def read_activity(every: list[Project], now: datetime) -> None:
     clones = sorted({project.clone for project in projects if project.clone})
     stores: dict[Path, dict[str, Project]] = {}
     for project in every:  # a home is its store's folder or note
-        stores.setdefault(project.home.parent, {})[project.name] = project
+        if project.home.parent != project.clone:  # a local notebook: the clone's work
+            stores.setdefault(project.home.parent, {})[project.name] = project
     # Mostly waiting on git: one pool for every store and clone.
     with ThreadPoolExecutor() as pool:
         sessions = pool.submit(latest_work, set(clones), since)
@@ -318,7 +337,8 @@ def read_activity(every: list[Project], now: datetime) -> None:
             )
         )
         for project in projects:
-            moments = [work[project.home.parent].result().get(project.name)]
+            store_work = work.get(project.home.parent)
+            moments = [store_work.result().get(project.name) if store_work else None]
             if project.clone:
                 moments += [
                     commits[project.clone],
@@ -398,7 +418,7 @@ def todo_command(home: Path) -> str:
     #project note alone (no TODO.md)."""
     if not home.is_dir():
         return ""
-    todo_file = home / "TODO.md"
+    todo_file = home / TODO_FILE
     try:
         first_line = todo_file.read_text(encoding="utf-8").partition("\n")[0]
     except FileNotFoundError:
@@ -487,10 +507,30 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
         found = find_stores(owner)
         if not found:
             stores.append((owner, None, []))
-        for store in found:
-            projects = find_projects(owner, store)
-            risks += read_projects_file(store, projects)
-            risks += read_items(store, projects, now.date())
+        local = {
+            name: Project(owner, name, notebook, notebook.parent)
+            for name, notebook in local_notebooks(owner, found).items()
+        }
+        # Every PROJECTS.md read before any item: a local notebook, the owner's, may be
+        # listed in any of its stores; it is shown with that one, else the first.
+        in_stores = [
+            (store, find_projects(owner, store, set(local))) for store in found
+        ]
+        for store, projects in in_stores:
+            risks += read_projects_file(store, {**local, **projects})
+        for index, (store, projects) in enumerate(in_stores):
+            projects.update(
+                (name, project)
+                for name, project in local.items()
+                if project.listed_in == store or (not project.listed_in and index == 0)
+            )
+            todo_files = sorted(store.glob(STORE_TODO_FILES))
+            todo_files += [
+                project.home / TODO_FILE
+                for project in projects.values()
+                if project.name in local
+            ]
+            risks += read_items(todo_files, projects, now.date())
             stores.append((owner, store, list(projects.values())))
     every = [project for _, _, projects in stores for project in projects]
     read_activity(every, now)

@@ -90,7 +90,8 @@ made of tasks. Several are open at once, in no order between them.
 ## Projects
 
 An owner's projects are computed, not listed by hand: every notebook folder of its
-notebook store (a repository, a tool) and every reference note `<name>.md` tagged
+notebook store (a repository, a tool), the local notebook of its clones (`<clone>/notes`,
+a private repository keeping its notebook itself) and every reference note `<name>.md` tagged
 `#project` at the store's root (a project with no folder: a client's, a research
 project; written with `/note reference <name>`). `/debrief` finds them and shows
 them. A project's goals are in its notebook's `TODO.md`; a `#project` note alone has

@@ -44,7 +44,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from health import DREAM_COMMAND, describe_open_proposals, run_command
-from repositories import STORE_MARKER, shorten_home
+from repositories import LOCAL_NOTEBOOK, STORE_MARKER, local_notebooks, shorten_home
 
 # An owner's notebook stores, as folio finds them: ~/<host>/<owner>/notebooks beside
 # the clones, ~/notes/<owner>/notebooks in its layout by role; folio marks each one.
@@ -59,7 +59,8 @@ TODO_MARKER = "<!-- managed by /todo -->"
 TODO_USER_PREFIXES = ("? ", "! ")
 TODO_OPEN_ITEM = "- [ ] "
 TODO_DETAIL_INDENT = "  "
-STORE_TODO_FILES = "*/TODO.md"  # a store's notebooks' TODO.md files
+TODO_FILE = "TODO.md"  # a notebook's
+STORE_TODO_FILES = f"*/{TODO_FILE}"  # a store's notebooks' TODO.md files
 # Items shown on the one screen; the rest are counted.
 NEEDS_YOU_SHOWN = 5
 DEPENDABOT = "dependabot"  # in its login: dependabot[bot], app/dependabot
@@ -274,17 +275,25 @@ def no_store(owner: str) -> str:
 
 
 def read_store_groups(owners: list[str]) -> list[Group]:
-    """The questions and actions of every managed TODO.md in the owners' notebook stores."""
+    """The questions and actions of every managed TODO.md in the owners' notebook stores
+    and in their clones' local notebooks."""
     groups = []
     for owner in owners:
         stores = find_stores(owner)
         if not stores:
             groups.append(Group("", note=no_store(owner)))
-        for store in stores:
-            for todo_file in sorted(store.glob(STORE_TODO_FILES)):
-                label = f"{owner}/{todo_file.parent.name}"
-                if group := read_user_group(label, todo_file):
-                    groups.append(group)
+        todo_files = [
+            (todo_file.parent.name, todo_file)
+            for store in stores
+            for todo_file in sorted(store.glob(STORE_TODO_FILES))
+        ]
+        todo_files += [
+            (name, notebook / TODO_FILE)
+            for name, notebook in local_notebooks(owner, stores).items()
+        ]
+        for name, todo_file in todo_files:
+            if group := read_user_group(f"{owner}/{name}", todo_file):
+                groups.append(group)
     return groups
 
 
@@ -297,9 +306,12 @@ def read_repository_groups(root: Path) -> list[Group]:
     if not has_notebook or not notebook.is_absolute():
         reason = why if not has_notebook else "folio --dir printed no folder"
         return [Group("", note=f"not set up: {reason}")]
-    # Labelled as the machine's report labels it: <owner>/<notebook>.
-    label = f"{root.parent.name}/{notebook.name}"
-    group = read_user_group(label, notebook / "TODO.md")
+    # Labelled as the machine's report labels it: <owner>/<notebook>, a local
+    # notebook by its clone's name.
+    is_local = notebook.resolve() == (root / LOCAL_NOTEBOOK).resolve()
+    name = root.name if is_local else notebook.name
+    label = f"{root.parent.name}/{name}"
+    group = read_user_group(label, notebook / TODO_FILE)
     return [group] if group else []
 
 

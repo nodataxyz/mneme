@@ -189,6 +189,14 @@ check "projects: project without notebook" contains $'Neither a notebook nor a #
 check "projects: a note not tagged #project is no home" contains "  9: client-y" "$output"
 check "projects: a note is a project's home" lacks "client-x" "$output"
 check "projects: an unlisted notebook is fine" lacks "unlisted" "$output"
+store_owner=$(basename "$(dirname "$store")")
+mkdir -p "$work/home/src/GitHub/$store_owner/docsrepo/notes"
+touch "$work/home/src/GitHub/$store_owner/docsrepo/notes/.notebook"
+mv "$store/PROJECTS.md" "$store/PROJECTS.md.kept"
+printf '%s\n' '<!-- managed by /todo -->' '# Projects' '' '## Active' '- docsrepo' >"$store/PROJECTS.md"
+status=0; output=$(HOME=$work/home "$TODO_SCRIPT" projects check "$store/PROJECTS.md" 2>&1) || status=$?
+check "projects: a clone's local notebook is a home" exits 0 "$status"
+mv "$store/PROJECTS.md.kept" "$store/PROJECTS.md"
 printf '%s\n' '<!-- managed by /todo -->' '# Projects' '' '## Active' '- alpha' '- beta: due 2020-01' \
   >"$work/goal-less.md"
 mkdir -p "$work/goal-less-store/alpha" "$work/goal-less-store/beta"
@@ -295,6 +303,145 @@ hook "$work/TODO.md"
 check "hook: TODO.md errors exit 2" exits 2 "$status"
 hook "$work/README.md"
 check "hook: other files ignored" exits 0 "$status"
+
+# The name trigger: a message naming a notebook gets a pointer line, in a private HOME.
+readonly TRIGGER="$REPO_DIR/plugins/memo/hooks/name_trigger.py"
+trigger_home=$work/home
+for owner in acme client agent; do
+  mkdir -p "$trigger_home/notes/$owner/notebooks"
+  touch "$trigger_home/notes/$owner/notebooks/.folio"
+done
+acme=$trigger_home/notes/acme/notebooks
+mkdir -p "$acme/finn" "$acme/library" "$trigger_home/notes/client/notebooks/secret-project" \
+  "$trigger_home/ops" "$trigger_home/src/GitHub/acme/library" "$trigger_home/src/GitHub/other/tool" \
+  "$trigger_home/src/GitHub/acme/relay-console/.git" "$trigger_home/GitHub/acme/finn/.git" \
+  "$trigger_home/src/GitHub/acme/docsrepo/.git" "$trigger_home/src/GitHub/acme/docsrepo/notes"
+touch "$trigger_home/src/GitHub/acme/docsrepo/notes/.notebook"
+mkdir -p "$acme/.git"  # a store is a git clone too, no project's
+mkdir -p "$trigger_home/GitHub/other/app/.git" "$trigger_home/src/GitHub/acme/go-tools/.git" \
+  "$trigger_home/notes/client/notebooks/work"
+printf '# Secret project\n' >"$trigger_home/notes/agent/notebooks/secret-project.md"
+touch "$acme/finn/.notebook" "$acme/finn/TODO.md" "$acme/library/.notebook" \
+  "$trigger_home/notes/client/notebooks/secret-project/.notebook"
+printf '# Library\n\naliases: the desk, card index\n' >"$acme/library/index.md"
+printf '# Tailnet\n\naliases: VPN\n\nDevices and ACLs.\n' >"$acme/tailnet.md"
+printf '# Client X\n\n#client\n' >"$trigger_home/notes/client/notebooks/client-x.md"
+printf '# Machine\n\nThis host.\n' >"$trigger_home/notes/agent/notebooks/machine.md"
+# Runs the trigger: trigger <session> <folder under HOME> <message>; sets output, status.
+trigger() {
+  status=0
+  output=$(jq -n --arg session "$1" --arg cwd "$trigger_home/$2" --arg prompt "$3" \
+    '{session_id: $session, cwd: $cwd, prompt: $prompt}' \
+    | HOME=$trigger_home MNEME_AGENT_OWNER=agent "$TRIGGER" 2>&1) || status=$?
+}
+trigger s1 ops "Relay finn, please."
+check "trigger: a project named, from ~/ops" contains \
+  "- finn: acme's project, its notebook ~/notes/acme/notebooks/finn (start with ~/notes/acme/notebooks/finn/TODO.md)" "$output"
+check "trigger: a project's clone beside its notebook" contains \
+  "; its clone ~/GitHub/acme/finn (README.md)" "$output"
+trigger s6 ops "Brief it through relay, please."
+check "trigger: a word matches the names it starts before a hyphen" contains \
+  "- relay-console: acme's project, its clone ~/src/GitHub/acme/relay-console (README.md)" "$output"
+trigger s6 ops "And relay-console itself?"
+check "trigger: a prefix match counts as seen" exits "" "$output"
+trigger s1 ops "And finn again?"
+check "trigger: once per session" exits "" "$output"
+trigger s1 ops "Is the VPN up for the desk?"
+check "trigger: an alias of a note" contains "- vpn: acme's note, ~/notes/acme/notebooks/tailnet.md" "$output"
+check "trigger: an alias of a project, its index first" contains \
+  "(start with ~/notes/acme/notebooks/library/index.md)" "$output"
+trigger s1 ops "And the tailnet?"
+check "trigger: once per session, by whatever name" exits "" "$output"
+trigger s8 ops "Sync the notebooks."
+check "trigger: a notebook store is no project" exits "" "$output"
+trigger s1 ops "finnish the deskwork, librarian"
+check "trigger: whole words only" exits "" "$output"
+trigger s2 src/GitHub/acme/library "The library and the desk, then client-x and secret-project."
+check "trigger: never the session's own project" lacks "library" "$output"
+check "trigger: another owner's names left out" lacks "client" "$output"
+trigger s3 src/GitHub/acme/library "Check the machine."
+check "trigger: the agent's own notes in every session" contains "- machine: agent's note" "$output"
+trigger s4 src/GitHub/other/tool "About client-x and finn."
+check "trigger: a clone of an owner with no store matches its own only" \
+  exits "" "$output"
+trigger s9 GitHub/other/app "About client-x and finn."
+check "trigger: a clone beside the stores, owner with no store, matches its own only" \
+  exits "" "$output"
+mkdir -p "$trigger_home/.local/share/tool/.git" "$trigger_home/src/GitHub/acme/.github/.git" \
+  "$trigger_home/GitHub/other/app-fix"
+echo "gitdir: $trigger_home/GitHub/other/app/.git/worktrees/app-fix" >"$trigger_home/GitHub/other/app-fix/.git"
+trigger s13 ops "Update .github, please."
+check "trigger: a repository named with a dot" contains "- .github: acme's project" "$output"
+trigger s15 ops "Fix the job in .github/workflows/ci.yml."
+check "trigger: a dot-named folder in a path is no name" exits "" "$output"
+mkdir -p "$trigger_home/tmp/review/app/.git"
+trigger s16 tmp/review/app "About client-x."
+check "trigger: a repository outside the host folders is no owner's: every store" \
+  contains "- client-x: client's note" "$output"
+trigger s14 GitHub/other/app-fix "About client-x and finn."
+check "trigger: a worktree beside the stores, owner with no store, matches its own only" \
+  exits "" "$output"
+trigger s12 .local/share/tool "About client-x."
+check "trigger: a repository in a hidden folder is no owner's: every store" \
+  contains "- client-x: client's note" "$output"
+mkdir -p "$trigger_home/scratch/acme/data"
+trigger s17 scratch/acme/data "About client-x."
+check "trigger: a scratch topic named like an owner is no owner's: every store" \
+  contains "- client-x: client's note" "$output"
+trigger s18 ops "Edit plugins/finn/hooks, relay-console/src, tests/finn.sh and docs/relay.md."
+check "trigger: a path's part is no name" exits "" "$output"
+trigger s23 ops "Review the pull request of acme/finn."
+check "trigger: a slug's name is a name" contains "- finn: acme's project" "$output"
+mkdir -p "$trigger_home/ops/client"
+trigger s24 ops/client "About finn."
+check "trigger: a folder named like an owner outside its hosts is no owner's: every store" \
+  contains "- finn: acme's project" "$output"
+mkdir -p "$trigger_home/src/GitHub/acme" "$trigger_home/tmp/acme/notebooks/x"
+mkdir -p "$trigger_home/tmp/acme/notebooks/copyonly"
+touch "$trigger_home/tmp/acme/notebooks/.folio" "$trigger_home/tmp/acme/notebooks/copyonly/.notebook"
+trigger s25 ops "Only the copy has copyonly."
+check "trigger: a store's copy in ~/tmp is no store" exits "" "$output"
+trigger s20 src/GitHub/acme "About client-x."
+check "trigger: an owner's own folder is its" exits "" "$output"
+trigger s21 tmp/acme/notebooks/x "About client-x."
+check "trigger: a store's copy in ~/tmp is no owner's: every store" \
+  contains "- client-x: client's note" "$output"
+mkdir -p "$trigger_home/src/GitHub/client/proposal"
+trigger s22 src/GitHub/client/proposal "About finn."
+check "trigger: an owner with a store and no clone yet keeps its folder" exits "" "$output"
+trigger s10 notes/client/notebooks/work "Back to secret-project."
+check "trigger: the session's owner wins a name over the agent's" contains \
+  "- secret-project: client's project" "$output"
+trigger s11 ops "Shall we go now?"
+check "trigger: a short part before a hyphen is no name" exits "" "$output"
+trigger s7 ops "What is left in docsrepo?"
+check "trigger: a clone's local notebook" contains \
+  "- docsrepo: acme's project, its notebook ~/src/GitHub/acme/docsrepo/notes" "$output"
+trigger s5 ops "finn, library, tailnet, client-x and machine."
+check "trigger: at most three pointers" exits 3 "$(jq -r .hookSpecificOutput.additionalContext <<<"$output" | grep -c '^- ')"
+check "trigger: the JSON Claude Code reads" contains '"hookEventName": "UserPromptSubmit"' "$output"
+# A home in the layout beside the code only, no ~/src.
+main_home=$trigger_home
+trigger_home=$work/home-beside
+mkdir -p "$trigger_home/notes/client/notebooks" "$trigger_home/GitHub/other/app/.git"
+touch "$trigger_home/notes/client/notebooks/.folio"
+printf '# Client X\n' >"$trigger_home/notes/client/notebooks/client-x.md"
+trigger s19 GitHub/other/app "About client-x."
+check "trigger: without ~/src, a clone of an owner with no store matches its own only" \
+  exits "" "$output"
+# A sandbox's HOME: ~/src and ~/notes link to another home's.
+trigger_home=$work/home-linked
+mkdir -p "$trigger_home"
+ln -s "$main_home/src" "$trigger_home/src"
+ln -s "$main_home/notes" "$trigger_home/notes"
+trigger s26 src/GitHub/acme/library "About client-x."
+check "trigger: in a sandbox, a clone through a link is its owner's" exits "" "$output"
+trigger_home=$main_home
+trigger 'bad/id' ops "finn"
+check "trigger: a session id unfit for a file name adds nothing" exits "" "$output"
+status=0
+output=$(echo 'not json' | HOME=$trigger_home "$TRIGGER" 2>&1) || status=$?
+check "trigger: a broken event adds nothing and never fails" exits 0 "$status"
 
 ((failures == 0)) || { echo "$failures check(s) failed"; exit 1; }
 echo "all checks passed"

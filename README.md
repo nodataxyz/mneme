@@ -48,6 +48,13 @@ or a local `notes/` folder elsewhere. folio's `folio-sync` service syncs the
 stores; `memo` never commits. Do not enable it next to another plugin that ships
 a `todo` skill: both would manage open items.
 
+`memo`'s name trigger (a hook on each of your messages) points Claude to the project
+(notebook, clone) or the note a message names. Optional, in the `env` of your Claude Code settings:
+
+- `MNEME_AGENT_OWNER`: the owner whose store holds the agent's own notes (this
+  machine, its tools), matched in every session; other owners' only in their own
+  clones and notebooks, all of them outside clones.
+
 `debrief` reads GitHub through `gh` when it is logged in. Its Waiting on you
 section needs, in the `env` of your Claude Code settings:
 
