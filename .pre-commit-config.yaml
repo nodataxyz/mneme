@@ -57,4 +57,4 @@ repos:
         entry: tests/sandbox.sh
         language: system
         pass_filenames: false
-        files: ^(\.claude/skills/sandbox/.*|tests/sandbox\.sh)$
+        files: ^(\.claude/skills/mneme-sandbox/.*|tests/sandbox\.sh)$

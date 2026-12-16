@@ -5,8 +5,8 @@
 set -euo pipefail
 
 REPO_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
-readonly SANDBOX_SCRIPT="$REPO_DIR/.claude/skills/sandbox/scripts/sandbox.sh"
-readonly SETTINGS_FILE="$REPO_DIR/.claude/skills/sandbox/settings.json"
+readonly SANDBOX_SCRIPT="$REPO_DIR/.claude/skills/mneme-sandbox/scripts/sandbox.sh"
+readonly SETTINGS_FILE="$REPO_DIR/.claude/skills/mneme-sandbox/settings.json"
 
 # Run as a git hook (pre-commit), git exports the outer repository's GIT_DIR.
 # shellcheck disable=SC2046 # one variable name per word
