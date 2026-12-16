@@ -12,8 +12,8 @@
 #        knowledge.sh retire <entry>...    retire entries the user names (no proposal needed)
 #
 # Scope: a directory under ~/<Host>/<owner>/<repo> or ~/src/<Host>/<owner>/<repo>
-# belongs to <owner> (the two layouts of clones); anything else (home, scratch) is
-# global. find searches the scope of
+# belongs to <owner> (the two layouts of clones); anything else (home, scratch,
+# tmp) is global. find searches the scope of
 # the current directory unless an owner is given.
 # Exit codes: 0 ok, 1 check failed, 2 no store yet, 64 usage.
 set -euo pipefail
@@ -26,7 +26,7 @@ readonly GLOBAL_LAYER=global
 readonly MAX_LINES_PER_ENTRY=5
 
 # Prints the owner of a directory under ~/<Host>/<owner>/<repo> or
-# ~/src/<Host>/<owner>/<repo>, else "global". Clones are looked for in both
+# ~/src/<Host>/<owner>/<repo> (a Host neither hidden, scratch nor tmp), else "global". Clones are looked for in both
 # layouts, so a path written in one still scopes after the move to the other.
 scope_of() {
   local host owner rest root

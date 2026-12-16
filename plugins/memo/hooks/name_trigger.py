@@ -75,7 +75,8 @@ def find_stores() -> dict[str, list[Path]]:
     """Every owner's notebook stores, in either layout: {owner: stores}."""
     stores: dict[str, list[Path]] = {}
     for marker in sorted(Path.home().glob(f"*/*/{STORE_FOLDER}/{STORE_MARKER}")):
-        stores.setdefault(marker.parent.parent.name, []).append(marker.parent)
+        if is_host(marker.parents[2].name):  # not a copy in ~/tmp or ~/scratch
+            stores.setdefault(marker.parent.parent.name, []).append(marker.parent)
     return stores
 
 
@@ -152,23 +153,23 @@ def locate_session(
     cwd: Path, stores: dict[str, list[Path]]
 ) -> tuple[str | None, str | None]:
     """The owner and project of a session's folder, (None, None) outside them."""
-    # An owner's folder: a notebook of its store, or a folder of a host where it has a
-    # clone, in either layout (memex's knowledge.sh scope_of).
+    # An owner's folder: ~/[src/]<host>/<owner>[/<project>], a host's where it has a
+    # store or a clone, in either layout (memex's knowledge.sh scope_of).
     try:
         parts = cwd.resolve().relative_to(Path.home().resolve()).parts
     except ValueError:
         return None, None
-    if len(parts) >= 3 and parts[1] in stores and parts[2] == STORE_FOLDER:
-        return parts[1], parts[3] if len(parts) >= 4 else None
     if parts[:1] == ("src",):
         parts = parts[1:]
-    if len(parts) >= 3 and is_host(parts[0]):
-        host, owner = parts[0], parts[1]
-        if any(
-            next((root / host / owner).glob("*/.git"), None) for root in CLONE_ROOTS
-        ):
-            return owner, parts[2]
-    return None, None
+    if len(parts) < 2 or not is_host(parts[0]):
+        return None, None
+    host, owner, project = parts[0], parts[1], parts[2] if len(parts) >= 3 else None
+    if project == STORE_FOLDER:  # a notebook of its store
+        project = parts[3] if len(parts) >= 4 else None
+    has_clone = any(
+        next((root / host / owner).glob("*/.git"), None) for root in CLONE_ROOTS
+    )
+    return (owner, project) if owner in stores or has_clone else (None, None)
 
 
 def find_word(word: str, prompt: str) -> int | None:
