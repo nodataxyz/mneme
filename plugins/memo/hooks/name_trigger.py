@@ -174,10 +174,9 @@ def locate_session(
 
 def find_word(word: str, prompt: str) -> int | None:
     """Where <word> stands in the message as a whole word, or None."""
-    # Not a part of a path either (plugins/memo/hooks, .github/workflows).
-    match = re.search(
-        rf"(?<![\w./-]){re.escape(word)}(?![\w/-])", prompt, re.IGNORECASE
-    )
+    # Not a path's folder either (plugins/memo/hooks, .github/workflows); a slug's
+    # last part is (acme/finn).
+    match = re.search(rf"(?<![\w.-]){re.escape(word)}(?![\w/-])", prompt, re.IGNORECASE)
     return match.start() if match else None
 
 
