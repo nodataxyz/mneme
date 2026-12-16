@@ -308,7 +308,8 @@ def read_repository_groups(root: Path) -> list[Group]:
         return [Group("", note=f"not set up: {reason}")]
     # Labelled as the machine's report labels it: <owner>/<notebook>, a local
     # notebook by its clone's name.
-    name = root.name if notebook == root / LOCAL_NOTEBOOK else notebook.name
+    is_local = notebook.resolve() == (root / LOCAL_NOTEBOOK).resolve()
+    name = root.name if is_local else notebook.name
     label = f"{root.parent.name}/{name}"
     group = read_user_group(label, notebook / TODO_FILE)
     return [group] if group else []

@@ -106,6 +106,7 @@ class Project:
     due: date | None = None
     goals: list[Goal] | None = field(default_factory=list)  # None: former format
     listed_at: int = 0  # its line's number in PROJECTS.md
+    listed_in: Path | None = None  # the store whose PROJECTS.md lists it
     last_activity: datetime | None = None
     failed_run: str = ""
     ci_not_read: str = ""  # why gh could not be read
@@ -177,17 +178,14 @@ def is_project_note(note: Path) -> bool:
     return bool(after_title) and bool(PROJECT_TAG.search(after_title[0]))
 
 
-def find_projects(
-    owner: str, store: Path, local: dict[str, Project]
-) -> dict[str, Project]:
-    """By name: the store's notebooks, the given local ones, then #project notes."""
+def find_projects(owner: str, store: Path, local: set[str]) -> dict[str, Project]:
+    """The store's notebooks and #project notes, by name; no note of a local name."""
     projects: dict[str, Project] = {}
     for marker in sorted(store.glob(f"*/{NOTEBOOK_MARKER}")):
         name = marker.parent.name
         projects[name] = Project(owner, name, marker.parent, find_clone(owner, name))
-    projects.update(local)
     for note in sorted(store.glob("*.md")):
-        if note.name == PROJECTS_FILE or note.stem in projects:
+        if note.name == PROJECTS_FILE or note.stem in projects or note.stem in local:
             continue
         if is_project_note(note):
             projects[note.stem] = Project(owner, note.stem, note, None)
@@ -212,6 +210,8 @@ def read_projects_file(store: Path, projects: dict[str, Project]) -> list[str]:
             section, project = line[3:].strip(), None
         elif match := PROJECT_LINE.match(line):
             project = projects.get(match[1])
+            if project is not None and project.listed_in not in (None, store):
+                continue  # a local notebook another store's PROJECTS.md lists first
             if project is None:
                 if section != "Done":  # a done project's home may be gone
                     homeless.append(
@@ -220,6 +220,7 @@ def read_projects_file(store: Path, projects: dict[str, Project]) -> list[str]:
                     )
                 continue
             project.section, project.listed_at = section, number
+            project.listed_in = store
             project.purpose, project.due = parse_due(match[2] or "")
         elif not line.startswith((" ", "\t")):
             project = None
@@ -506,13 +507,25 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
             name: Project(owner, name, notebook, notebook.parent)
             for name, notebook in local_notebooks(owner, found).items()
         }
-        for index, store in enumerate(found):
-            # The owner's local notebooks: listed with its first store, homes in all.
-            projects = find_projects(owner, store, local if index == 0 else {})
+        # Every PROJECTS.md read before any item: a local notebook, the owner's, may be
+        # listed in any of its stores; it is shown with that one, else the first.
+        in_stores = [
+            (store, find_projects(owner, store, set(local))) for store in found
+        ]
+        for store, projects in in_stores:
             risks += read_projects_file(store, {**local, **projects})
+        for index, (store, projects) in enumerate(in_stores):
+            projects.update(
+                (name, project)
+                for name, project in local.items()
+                if project.listed_in == store or (not project.listed_in and index == 0)
+            )
             todo_files = sorted(store.glob(STORE_TODO_FILES))
-            if index == 0:
-                todo_files += [project.home / TODO_FILE for project in local.values()]
+            todo_files += [
+                project.home / TODO_FILE
+                for project in projects.values()
+                if project.name in local
+            ]
             risks += read_items(todo_files, projects, now.date())
             stores.append((owner, store, list(projects.values())))
     every = [project for _, _, projects in stores for project in projects]

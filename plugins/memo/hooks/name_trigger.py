@@ -7,12 +7,14 @@ folder of an owner's store, or a clone, ~/src/<host>/<owner>/<name> or
 project's index.md declares (an "aliases: a, b" line among its first lines), this adds
 one pointer line per name to Claude's context, never the content: Claude reads the
 notebook, the clone's README or the note itself when the request concerns it. A word
-also matches the names it starts before a hyphen ("relay": relay-console), after the
-names it matches whole.
+also matches the names it starts before a hyphen ("relay": relay-console; at least
+MIN_PREFIX letters), after the names it matches whole.
 
 - Organisations stay apart: in a session inside an owner's clone or notebook, only that
   owner's store is matched, plus the agent's own (MNEME_AGENT_OWNER, Claude Code's
   `env` settings); elsewhere (~/ops, home, a scratch topic) every store is.
+- A name two owners share points to the session's owner's, then the agent's (in
+  ~/ops too), then the first store's; an owner's name beats another's alias.
 - Each notebook, clone or note is pointed to once per session (its record in
   ~/.cache/mneme/seen, kept a week), never the session's own project, at most
   MAX_POINTERS a message.
@@ -70,20 +72,24 @@ def find_stores() -> dict[str, list[Path]]:
     return stores
 
 
+def is_clone(folder: Path) -> bool:
+    """A repository's main checkout, outside hidden folders, and not a notebook store."""
+    # debrief's repositories.is_clone rules, without git: a worktree's .git is a file.
+    parts = folder.relative_to(Path.home()).parts
+    return (
+        (folder / ".git").is_dir()
+        and not (folder / STORE_MARKER).exists()
+        and not any(part.startswith(".") for part in parts)
+    )
+
+
 def find_clones(owner: str) -> list[Path]:
     """The owner's clones, in either layout."""
-    # debrief's repositories.is_clone rules, without git: main checkouts, outside
-    # hidden folders, not a notebook store.
-    home = Path.home()
     return [
         git_dir.parent
         for pattern in (f"src/*/{owner}/*/.git", f"*/{owner}/*/.git")
-        for git_dir in sorted(home.glob(pattern))
-        if git_dir.is_dir()  # a worktree's .git is a file
-        and not (git_dir.parent / STORE_MARKER).exists()
-        and not any(
-            part.startswith(".") for part in git_dir.relative_to(home).parts[:-2]
-        )
+        for git_dir in sorted(Path.home().glob(pattern))
+        if is_clone(git_dir.parent)
     ]
 
 
@@ -134,18 +140,18 @@ def locate_session(
 ) -> tuple[str | None, str | None]:
     """The owner and project of a session's folder, (None, None) outside them."""
     # An owner's folder: a store's notebook, or a clone, store or not: anything under
-    # ~/src/<host>/<owner>/<repo>, a repository at ~/<host>/<owner>/<repo>.
-    home = Path.home().resolve()
+    # ~/src/<host>/<owner>/<repo>, a clone at ~/<host>/<owner>/<repo>.
+    home = Path.home()
     try:
-        parts = cwd.resolve().relative_to(home).parts
+        parts = cwd.resolve().relative_to(home.resolve()).parts
     except ValueError:
         return None, None
-    is_clone = parts[:1] == ("src",)
-    if is_clone:
+    is_owned = parts[:1] == ("src",)
+    if is_owned:
         parts = parts[1:]
     else:
-        is_clone = len(parts) >= 3 and (home.joinpath(*parts[:3]) / ".git").exists()
-    if len(parts) >= 3 and (is_clone or parts[1] in stores):
+        is_owned = len(parts) >= 3 and is_clone(home.joinpath(*parts[:3]))
+    if len(parts) >= 3 and (is_owned or parts[1] in stores):
         owner, project = parts[1], parts[2]
         if project == STORE_FOLDER:
             return owner, parts[3] if len(parts) >= 4 else None

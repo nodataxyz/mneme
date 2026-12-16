@@ -367,6 +367,10 @@ check "trigger: a clone of an owner with no store matches its own only" \
 trigger s9 GitHub/other/app "About client-x and finn."
 check "trigger: a clone beside the stores, owner with no store, matches its own only" \
   exits "" "$output"
+mkdir -p "$trigger_home/.local/share/tool/.git"
+trigger s12 .local/share/tool "About client-x."
+check "trigger: a repository in a hidden folder is no owner's: every store" \
+  contains "- client-x: client's note" "$output"
 trigger s10 notes/client/notebooks/work "Back to secret-project."
 check "trigger: the session's owner wins a name over the agent's" contains \
   "- secret-project: client's project" "$output"

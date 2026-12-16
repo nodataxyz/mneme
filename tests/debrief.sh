@@ -306,6 +306,15 @@ printf '%s\n' '<!-- managed by /todo -->' '# Projects' '' '## Active' '- docsrep
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "a clone's local notebook is a home in every store" \
   test "$(grep -c 'docsrepo has neither' <<<"$output")" -eq 0
+printf '%s\n' '- [ ] Late task due 2020-01-01' >>"$docs_repo/notes/TODO.md"
+output=$(signed_out "$COLLECT" 2>&1) || true
+check "a local notebook's past-due item at risk" contains "item due 2020-01-01: Late task"
+sed -i 's/^## Active$/## Paused/' "$HOME/notes/nodataxyz/notebooks/PROJECTS.md"
+output=$(signed_out "$COLLECT" 2>&1) || true
+check "a local notebook shown with the store listing it" \
+  contains $'**nodataxyz** · ~/notes/nodataxyz/notebooks\n- Paused: docsrepo'
+check "a local notebook paused in a later store: its items wait with it" \
+  test "$(grep -c 'Late task' <<<"$output")" -eq 0
 
 # Settings missing
 output=$(DEBRIEF_USER_LOGIN='' signed_out "$COLLECT" detail 2>&1) || true
