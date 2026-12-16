@@ -476,8 +476,8 @@ knowledge is derived. `folio check` flags only folders there.
   name, never content; Claude reads the notebook, the clone's README or the note when
   the request concerns it. In a project's
   clone or notebook, only its owner's store and the agent's own
-  (`MNEME_AGENT_OWNER`) are matched; elsewhere, every store. Once per session per
-  name, never the session's own project, at most three a message. A notebook's
+  (`MNEME_AGENT_OWNER`) are matched; elsewhere, every store. Each target once per
+  session, never the session's own project, at most three a message. A notebook's
   entry is its `index.md`, listing every note (`wkref orphans` finds those it
   misses).
 - Notes hold only what is private and what nothing else can tell (decisions and

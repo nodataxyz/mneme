@@ -189,13 +189,13 @@ check "projects: project without notebook" contains $'Neither a notebook nor a #
 check "projects: a note not tagged #project is no home" contains "  9: client-y" "$output"
 check "projects: a note is a project's home" lacks "client-x" "$output"
 check "projects: an unlisted notebook is fine" lacks "unlisted" "$output"
-mkdir -p "$work/home/src/GitHub/$(basename "$(dirname "$store")")/docsrepo/notes"
-touch "$work/home/src/GitHub/$(basename "$(dirname "$store")")/docsrepo/notes/.notebook"
-printf '%s\n' '<!-- managed by /todo -->' '# Projects' '' '## Active' '- docsrepo' >"$work/local.md"
-cp "$work/local.md" "$store/PROJECTS.md.local"
-mv "$store/PROJECTS.md" "$store/PROJECTS.md.kept" && mv "$store/PROJECTS.md.local" "$store/PROJECTS.md"
+store_owner=$(basename "$(dirname "$store")")
+mkdir -p "$work/home/src/GitHub/$store_owner/docsrepo/notes"
+touch "$work/home/src/GitHub/$store_owner/docsrepo/notes/.notebook"
+mv "$store/PROJECTS.md" "$store/PROJECTS.md.kept"
+printf '%s\n' '<!-- managed by /todo -->' '# Projects' '' '## Active' '- docsrepo' >"$store/PROJECTS.md"
 status=0; output=$(HOME=$work/home "$TODO_SCRIPT" projects check "$store/PROJECTS.md" 2>&1) || status=$?
-check "projects: a clone's local notebook is a home" lacks "docsrepo" "$output"
+check "projects: a clone's local notebook is a home" exits 0 "$status"
 mv "$store/PROJECTS.md.kept" "$store/PROJECTS.md"
 printf '%s\n' '<!-- managed by /todo -->' '# Projects' '' '## Active' '- alpha' '- beta: due 2020-01' \
   >"$work/goal-less.md"
@@ -317,6 +317,7 @@ mkdir -p "$acme/finn" "$acme/library" "$trigger_home/notes/client/notebooks/secr
   "$trigger_home/src/GitHub/acme/relay-console/.git" "$trigger_home/GitHub/acme/finn/.git" \
   "$trigger_home/src/GitHub/acme/docsrepo/.git" "$trigger_home/src/GitHub/acme/docsrepo/notes"
 touch "$trigger_home/src/GitHub/acme/docsrepo/notes/.notebook"
+mkdir -p "$acme/.git"  # a store is a git clone too, no project's
 touch "$acme/finn/.notebook" "$acme/finn/TODO.md" "$acme/library/.notebook" \
   "$trigger_home/notes/client/notebooks/secret-project/.notebook"
 printf '# Library\n\naliases: the desk, card index\n' >"$acme/library/index.md"
@@ -332,12 +333,12 @@ trigger() {
 }
 trigger s1 ops "Relay finn, please."
 check "trigger: a project named, from ~/ops" contains \
-  "- finn: a acme project, its notebook ~/notes/acme/notebooks/finn (start with ~/notes/acme/notebooks/finn/TODO.md)" "$output"
+  "- finn: acme's project, its notebook ~/notes/acme/notebooks/finn (start with ~/notes/acme/notebooks/finn/TODO.md)" "$output"
 check "trigger: a project's clone beside its notebook" contains \
   "; its clone ~/GitHub/acme/finn (README.md)" "$output"
 trigger s6 ops "Brief it through relay, please."
 check "trigger: a word matches the names it starts before a hyphen" contains \
-  "- relay-console: a acme project, its clone ~/src/GitHub/acme/relay-console (README.md)" "$output"
+  "- relay-console: acme's project, its clone ~/src/GitHub/acme/relay-console (README.md)" "$output"
 trigger s6 ops "And relay-console itself?"
 check "trigger: a prefix match counts as seen" exits "" "$output"
 trigger s1 ops "And finn again?"
@@ -346,6 +347,10 @@ trigger s1 ops "Is the VPN up for the desk?"
 check "trigger: an alias of a note" contains "- vpn: acme's note, ~/notes/acme/notebooks/tailnet.md" "$output"
 check "trigger: an alias of a project, its index first" contains \
   "(start with ~/notes/acme/notebooks/library/index.md)" "$output"
+trigger s1 ops "And the tailnet?"
+check "trigger: once per session, by whatever name" exits "" "$output"
+trigger s8 ops "Sync the notebooks."
+check "trigger: a notebook store is no project" exits "" "$output"
 trigger s1 ops "finnish the deskwork, librarian"
 check "trigger: whole words only" exits "" "$output"
 trigger s2 src/GitHub/acme/library "The library and the desk, then client-x and secret-project."
@@ -358,7 +363,7 @@ check "trigger: a clone of an owner with no store matches its own only" \
   exits "" "$output"
 trigger s7 ops "What is left in docsrepo?"
 check "trigger: a clone's local notebook" contains \
-  "- docsrepo: a acme project, its notebook ~/src/GitHub/acme/docsrepo/notes" "$output"
+  "- docsrepo: acme's project, its notebook ~/src/GitHub/acme/docsrepo/notes" "$output"
 trigger s5 ops "finn, library, tailnet, client-x and machine."
 check "trigger: at most three pointers" exits 3 "$(jq -r .hookSpecificOutput.additionalContext <<<"$output" | grep -c '^- ')"
 check "trigger: the JSON Claude Code reads" contains '"hookEventName": "UserPromptSubmit"' "$output"

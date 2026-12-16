@@ -31,6 +31,7 @@ readonly PROJECTS_TITLE="# Projects"
 readonly PROJECTS_SECTIONS=(Active Paused Done)
 readonly STORE_MARKER=.folio      # folio's marker of a notebook store
 readonly NOTEBOOK_MARKER=.notebook  # and of a notebook
+readonly LOCAL_NOTEBOOK=notes       # a folder's own notebook (folio init --local)
 # A deadline ends a goal's heading, an item's or a project's line: "due YYYY-MM-DD",
 # or "due YYYY-MM" (day not set yet: counted from the month's first day), then an
 # optional period, and on a question or action the user's answer (" → <answer>").
@@ -186,10 +187,10 @@ is_project_note() {
 }
 
 # True when a clone of owner $1 named $2 keeps its own notebook (folio's init --local:
-# <clone>/notes), in either layout (~/src/<host>/<owner>/<name>, ~/<host>/<owner>/<name>).
+# <clone>/$LOCAL_NOTEBOOK), in either layout (~/src/<host>/<owner>/<name>, ~/<host>/<owner>/<name>).
 has_local_notebook() {
   local marker
-  for marker in "$HOME"/src/*/"$1"/"$2"/notes/"$NOTEBOOK_MARKER" "$HOME"/*/"$1"/"$2"/notes/"$NOTEBOOK_MARKER"; do
+  for marker in "$HOME"/{src/*,*}/"$1"/"$2"/"$LOCAL_NOTEBOOK"/"$NOTEBOOK_MARKER"; do
     [[ -e $marker ]] && return 0
   done
   return 1

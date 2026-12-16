@@ -43,6 +43,7 @@ from health import run_command
 from repositories import (
     COMMIT_REFS,
     GITHUB_REMOTE,
+    NOTEBOOK_MARKER,
     clones_named,
     local_notebooks,
     shorten_home,
@@ -50,6 +51,7 @@ from repositories import (
 from transcripts import latest_work
 from waiting import (
     STORE_TODO_FILES,
+    TODO_FILE,
     TODO_MARKER,
     find_stores,
     no_store,
@@ -63,7 +65,6 @@ DUE_SOON_DAYS = 7
 RUNS_READ = 20
 # memo's todo.sh owns these formats; this reads them as its check does.
 PROJECTS_FILE = "PROJECTS.md"
-NOTEBOOK_MARKER = ".notebook"
 PROJECT_TAG = re.compile(r"(^|\s)#project(\s|$)")
 PROJECT_LINE = re.compile(r"^- ([A-Za-z0-9._-]+)(?:: (.+))?$")
 DUE = re.compile(
@@ -176,15 +177,17 @@ def is_project_note(note: Path) -> bool:
     return bool(after_title) and bool(PROJECT_TAG.search(after_title[0]))
 
 
-def find_projects(owner: str, store: Path) -> dict[str, Project]:
-    """The store's notebooks and #project notes, and the local notebooks of the owner's
-    clones, by name."""
+def find_projects(
+    owner: str, store: Path, local: dict[str, Path]
+) -> dict[str, Project]:
+    """The store's notebooks and #project notes, and the given local notebooks of the
+    owner's clones, by name."""
     projects: dict[str, Project] = {}
     for marker in sorted(store.glob(f"*/{NOTEBOOK_MARKER}")):
         name = marker.parent.name
         projects[name] = Project(owner, name, marker.parent, find_clone(owner, name))
-    for name, notebook in local_notebooks(owner).items():
-        projects.setdefault(name, Project(owner, name, notebook, notebook.parent))
+    for name, notebook in local.items():
+        projects[name] = Project(owner, name, notebook, notebook.parent)
     for note in sorted(store.glob("*.md")):
         if note.name == PROJECTS_FILE or note.stem in projects:
             continue
@@ -225,13 +228,13 @@ def read_projects_file(store: Path, projects: dict[str, Project]) -> list[str]:
     return homeless
 
 
-def read_items(store: Path, projects: dict[str, Project], today: date) -> list[str]:
+def read_items(
+    todo_files: list[Path], projects: dict[str, Project], today: date
+) -> list[str]:
     """Read each project's goals from its notebook's TODO.md, with their open tasks;
     return the past-due items."""
     past_due = []
-    by_file = {project.home / "TODO.md": project for project in projects.values()}
-    todo_files = sorted(store.glob(STORE_TODO_FILES))
-    todo_files += [file for file in by_file if not file.is_relative_to(store)]
+    by_file = {project.home / TODO_FILE: project for project in projects.values()}
     for todo_file in todo_files:
         try:
             headings, items = read_todo(todo_file)
@@ -410,7 +413,7 @@ def todo_command(home: Path) -> str:
     #project note alone (no TODO.md)."""
     if not home.is_dir():
         return ""
-    todo_file = home / "TODO.md"
+    todo_file = home / TODO_FILE
     try:
         first_line = todo_file.read_text(encoding="utf-8").partition("\n")[0]
     except FileNotFoundError:
@@ -499,10 +502,14 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
         found = find_stores(owner)
         if not found:
             stores.append((owner, None, []))
+        local = local_notebooks(owner, found)  # listed with the first store
         for store in found:
-            projects = find_projects(owner, store)
+            projects = find_projects(owner, store, local)
             risks += read_projects_file(store, projects)
-            risks += read_items(store, projects, now.date())
+            todo_files = sorted(store.glob(STORE_TODO_FILES))
+            todo_files += [notebook / TODO_FILE for notebook in local.values()]
+            risks += read_items(todo_files, projects, now.date())
+            local = {}
             stores.append((owner, store, list(projects.values())))
     every = [project for _, _, projects in stores for project in projects]
     read_activity(every, now)

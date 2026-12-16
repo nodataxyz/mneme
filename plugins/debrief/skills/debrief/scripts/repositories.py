@@ -59,16 +59,28 @@ def clones_named(owner: str, name: str) -> list[Path]:
         for pattern in CLONE_PATTERNS
         for path in Path.home().glob(pattern.format(owner=owner, name=name))
     }
-    return sorted(path for path in candidates if is_clone(path))
+    return sorted(path for path in candidates if path.is_dir() and is_clone(path))
 
 
-def local_notebooks(owner: str) -> dict[str, Path]:
+def local_notebooks(owner: str, stores: list[Path]) -> dict[str, Path]:
     """The local notebooks of <owner>'s clones (folio's `init --local`: a project
-    keeping its notebook in its private repository), by the clone's name."""
+    keeping its notebook in its private repository), by the clone's name; a notebook
+    of the same name in one of the owner's stores wins."""
+    marker = f"{LOCAL_NOTEBOOK}/{NOTEBOOK_MARKER}"
+    clones = sorted(
+        {
+            found.parent.parent.resolve()
+            for pattern in CLONE_PATTERNS
+            for found in Path.home().glob(
+                f"{pattern.format(owner=owner, name='*')}/{marker}"
+            )
+        }
+    )
     return {
         clone.name: clone / LOCAL_NOTEBOOK
-        for clone in clones_named(owner, "*")
-        if (clone / LOCAL_NOTEBOOK / NOTEBOOK_MARKER).exists()
+        for clone in clones
+        if is_clone(clone)
+        and not any((store / clone.name / NOTEBOOK_MARKER).exists() for store in stores)
     }
 
 

@@ -80,8 +80,8 @@ Related: [[other-note]]
      Otherwise create it from the format above.
   3. Content: what the user asked to capture, from the request and the session.
      Dense and factual; no filler, no next steps beyond the note's open points.
-  4. List it in the notebook's `index.md` (create it if missing, `# Index` then
-     `- [[TODO]]: its goals and tasks.`), one line saying when it matters; link
+  4. List it in the notebook's `index.md` (create it if missing: `# Index`, then the
+     `TODO.md` line of **Reaching a note**), one line saying when it matters; link
      related notes; run `wkref check --root <notebook>` and fix what you
      introduced. Report the note's path.
 - **Reference note** (`reference <name>[: what to capture]`): `<store>/<name>.md`,

@@ -59,7 +59,8 @@ TODO_MARKER = "<!-- managed by /todo -->"
 TODO_USER_PREFIXES = ("? ", "! ")
 TODO_OPEN_ITEM = "- [ ] "
 TODO_DETAIL_INDENT = "  "
-STORE_TODO_FILES = "*/TODO.md"  # a store's notebooks' TODO.md files
+TODO_FILE = "TODO.md"  # a notebook's
+STORE_TODO_FILES = f"*/{TODO_FILE}"  # a store's notebooks' TODO.md files
 # Items shown on the one screen; the rest are counted.
 NEEDS_YOU_SHOWN = 5
 DEPENDABOT = "dependabot"  # in its login: dependabot[bot], app/dependabot
@@ -286,11 +287,9 @@ def read_store_groups(owners: list[str]) -> list[Group]:
             for store in stores
             for todo_file in sorted(store.glob(STORE_TODO_FILES))
         ]
-        in_stores = {name for name, _ in todo_files}
         todo_files += [
-            (name, notebook / "TODO.md")
-            for name, notebook in local_notebooks(owner).items()
-            if name not in in_stores
+            (name, notebook / TODO_FILE)
+            for name, notebook in local_notebooks(owner, stores).items()
         ]
         for name, todo_file in todo_files:
             if group := read_user_group(f"{owner}/{name}", todo_file):
@@ -309,7 +308,7 @@ def read_repository_groups(root: Path) -> list[Group]:
         return [Group("", note=f"not set up: {reason}")]
     # Labelled as the machine's report labels it: <owner>/<notebook>.
     label = f"{root.parent.name}/{notebook.name}"
-    group = read_user_group(label, notebook / "TODO.md")
+    group = read_user_group(label, notebook / TODO_FILE)
     return [group] if group else []
 
 

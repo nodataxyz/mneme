@@ -13,8 +13,9 @@ names it matches whole.
 - Organisations stay apart: in a session inside an owner's clone or notebook, only that
   owner's store is matched, plus the agent's own (MNEME_AGENT_OWNER, Claude Code's
   `env` settings); elsewhere (~/ops, home, a scratch topic) every store is.
-- Each name is pointed to once per session (its record in ~/.cache/mneme/seen, kept a
-  week), never the session's own project, at most MAX_POINTERS a message.
+- Each notebook, clone or note is pointed to once per session (its record in
+  ~/.cache/mneme/seen, kept a week), never the session's own project, at most
+  MAX_POINTERS a message.
 - Any failure adds nothing: a hook never stops a prompt.
 
 Input: Claude Code's hook JSON on stdin (prompt, cwd, session_id).
@@ -55,13 +56,33 @@ class Target:
     notebook: Path | None = None
     clone: Path | None = None
 
+    def key(self) -> str:
+        """The path it points to: what a session's record of the seen ones holds."""
+        return str(self.note or self.notebook or self.clone)
 
-def find_stores() -> dict[str, Path]:
-    """Every owner's notebook store: {owner: store}."""
-    return {
-        marker.parent.parent.name: marker.parent
-        for marker in sorted(Path.home().glob(f"*/*/{STORE_FOLDER}/{STORE_MARKER}"))
-    }
+
+def find_stores() -> dict[str, list[Path]]:
+    """Every owner's notebook stores, in either layout: {owner: stores}."""
+    stores: dict[str, list[Path]] = {}
+    for marker in sorted(Path.home().glob(f"*/*/{STORE_FOLDER}/{STORE_MARKER}")):
+        stores.setdefault(marker.parent.parent.name, []).append(marker.parent)
+    return stores
+
+
+def find_clones(owner: str) -> list[Path]:
+    """The owner's clones, in either layout: debrief's repositories.is_clone rules
+    (main checkouts, outside hidden folders, not a notebook store), without git."""
+    home = Path.home()
+    return [
+        git_dir.parent
+        for pattern in (f"src/*/{owner}/*/.git", f"*/{owner}/*/.git")
+        for git_dir in sorted(home.glob(pattern))
+        if git_dir.is_dir()  # a worktree's .git is a file
+        and not (git_dir.parent / STORE_MARKER).exists()
+        and not any(
+            part.startswith(".") for part in git_dir.relative_to(home).parts[:-2]
+        )
+    ]
 
 
 def read_aliases(note: Path) -> list[str]:
@@ -78,12 +99,12 @@ def read_aliases(note: Path) -> list[str]:
     return []
 
 
-def index_store(owner: str, store: Path) -> dict[str, Target]:
-    """The names of an owner: its store's notebooks and root notes, its clones, and the
+def index_owner(owner: str, stores: list[Path]) -> dict[str, Target]:
+    """The names of an owner: its stores' notebooks and root notes, its clones, and the
     aliases they declare."""
     names: dict[str, Target] = {}
     aliases: dict[str, Target] = {}
-    for entry in sorted(store.iterdir()):
+    for entry in sorted(entry for store in stores for entry in store.iterdir()):
         if (entry / NOTEBOOK_MARKER).exists():
             target = Target(owner, entry.name, notebook=entry)
             alias_source = entry / INDEX_FILE
@@ -92,15 +113,10 @@ def index_store(owner: str, store: Path) -> dict[str, Target]:
             alias_source = entry
         else:
             continue
-        names[target.name.lower()] = target
+        names.setdefault(target.name.lower(), target)
         for alias in read_aliases(alias_source):
-            aliases[alias.lower()] = target
-    home = Path.home()
-    for git_dir in [
-        *home.glob(f"src/*/{owner}/*/.git"),
-        *home.glob(f"*/{owner}/*/.git"),
-    ]:
-        clone = git_dir.parent
+            aliases.setdefault(alias.lower(), target)
+    for clone in find_clones(owner):
         target = names.setdefault(clone.name.lower(), Target(owner, clone.name))
         if target.note is None and target.clone is None:
             target.clone = clone
@@ -110,7 +126,9 @@ def index_store(owner: str, store: Path) -> dict[str, Target]:
     return {**aliases, **names}
 
 
-def locate_session(cwd: Path, stores: dict[str, Path]) -> tuple[str | None, str | None]:
+def locate_session(
+    cwd: Path, stores: dict[str, list[Path]]
+) -> tuple[str | None, str | None]:
     """The owner and project a session works in, from its folder: a store's notebook,
     or a clone beside the stores (~/<host>/<owner>/<repo>, ~/src/<host>/<owner>/<repo>);
     (None, None) elsewhere."""
@@ -118,9 +136,8 @@ def locate_session(cwd: Path, stores: dict[str, Path]) -> tuple[str | None, str 
         parts = cwd.resolve().relative_to(Path.home().resolve()).parts
     except ValueError:
         return None, None
-    is_clone = parts[:1] == (
-        "src",
-    )  # ~/src/<host>/<owner>/<repo>: an owner's, store or not
+    # ~/src/<host>/<owner>/<repo>: an owner's, store or not.
+    is_clone = bool(parts) and parts[0] == "src"
     if is_clone:
         parts = parts[1:]
     if len(parts) >= 3 and (is_clone or parts[1] in stores):
@@ -172,18 +189,20 @@ def describe(name: str, target: Target) -> str:
         )
     if target.clone:
         places.append(f"its clone {shorten(target.clone)} (README.md)")
-    return f"- {name}: a {target.owner} project, " + "; ".join(places)
+    return f"- {name}: {target.owner}'s project, " + "; ".join(places)
 
 
 def shorten(path: Path) -> str:
-    """The path with ~ for the home folder."""
-    return str(path).replace(str(Path.home()), "~", 1)
+    """A path under home as ~/…; others unchanged (debrief's shorten_home)."""
+    home = str(Path.home())
+    text = str(path)
+    return "~" + text.removeprefix(home) if text.startswith(home + "/") else text
 
 
 def read_seen(session_id: str) -> set[str]:
-    """The names already pointed to in this session."""
+    """The paths already pointed to in this session."""
     try:
-        return set((SEEN_DIR / session_id).read_text(encoding="utf-8").split())
+        return set((SEEN_DIR / session_id).read_text(encoding="utf-8").splitlines())
     except OSError:
         return set()
 
@@ -199,32 +218,30 @@ def pointers(event: dict) -> list[str]:
     owners = [o for o in stores if owner is None or o in (owner, agent_owner)]
     names: dict[str, Target] = {}
     for store_owner in owners:
-        for name, target in index_store(store_owner, stores[store_owner]).items():
+        for name, target in index_owner(store_owner, stores[store_owner]).items():
             names.setdefault(name, target)
     seen = read_seen(session_id)
-    lines, pointed, targets = [], [], []
+    pointed: dict[str, str] = {}  # target key: its pointer line
     for name in match_names(prompt, names):
         target = names[name]
         is_own = (
             target.note is None and target.owner == owner and target.name == project
         )
-        if name in seen or is_own or target in targets:
+        if target.key() in seen or target.key() in pointed or is_own:
             continue
-        lines.append(describe(name, target))
-        pointed.append(name)
-        targets.append(target)
-        if len(lines) == MAX_POINTERS:
+        pointed[target.key()] = describe(name, target)
+        if len(pointed) == MAX_POINTERS:
             break
     if pointed:
-        record_seen(session_id, pointed)
-    return lines
+        record_seen(session_id, list(pointed))
+    return list(pointed.values())
 
 
-def record_seen(session_id: str, names: list[str]) -> None:
-    """Add names to the session's record; drop the records of sessions long gone."""
+def record_seen(session_id: str, keys: list[str]) -> None:
+    """Add targets to the session's record; drop the records of sessions long gone."""
     SEEN_DIR.mkdir(parents=True, exist_ok=True)
     with (SEEN_DIR / session_id).open("a", encoding="utf-8") as file:
-        file.write("\n".join(names) + "\n")
+        file.write("\n".join(keys) + "\n")
     cutoff = time.time() - SEEN_KEPT_SECONDS
     for record in SEEN_DIR.iterdir():
         if record.stat().st_mtime < cutoff:
