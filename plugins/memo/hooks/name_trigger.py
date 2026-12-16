@@ -72,15 +72,21 @@ def find_stores() -> dict[str, list[Path]]:
     return stores
 
 
-def is_clone(folder: Path) -> bool:
-    """A repository's main checkout, outside hidden folders, and not a notebook store."""
-    # debrief's repositories.is_clone rules, without git: a worktree's .git is a file.
-    parts = folder.relative_to(Path.home()).parts
+def is_repository(folder: Path) -> bool:
+    """A checkout (a worktree too), outside hidden folders, and not a notebook store."""
+    # debrief's repositories.is_clone rules, without git. Its folders, not its own name:
+    # a .github repository is one.
+    folders = folder.relative_to(Path.home()).parts[:-1]
     return (
-        (folder / ".git").is_dir()
+        (folder / ".git").exists()
         and not (folder / STORE_MARKER).exists()
-        and not any(part.startswith(".") for part in parts)
+        and not any(part.startswith(".") for part in folders)
     )
+
+
+def is_clone(folder: Path) -> bool:
+    """A repository's main checkout: its .git a folder (a worktree's is a file)."""
+    return is_repository(folder) and (folder / ".git").is_dir()
 
 
 def find_clones(owner: str) -> list[Path]:
@@ -150,7 +156,7 @@ def locate_session(
     if is_owned:
         parts = parts[1:]
     else:
-        is_owned = len(parts) >= 3 and is_clone(home.joinpath(*parts[:3]))
+        is_owned = len(parts) >= 3 and is_repository(home.joinpath(*parts[:3]))
     if len(parts) >= 3 and (is_owned or parts[1] in stores):
         owner, project = parts[1], parts[2]
         if project == STORE_FOLDER:

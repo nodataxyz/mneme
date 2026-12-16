@@ -367,7 +367,14 @@ check "trigger: a clone of an owner with no store matches its own only" \
 trigger s9 GitHub/other/app "About client-x and finn."
 check "trigger: a clone beside the stores, owner with no store, matches its own only" \
   exits "" "$output"
-mkdir -p "$trigger_home/.local/share/tool/.git"
+mkdir -p "$trigger_home/.local/share/tool/.git" "$trigger_home/src/GitHub/acme/.github/.git" \
+  "$trigger_home/GitHub/other/app-fix"
+echo "gitdir: $trigger_home/GitHub/other/app/.git/worktrees/app-fix" >"$trigger_home/GitHub/other/app-fix/.git"
+trigger s13 ops "Update .github, please."
+check "trigger: a repository named with a dot" contains "- .github: acme's project" "$output"
+trigger s14 GitHub/other/app-fix "About client-x and finn."
+check "trigger: a worktree beside the stores, owner with no store, matches its own only" \
+  exits "" "$output"
 trigger s12 .local/share/tool "About client-x."
 check "trigger: a repository in a hidden folder is no owner's: every store" \
   contains "- client-x: client's note" "$output"

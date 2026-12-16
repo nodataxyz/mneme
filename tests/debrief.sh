@@ -315,6 +315,11 @@ check "a local notebook shown with the store listing it" \
   contains $'**nodataxyz** · ~/notes/nodataxyz/notebooks\n- Paused: docsrepo'
 check "a local notebook paused in a later store: its items wait with it" \
   test "$(grep -c 'Late task' <<<"$output")" -eq 0
+printf '%s\n' '<!-- managed by /todo -->' '# Projects' '' '## Active' '- docsrepo' >"$store/PROJECTS.md"
+output=$(signed_out "$COLLECT" 2>&1) || true
+check "a local notebook listed in two stores: the second line said not shown" \
+  contains "docsrepo already listed in $store/PROJECTS.md: its line is not shown"
+rm "$store/PROJECTS.md"
 
 # Settings missing
 output=$(DEBRIEF_USER_LOGIN='' signed_out "$COLLECT" detail 2>&1) || true

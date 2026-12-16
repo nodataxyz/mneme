@@ -211,7 +211,11 @@ def read_projects_file(store: Path, projects: dict[str, Project]) -> list[str]:
         elif match := PROJECT_LINE.match(line):
             project = projects.get(match[1])
             if project is not None and project.listed_in not in (None, store):
-                continue  # a local notebook another store's PROJECTS.md lists first
+                homeless.append(  # a local notebook: the owner's, in any store's file
+                    f"{path}: {match[1]} already listed in"
+                    f" {project.listed_in / PROJECTS_FILE}: its line is not shown"
+                )
+                continue
             if project is None:
                 if section != "Done":  # a done project's home may be gone
                     homeless.append(
