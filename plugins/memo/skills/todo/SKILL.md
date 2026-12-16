@@ -66,7 +66,9 @@ exit 2, relay its message and stop: it names the command to run (`/todo init`,
   or `!` (action).
 - An answer: the user writes ` → <answer>` at the end of a `You` item, on its last
   line, right after its final period, question or exclamation mark, or its due date
-  (`- [ ] ? Keep it? Recommended: yes. → yes`). The item is answered:
+  (`- [ ] ? Keep it? Recommended: yes. → yes`). So a `You` item's last line ends with
+  one of them (`check` fails otherwise): write it so, and add a period to a line
+  without one before recording an answer. The item is answered:
   it waits for Claude, not the user, and `/debrief` no longer shows it. An arrow
   inside the text (`Settings → Users`, `foo() → bar`) is no answer.
 - `Now` holds one item at most.
@@ -144,9 +146,10 @@ Operations:
   first: a client's, a `#project` note the user writes with `/note reference`.
 - **projects init**: `todo.sh projects init [file]`. Refuses an existing file.
 - A project's line moves with its deliverables, the indented lines under it.
-- **projects pause / resume / finish**: only on the user's word. Pause moves the line
-  to `Paused`, with what it waits for; resume moves it back to `Active`, last unless
-  the user places it. Finish moves it to `Done`, its due date replaced by today's date
+- **projects pause / resume / finish / reopen**: only on the user's word. Pause moves
+  the line to `Paused`, with what it waits for; resume moves it back to `Active`, last
+  unless the user places it; reopen does the same from `Done`, its finishing date
+  dropped. Finish moves it to `Done`, its due date replaced by today's date
   in parentheses, its deliverables finished first (see below): `Done` holds none.
 - **deliverable finish**: `todo.sh projects tasks <tag> [file]` lists its open tasks in
   every `TODO.md` of the store; ask the user about each (done, moved, dropped), then
@@ -178,8 +181,7 @@ Run `projects check` after every edit.
   (`[x]`), or answers in the session. Act on it, then delete the item. Answered
   outside the project's session (`/triage`, `~/ops`; the file named with `@`): record
   it only, ` → <answer>` in the user's words at the end of the item's last line, as
-  Format says (a line ending without `.`, `?`, `!` or a due date gets a period first,
-  or the arrow is no answer), and act on nothing; the project's session acts on it.
+  Format says, and act on nothing; the project's session acts on it.
 - **Finish:** delete the item; if it was `Now`, move the first `Next` item up. Delete
   its detail file in `todo/` too, after moving any lasting content to the project's
   `README.md` or `ARCHITECTURE.md`. A linked note is left as it is.

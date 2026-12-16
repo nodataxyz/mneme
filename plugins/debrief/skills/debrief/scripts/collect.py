@@ -734,7 +734,7 @@ def collect_one_screen(session_id: str | None) -> list[str]:
             report = ProjectsReport(not_read("# Projects", error))
         lines += report.lines
         try:
-            lines += render_needs_you(waiting.result(), report.order, report.paused)
+            lines += render_needs_you(waiting.result(), report.order, report.hidden)
         except Exception as error:  # noqa: BLE001
             lines += not_read("# Needs you", error)
         risks = report.risks
@@ -757,11 +757,11 @@ def collect_needs_you() -> list[str]:
         waiting = pool.submit(read_waiting, None, set())
         try:
             report = projects.result()
-        except Exception:  # noqa: BLE001 - the order only: the items still come
+        except Exception:  # noqa: BLE001 - for the order only: the items still come
             report = ProjectsReport([])
         try:
             return render_needs_you(
-                waiting.result(), report.order, report.paused, shown=None
+                waiting.result(), report.order, report.hidden, shown=None
             )
         except Exception as error:  # noqa: BLE001 - said, not raised
             return not_read("# Needs you", error)

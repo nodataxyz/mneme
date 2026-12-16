@@ -130,23 +130,23 @@ def read_pull_request_groups(
 ) -> list[Group]:
     """The pull request groups, each pull request in the first that holds it."""
     approved = ["--draft=false", "--review", "approved", "--", "-base:staging"]
-    # (heading, what it waits for, gh search qualifiers or None when a setting it
-    # needs is missing)
-    searches: list[tuple[str, str, list[str] | None]] = [
+    # (its group, gh search qualifiers or None when a setting it needs is missing)
+    searches: list[tuple[Group, list[str] | None]] = [
         (
-            f"## Review requested from {login or 'you'}",
-            "review",
+            Group(f"## Review requested from {login or 'you'}", waits_for="review"),
             [*scope_qualifiers, "--draft=false", "--review-requested", login]
             if login
             else None,
         ),
         (
-            "## Approved, waiting for your merge",
-            "merge",
+            Group("## Approved, waiting for your merge", waits_for="merge"),
             [*scope_qualifiers, *approved],
         ),
         *(
-            (f"## {repository}, waiting for your go", "go", ["--repo", repository])
+            (
+                Group(f"## {repository}, waiting for your go", waits_for="go"),
+                ["--repo", repository],
+            )
             for repository in go_repositories
         ),
     ]
@@ -155,14 +155,12 @@ def read_pull_request_groups(
     with ThreadPoolExecutor(max_workers=len(searches)) as pool:
         started = [
             (
-                heading,
-                waits_for,
+                group,
                 None if query is None else pool.submit(search_pull_requests, *query),
             )
-            for heading, waits_for, query in searches
+            for group, query in searches
         ]
-        for heading, waits_for, search in started:
-            group = Group(heading, waits_for=waits_for)
+        for group, search in started:
             groups.append(group)
             if search is None:
                 group.note = "not set up: DEBRIEF_USER_LOGIN is not set"
@@ -370,36 +368,41 @@ def collect_waiting(waiting: Waiting) -> list[str]:
 def pull_request_items(group: Group) -> list[str]:
     """A group's items, "<text> · your <what it waits for> · <link>"; a repository's
     Dependabot pull requests as one, in the place of the first."""
-    waits = f" · your {group.waits_for}" if group.waits_for else ""
     dependabot: dict[str, list[Item]] = {}  # by repository, in order
-    lines: list[str | list[Item]] = []
+    lines: list[Item | list[Item]] = []
     for item in group.items:
         if DEPENDABOT not in item.author:
-            lines.append(f"{item.text}{waits} · {item.link}")
+            lines.append(item)
         elif item.repository in dependabot:
             dependabot[item.repository].append(item)
         else:
             lines.append(dependabot.setdefault(item.repository, [item]))
-    return [
-        line
-        if isinstance(line, str)
-        else f"{line[0].text}{waits} · {line[0].link}"
+    texts_and_links = [
+        (line.text, line.link)
+        if isinstance(line, Item)
+        else (line[0].text, line[0].link)
         if len(line) == 1
         else (
-            f"{line[0].repository}: {len(line)} Dependabot pull requests"
-            f" ({', '.join(f'#{item.number}' for item in line)}){waits}"
-            f" · https://github.com/{line[0].repository}/pulls/app%2Fdependabot"
+            (
+                f"{line[0].repository}: {len(line)} Dependabot pull requests"
+                f" ({', '.join(f'#{item.number}' for item in line)})"
+            ),
+            f"https://github.com/{line[0].repository}/pulls/app%2Fdependabot",
         )
         for line in lines
+    ]
+    return [
+        f"{text} · your {group.waits_for} · {link}" for text, link in texts_and_links
     ]
 
 
 def needs_you_items(
-    waiting: Waiting, order: list[str], paused: frozenset[str] = frozenset()
+    waiting: Waiting, order: list[str], hidden: frozenset[str]
 ) -> list[str]:
     """Every item, "<text> · <link>", in the one screen's order: pull requests by group,
     the open proposals, then the You items, questions first, the projects' in order
-    (<owner>/<name>), then the others', then the paused projects' (<paused>)."""
+    (<owner>/<name>), then the others', then the paused and done projects'
+    (<hidden>)."""
     items = [
         item for group in waiting.pull_requests for item in pull_request_items(group)
     ]
@@ -411,7 +414,7 @@ def needs_you_items(
         key=lambda group: (rank.get(group.project, len(rank)), group.project),
     )
     you_items = sorted(  # stable: the files' order within each rank
-        ((group.project in paused, item) for group in files for item in group.items),
+        ((group.project in hidden, item) for group in files for item in group.items),
         key=lambda pair: (pair[0], not pair[1].text.startswith("?")),
     )
     items += [f"{item.text} · {shorten_home(item.link)}" for _, item in you_items]
@@ -421,12 +424,12 @@ def needs_you_items(
 def render_needs_you(
     waiting: Waiting,
     order: list[str],
-    paused: frozenset[str] = frozenset(),
+    hidden: frozenset[str],
     shown: int | None = NEEDS_YOU_SHOWN,
 ) -> list[str]:
     """Needs you: the first <shown> items (None: all), the count left out, then one
     line naming the groups not set up, not read or incomplete."""
-    items = needs_you_items(waiting, order, paused)
+    items = needs_you_items(waiting, order, hidden)
     lines = ["# Needs you"]
     lines += [f"{number}. {item}" for number, item in enumerate(items[:shown], 1)]
     if shown is not None and len(items) > shown:

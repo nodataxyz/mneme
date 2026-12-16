@@ -75,10 +75,6 @@ TASK_TAG = re.compile(r"^(?:[?!] )?\[([a-z0-9-]+)\] ")
 CHANGED_ITEM = re.compile(r"^([-+])- \[[ xX]\] (.+)$")
 # A store's notebooks' TODO.md files, as a git pathspec (a bare `*` crosses `/`).
 STORE_TODO_PATHSPEC = f":(glob){STORE_TODO_FILES}"
-# Printed by git log before each commit's diff (a record separator: never in a diff),
-# given to git as its %x escape: git rejects a format of control characters.
-COMMIT_SEPARATOR = "\x1e"
-COMMIT_SEPARATOR_FORMAT = "--format=%x1e"
 HIDDEN_SECTIONS = ("Paused", "Done")
 # A workflow run's conclusions that mean it failed (not success, skipped, neutral,
 # cancelled, or waiting for an approval).
@@ -290,15 +286,15 @@ def read_deleted_tasks(store: Path, since: datetime) -> dict[str, set[str]]:
         "--no-renames",
         "--patch",
         "--unified=0",
-        COMMIT_SEPARATOR_FORMAT,
+        "--format=%x1e",  # a record separator before each commit's diff
         "--",
         pathspec,
     )
     uncommitted = git(
         store, "diff", "HEAD", "--no-renames", "--unified=0", "--", pathspec
     )
-    deleted_as: dict[str, str | None] = {}  # key: its tag when deleted, else None
-    for change in [*log.split(COMMIT_SEPARATOR), uncommitted]:
+    deleted: dict[str, str] = {}  # key: its tag when deleted
+    for change in [*log.split("\x1e"), uncommitted]:
         removed: dict[str, str] = {}
         added: set[str] = set()
         for line in change.splitlines():
@@ -309,12 +305,12 @@ def read_deleted_tasks(store: Path, since: datetime) -> dict[str, set[str]]:
                 added.add(key)
             elif tag := TASK_TAG.match(item[2]):
                 removed[key] = tag[1]
-        deleted_as.update(removed)
-        deleted_as.update(dict.fromkeys(added))
+        deleted.update(removed)
+        for key in added:
+            deleted.pop(key, None)
     done: dict[str, set[str]] = {}
-    for key, tag in deleted_as.items():
-        if tag:
-            done.setdefault(tag, set()).add(key)
+    for key, tag in deleted.items():
+        done.setdefault(tag, set()).add(key)
     return done
 
 
@@ -474,12 +470,12 @@ def describe(project: Project, today: date) -> list[str]:
         return [f"- {name}{goal} · no milestone: `/milestone {project.name}`"]
     lines = []
     for deliverable in project.deliverables:
-        if not deliverable.open_tasks:  # finished, or never scoped
-            tasks = f"no open task: `/milestone {project.name}`"
-        elif deliverable.on_user:
-            tasks = f"{count(deliverable.open_tasks, 'open task')} ({deliverable.on_user} on you)"
-        else:
-            tasks = count(deliverable.open_tasks, "open task")
+        on_user = f" ({deliverable.on_user} on you)" if deliverable.on_user else ""
+        tasks = (
+            f"{count(deliverable.open_tasks, 'open task')}{on_user}"
+            if deliverable.open_tasks
+            else f"no open task: `/milestone {project.name}`"  # finished, or not scoped
+        )
         lines.append(
             f"- {name} › {deliverable.tag}: {deliverable.outcome}"
             f" · {format_due(deliverable.due, today)} · {tasks}"
@@ -528,7 +524,7 @@ class ProjectsReport:
     lines: list[str]
     risks: list[str] = field(default_factory=list)
     order: list[str] = field(default_factory=list)
-    paused: frozenset[str] = frozenset()
+    hidden: frozenset[str] = frozenset()
 
 
 def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
@@ -574,7 +570,7 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
             f"{project.owner}/{project.name}"
         )
     risks += [f"CI not read for {', '.join(n)}: {why}" for why, n in reasons.items()]
-    paused = frozenset(
+    hidden = frozenset(
         f"{p.owner}/{p.name}" for p in every if p.section in HIDDEN_SECTIONS
     )
-    return ProjectsReport(lines, [f"- {risk}" for risk in risks], order, paused)
+    return ProjectsReport(lines, [f"- {risk}" for risk in risks], order, hidden)

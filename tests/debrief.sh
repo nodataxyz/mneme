@@ -151,8 +151,8 @@ todo_files = [
     todo("o/first", "! First action", "? First question"),
 ]
 waiting = Waiting(pull_requests=pull_requests, todo_files=todo_files, proposals="1 open (global 1)")
-order, paused = ["o/first"], frozenset({"o/paused"})
-lines = render_needs_you(waiting, order, paused)
+order, hidden = ["o/first"], frozenset({"o/paused"})
+lines = render_needs_you(waiting, order, hidden)
 assert lines[1:7] == [
     "1. o/a#1 Fix · your review · u1",
     "2. o/b: 2 Dependabot pull requests (#2, #4) · your review · https://github.com/o/b/pulls/app%2Fdependabot",
@@ -161,8 +161,8 @@ assert lines[1:7] == [
     "5. Knowledge proposals: 1 open (global 1) · `/knowledge dream [owner]`",
     "… and 4 more: `/debrief detail`",
 ], lines
-assert render_needs_you(Waiting(), [])[1:] == ["Nothing waits on you."]
-every = render_needs_you(waiting, order, paused, shown=None)  # collect.py needs-you
+assert render_needs_you(Waiting(), [], frozenset())[1:] == ["Nothing waits on you."]
+every = render_needs_you(waiting, order, hidden, shown=None)  # collect.py needs-you
 assert every[1:6] == lines[1:6] and every[6:] == [  # the paused projects items last
     "6. ? First question · p", "7. ? Quiet question · p", "8. ! First action · p",
     "9. ? Paused question · p",
