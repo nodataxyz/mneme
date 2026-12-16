@@ -44,7 +44,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from health import DREAM_COMMAND, describe_open_proposals, run_command
-from repositories import STORE_MARKER, shorten_home
+from repositories import STORE_MARKER, local_notebooks, shorten_home
 
 # An owner's notebook stores, as folio finds them: ~/<host>/<owner>/notebooks beside
 # the clones, ~/notes/<owner>/notebooks in its layout by role; folio marks each one.
@@ -274,17 +274,27 @@ def no_store(owner: str) -> str:
 
 
 def read_store_groups(owners: list[str]) -> list[Group]:
-    """The questions and actions of every managed TODO.md in the owners' notebook stores."""
+    """The questions and actions of every managed TODO.md in the owners' notebook stores
+    and in their clones' local notebooks."""
     groups = []
     for owner in owners:
         stores = find_stores(owner)
         if not stores:
             groups.append(Group("", note=no_store(owner)))
-        for store in stores:
-            for todo_file in sorted(store.glob(STORE_TODO_FILES)):
-                label = f"{owner}/{todo_file.parent.name}"
-                if group := read_user_group(label, todo_file):
-                    groups.append(group)
+        todo_files = [
+            (todo_file.parent.name, todo_file)
+            for store in stores
+            for todo_file in sorted(store.glob(STORE_TODO_FILES))
+        ]
+        in_stores = {name for name, _ in todo_files}
+        todo_files += [
+            (name, notebook / "TODO.md")
+            for name, notebook in local_notebooks(owner).items()
+            if name not in in_stores
+        ]
+        for name, todo_file in todo_files:
+            if group := read_user_group(f"{owner}/{name}", todo_file):
+                groups.append(group)
     return groups
 
 

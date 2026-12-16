@@ -13,6 +13,8 @@ CLONE_PATTERNS = ("src/*/{owner}/{name}", "*/{owner}/{name}")
 COMMIT_REFS = ("--exclude=refs/stash", "--all")
 # folio's marker of a notebook store (a git clone too, but no repository's).
 STORE_MARKER = ".folio"
+NOTEBOOK_MARKER = ".notebook"  # folio's marker of a notebook
+LOCAL_NOTEBOOK = "notes"  # a folder's own notebook, folio's `init --local`
 GITHUB_REMOTE = re.compile(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$")
 
 
@@ -58,6 +60,16 @@ def clones_named(owner: str, name: str) -> list[Path]:
         for path in Path.home().glob(pattern.format(owner=owner, name=name))
     }
     return sorted(path for path in candidates if is_clone(path))
+
+
+def local_notebooks(owner: str) -> dict[str, Path]:
+    """The local notebooks of <owner>'s clones (folio's `init --local`: a project
+    keeping its notebook in its private repository), by the clone's name."""
+    return {
+        clone.name: clone / LOCAL_NOTEBOOK
+        for clone in clones_named(owner, "*")
+        if (clone / LOCAL_NOTEBOOK / NOTEBOOK_MARKER).exists()
+    }
 
 
 def shorten_home(path: str) -> str:

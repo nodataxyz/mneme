@@ -185,6 +185,16 @@ is_project_note() {
   return 1
 }
 
+# True when a clone of owner $1 named $2 keeps its own notebook (folio's init --local:
+# <clone>/notes), in either layout (~/src/<host>/<owner>/<name>, ~/<host>/<owner>/<name>).
+has_local_notebook() {
+  local marker
+  for marker in "$HOME"/src/*/"$1"/"$2"/notes/"$NOTEBOOK_MARKER" "$HOME"/*/"$1"/"$2"/notes/"$NOTEBOOK_MARKER"; do
+    [[ -e $marker ]] && return 0
+  done
+  return 1
+}
+
 # Prints <heading> then each further argument indented, when there is any.
 print_list() {
   local heading="$1"
@@ -330,7 +340,8 @@ check_projects() {
       listed[$name]=$line_number
       # A done project's home may be gone: only the others need one.
       if [[ $section != Done && ! -e $store/$name/$NOTEBOOK_MARKER ]] &&
-        ! { [[ -f $store/$name.md ]] && is_project_note "$store/$name.md"; }; then
+        ! { [[ -f $store/$name.md ]] && is_project_note "$store/$name.md"; } &&
+        ! has_local_notebook "$(basename "$(dirname "$store")")" "$name"; then
         without_home+=("$line_number: $name")
       fi
     fi

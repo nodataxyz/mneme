@@ -379,6 +379,11 @@ them on purpose, never through a search of the project.
 <folder>/notes/               any other folder's notebook, local and unsynced
 ```
 
+A private repository may keep its project's notebook itself (`folio init --local` in
+its clone, while the store holds none for it): `<clone>/notes/`, versioned by the
+repository with the notes beside it. mneme reads it like a store's notebook: debrief's
+Projects and Needs you, `PROJECTS.md`'s homes, the name trigger.
+
 - **Notebook**: the current folder's, as `folio --dir` prints it: a clone's in
   its owner's store, else the nearest `notes/`. There is no global notebook: a
   folder gets one with `folio init` (or `/todo init`, `/note`), elsewhere the

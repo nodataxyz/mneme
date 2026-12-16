@@ -189,6 +189,14 @@ check "projects: project without notebook" contains $'Neither a notebook nor a #
 check "projects: a note not tagged #project is no home" contains "  9: client-y" "$output"
 check "projects: a note is a project's home" lacks "client-x" "$output"
 check "projects: an unlisted notebook is fine" lacks "unlisted" "$output"
+mkdir -p "$work/home/src/GitHub/$(basename "$(dirname "$store")")/docsrepo/notes"
+touch "$work/home/src/GitHub/$(basename "$(dirname "$store")")/docsrepo/notes/.notebook"
+printf '%s\n' '<!-- managed by /todo -->' '# Projects' '' '## Active' '- docsrepo' >"$work/local.md"
+cp "$work/local.md" "$store/PROJECTS.md.local"
+mv "$store/PROJECTS.md" "$store/PROJECTS.md.kept" && mv "$store/PROJECTS.md.local" "$store/PROJECTS.md"
+status=0; output=$(HOME=$work/home "$TODO_SCRIPT" projects check "$store/PROJECTS.md" 2>&1) || status=$?
+check "projects: a clone's local notebook is a home" lacks "docsrepo" "$output"
+mv "$store/PROJECTS.md.kept" "$store/PROJECTS.md"
 printf '%s\n' '<!-- managed by /todo -->' '# Projects' '' '## Active' '- alpha' '- beta: due 2020-01' \
   >"$work/goal-less.md"
 mkdir -p "$work/goal-less-store/alpha" "$work/goal-less-store/beta"
@@ -306,7 +314,9 @@ done
 acme=$trigger_home/notes/acme/notebooks
 mkdir -p "$acme/finn" "$acme/library" "$trigger_home/notes/client/notebooks/secret-project" \
   "$trigger_home/ops" "$trigger_home/src/GitHub/acme/library" "$trigger_home/src/GitHub/other/tool" \
-  "$trigger_home/src/GitHub/acme/relay-console/.git" "$trigger_home/GitHub/acme/finn/.git"
+  "$trigger_home/src/GitHub/acme/relay-console/.git" "$trigger_home/GitHub/acme/finn/.git" \
+  "$trigger_home/src/GitHub/acme/docsrepo/.git" "$trigger_home/src/GitHub/acme/docsrepo/notes"
+touch "$trigger_home/src/GitHub/acme/docsrepo/notes/.notebook"
 touch "$acme/finn/.notebook" "$acme/finn/TODO.md" "$acme/library/.notebook" \
   "$trigger_home/notes/client/notebooks/secret-project/.notebook"
 printf '# Library\n\naliases: the desk, card index\n' >"$acme/library/index.md"
@@ -346,6 +356,9 @@ check "trigger: the agent's own notes in every session" contains "- machine: age
 trigger s4 src/GitHub/other/tool "About client-x and finn."
 check "trigger: a clone of an owner with no store matches its own only" \
   exits "" "$output"
+trigger s7 ops "What is left in docsrepo?"
+check "trigger: a clone's local notebook" contains \
+  "- docsrepo: a acme project, its notebook ~/src/GitHub/acme/docsrepo/notes" "$output"
 trigger s5 ops "finn, library, tailnet, client-x and machine."
 check "trigger: at most three pointers" exits 3 "$(jq -r .hookSpecificOutput.additionalContext <<<"$output" | grep -c '^- ')"
 check "trigger: the JSON Claude Code reads" contains '"hookEventName": "UserPromptSubmit"' "$output"

@@ -46,6 +46,13 @@ cat >"$store/project/TODO.md" <<'TODO'
 - [ ] The agent's own item.
 TODO
 printf '\377\376 not UTF-8\n' >"$store/binary/TODO.md"
+# A private repository keeping its own notebook (folio's init --local: <clone>/notes).
+docs_repo=$HOME/src/GitHub/nodataxyz/docsrepo
+mkdir -p "$docs_repo/notes"
+git init -q "$docs_repo"
+touch "$docs_repo/notes/.notebook"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Upkeep' \
+  '- [ ] ? A question in a repository'"'"'s own notebook?' >"$docs_repo/notes/TODO.md"
 cat >"$store/unmanaged/TODO.md" <<'TODO'
 # TODO
 
@@ -114,11 +121,11 @@ check "one screen: dated title" contains "# Debrief, $(hostname), now ($(date +%
 # Signed out: the pull requests are not read; the proposals, then the questions and actions,
 # questions first, answered and ticked ones left out.
 check "needs you: proposals as one item, then the questions and actions, questions first" contains \
-  $'# Needs you\n1. Knowledge proposals: 2 open (global 1, nodataxyz 1) · `/knowledge dream [owner]`\n2. ? A question for the user, folded onto one line. Recommended: yes. · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n3. ! An action'
+  $'# Needs you\n1. Knowledge proposals: 2 open (global 1, nodataxyz 1) · `/knowledge dream [owner]`\n2. ? A question in a repository\'s own notebook? · ~/src/GitHub/nodataxyz/docsrepo/notes/TODO.md\n3. ? A question for the user, folded onto one line. Recommended: yes. · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n4. ! An action'
 check "needs you: groups not read, one line" contains $'\n- not read: '
 output=$(signed_out "$COLLECT" needs-you 2>&1) && code=0 || code=$?
 check "needs-you: exit 0, Needs you only, numbered as on the one screen" test "$code" -eq 0 -a \
-  "$(sections)" = "# Needs you" -a "$(grep -c '^[0-9]*\. ' <<<"$output")" -eq 4
+  "$(sections)" = "# Needs you" -a "$(grep -c '^[0-9]*\. ' <<<"$output")" -eq 5
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "at risk: health's problems" contains "- backup: last success 3 d ago, see ~/.cache/memex/log/run.log"
 check "at risk: folio check's findings by kind" \
@@ -180,6 +187,7 @@ check "a period on the machine gives the detail: only Done reads it" \
 
 # Waiting on you
 check "managed notebook listed" contains "### nodataxyz/project · $store/project/TODO.md"
+check "a clone's local notebook listed" contains "### nodataxyz/docsrepo · $docs_repo/notes/TODO.md"
 check "questions before actions" contains $'- ? A question for the user, folded onto one line. Recommended: yes.\n- ! An action only the user can do.'
 check "ticked item left out" lacks "ticked"
 check "answered item left out" lacks "A question the user answered"

@@ -31,6 +31,7 @@ from pathlib import Path
 
 STORE_MARKER = ".folio"  # folio's marker of a notebook store
 NOTEBOOK_MARKER = ".notebook"  # and of a notebook
+LOCAL_NOTEBOOK = "notes"  # a folder's own notebook (folio's `init --local`)
 STORE_FOLDER = "notebooks"  # a store: ~/<host or notes>/<owner>/notebooks
 PROJECTS_FILE = "PROJECTS.md"
 INDEX_FILE = "index.md"
@@ -103,6 +104,9 @@ def index_store(owner: str, store: Path) -> dict[str, Target]:
         target = names.setdefault(clone.name.lower(), Target(owner, clone.name))
         if target.note is None and target.clone is None:
             target.clone = clone
+            local = clone / LOCAL_NOTEBOOK  # folio's `init --local`, in the repository
+            if target.notebook is None and (local / NOTEBOOK_MARKER).exists():
+                target.notebook = local
     return {**aliases, **names}
 
 

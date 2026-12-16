@@ -40,7 +40,13 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from health import run_command
-from repositories import COMMIT_REFS, GITHUB_REMOTE, clones_named, shorten_home
+from repositories import (
+    COMMIT_REFS,
+    GITHUB_REMOTE,
+    clones_named,
+    local_notebooks,
+    shorten_home,
+)
 from transcripts import latest_work
 from waiting import (
     STORE_TODO_FILES,
@@ -171,11 +177,14 @@ def is_project_note(note: Path) -> bool:
 
 
 def find_projects(owner: str, store: Path) -> dict[str, Project]:
-    """The store's notebooks and #project notes, by name."""
+    """The store's notebooks and #project notes, and the local notebooks of the owner's
+    clones, by name."""
     projects: dict[str, Project] = {}
     for marker in sorted(store.glob(f"*/{NOTEBOOK_MARKER}")):
         name = marker.parent.name
         projects[name] = Project(owner, name, marker.parent, find_clone(owner, name))
+    for name, notebook in local_notebooks(owner).items():
+        projects.setdefault(name, Project(owner, name, notebook, notebook.parent))
     for note in sorted(store.glob("*.md")):
         if note.name == PROJECTS_FILE or note.stem in projects:
             continue
@@ -220,12 +229,15 @@ def read_items(store: Path, projects: dict[str, Project], today: date) -> list[s
     """Read each project's goals from its notebook's TODO.md, with their open tasks;
     return the past-due items."""
     past_due = []
-    for todo_file in sorted(store.glob(STORE_TODO_FILES)):
+    by_file = {project.home / "TODO.md": project for project in projects.values()}
+    todo_files = sorted(store.glob(STORE_TODO_FILES))
+    todo_files += [file for file in by_file if not file.is_relative_to(store)]
+    for todo_file in todo_files:
         try:
             headings, items = read_todo(todo_file)
         except (OSError, UnicodeDecodeError):
             continue  # the Waiting on you section reports it
-        project = projects.get(todo_file.parent.name)
+        project = by_file.get(todo_file)
         # Former format: every heading one of its sections (a goal may be named so).
         is_old = bool(headings) and set(headings) <= OLD_TODO_SECTIONS
         goals = {
