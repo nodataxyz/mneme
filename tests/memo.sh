@@ -305,7 +305,8 @@ for owner in acme client agent; do
 done
 acme=$trigger_home/notes/acme/notebooks
 mkdir -p "$acme/finn" "$acme/library" "$trigger_home/notes/client/notebooks/secret-project" \
-  "$trigger_home/ops" "$trigger_home/src/GitHub/acme/library" "$trigger_home/src/GitHub/other/tool"
+  "$trigger_home/ops" "$trigger_home/src/GitHub/acme/library" "$trigger_home/src/GitHub/other/tool" \
+  "$trigger_home/src/GitHub/acme/relay-console/.git" "$trigger_home/GitHub/acme/finn/.git"
 touch "$acme/finn/.notebook" "$acme/finn/TODO.md" "$acme/library/.notebook" \
   "$trigger_home/notes/client/notebooks/secret-project/.notebook"
 printf '# Library\n\naliases: the desk, card index\n' >"$acme/library/index.md"
@@ -322,6 +323,13 @@ trigger() {
 trigger s1 ops "Relay finn, please."
 check "trigger: a project named, from ~/ops" contains \
   "- finn: a acme project, its notebook ~/notes/acme/notebooks/finn (start with ~/notes/acme/notebooks/finn/TODO.md)" "$output"
+check "trigger: a project's clone beside its notebook" contains \
+  "; its clone ~/GitHub/acme/finn (README.md)" "$output"
+trigger s6 ops "Brief it through relay, please."
+check "trigger: a word matches the names it starts before a hyphen" contains \
+  "- relay-console: a acme project, its clone ~/src/GitHub/acme/relay-console (README.md)" "$output"
+trigger s6 ops "And relay-console itself?"
+check "trigger: a prefix match counts as seen" exits "" "$output"
 trigger s1 ops "And finn again?"
 check "trigger: once per session" exits "" "$output"
 trigger s1 ops "Is the VPN up for the desk?"

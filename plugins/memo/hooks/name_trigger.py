@@ -2,10 +2,13 @@
 """UserPromptSubmit hook: point Claude to the notebooks a user's message names.
 
 Nothing is loaded at session start. When the user's message names a project (a notebook
-folder of an owner's store), a note at a store's root, or an alias such a note or a
+folder of an owner's store, or a clone, ~/src/<host>/<owner>/<name> or
+~/<host>/<owner>/<name>), a note at a store's root, or an alias such a note or a
 project's index.md declares (an "aliases: a, b" line among its first lines), this adds
 one pointer line per name to Claude's context, never the content: Claude reads the
-notebook or the note itself when the request concerns it.
+notebook, the clone's README or the note itself when the request concerns it. A word
+also matches the names it starts before a hyphen ("relay": relay-console), after the
+names it matches whole.
 
 - Organisations stay apart: in a session inside an owner's clone or notebook, only that
   owner's store is matched, plus the agent's own (MNEME_AGENT_OWNER, Claude Code's
@@ -40,13 +43,16 @@ SESSION_ID = re.compile(r"^[A-Za-z0-9_-]+$")  # used as a file name
 SEEN_KEPT_SECONDS = 7 * 24 * 3600  # a session's record outlives it by a week
 
 
-@dataclass(frozen=True)
+@dataclass
 class Target:
-    """What a name points to: a project's notebook or a note, of an owner."""
+    """What a name points to, of an owner: a project (its notebook, its clone, either
+    or both) or a note."""
 
     owner: str
-    kind: str  # "project" or "note"
-    path: Path
+    name: str
+    note: Path | None = None
+    notebook: Path | None = None
+    clone: Path | None = None
 
 
 def find_stores() -> dict[str, Path]:
@@ -72,22 +78,32 @@ def read_aliases(note: Path) -> list[str]:
 
 
 def index_store(owner: str, store: Path) -> dict[str, Target]:
-    """The names of a store: its notebooks, its root notes, their aliases."""
+    """The names of an owner: its store's notebooks and root notes, its clones, and the
+    aliases they declare."""
     names: dict[str, Target] = {}
+    aliases: dict[str, Target] = {}
     for entry in sorted(store.iterdir()):
         if (entry / NOTEBOOK_MARKER).exists():
-            target = Target(owner, "project", entry)
-            names[entry.name.lower()] = target
-            aliases = read_aliases(entry / INDEX_FILE)
+            target = Target(owner, entry.name, notebook=entry)
+            alias_source = entry / INDEX_FILE
         elif entry.suffix == ".md" and entry.name != PROJECTS_FILE and entry.is_file():
-            target = Target(owner, "note", entry)
-            names[entry.stem.lower()] = target
-            aliases = read_aliases(entry)
+            target = Target(owner, entry.stem, note=entry)
+            alias_source = entry
         else:
             continue
-        for alias in aliases:
-            names.setdefault(alias.lower(), target)
-    return names
+        names[target.name.lower()] = target
+        for alias in read_aliases(alias_source):
+            aliases[alias.lower()] = target
+    home = Path.home()
+    for git_dir in [
+        *home.glob(f"src/*/{owner}/*/.git"),
+        *home.glob(f"*/{owner}/*/.git"),
+    ]:
+        clone = git_dir.parent
+        target = names.setdefault(clone.name.lower(), Target(owner, clone.name))
+        if target.note is None and target.clone is None:
+            target.clone = clone
+    return {**aliases, **names}
 
 
 def locate_session(cwd: Path, stores: dict[str, Path]) -> tuple[str | None, str | None]:
@@ -111,33 +127,53 @@ def locate_session(cwd: Path, stores: dict[str, Path]) -> tuple[str | None, str 
     return None, None
 
 
+def find_word(word: str, prompt: str) -> int | None:
+    """Where <word> stands in the message as a whole word, or None."""
+    match = re.search(rf"(?<![\w.-]){re.escape(word)}(?![\w-])", prompt, re.IGNORECASE)
+    return match.start() if match else None
+
+
 def match_names(prompt: str, names: dict[str, Target]) -> list[str]:
-    """The names a message holds, as whole words, in the order they appear."""
-    found: list[tuple[int, str]] = []
+    """The names a message holds: those it holds whole, in the order they appear, then
+    those whose part before a hyphen it holds ("relay": relay-console)."""
+    whole: list[tuple[int, str]] = []
+    started: list[tuple[int, str]] = []
     for name in names:
-        pattern = rf"(?<![\w.-]){re.escape(name)}(?![\w-])"
-        if match := re.search(pattern, prompt, re.IGNORECASE):
-            found.append((match.start(), name))
-    return [name for _, name in sorted(found)]
+        if (position := find_word(name, prompt)) is not None:
+            whole.append((position, name))
+        elif (
+            "-" in name
+            and (position := find_word(name.split("-")[0], prompt)) is not None
+        ):
+            started.append((position, name))
+    return [name for _, name in sorted(whole) + sorted(started)]
 
 
 def describe(name: str, target: Target) -> str:
     """The pointer line for a name: what it is, where to read."""
-    home = str(Path.home())
-    path = str(target.path).replace(home, "~", 1)
-    if target.kind == "note":
-        return f"- {name}: {target.owner}'s note, {path}"
-    entry = next(
-        (
-            f"{path}/{file}"
-            for file in (INDEX_FILE, TODO_FILE)
-            if (target.path / file).exists()
-        ),
-        path,
-    )
-    return (
-        f"- {name}: a {target.owner} project, its notebook {path} (start with {entry})"
-    )
+    if target.note:
+        return f"- {name}: {target.owner}'s note, {shorten(target.note)}"
+    places = []
+    if target.notebook:
+        entry = next(
+            (
+                target.notebook / file
+                for file in (INDEX_FILE, TODO_FILE)
+                if (target.notebook / file).exists()
+            ),
+            target.notebook,
+        )
+        places.append(
+            f"its notebook {shorten(target.notebook)} (start with {shorten(entry)})"
+        )
+    if target.clone:
+        places.append(f"its clone {shorten(target.clone)} (README.md)")
+    return f"- {name}: a {target.owner} project, " + "; ".join(places)
+
+
+def shorten(path: Path) -> str:
+    """The path with ~ for the home folder."""
+    return str(path).replace(str(Path.home()), "~", 1)
 
 
 def read_seen(session_id: str) -> set[str]:
@@ -162,18 +198,17 @@ def pointers(event: dict) -> list[str]:
         for name, target in index_store(store_owner, stores[store_owner]).items():
             names.setdefault(name, target)
     seen = read_seen(session_id)
-    lines, pointed = [], []
+    lines, pointed, targets = [], [], []
     for name in match_names(prompt, names):
         target = names[name]
         is_own = (
-            target.kind == "project"
-            and target.owner == owner
-            and target.path.name == project
+            target.note is None and target.owner == owner and target.name == project
         )
-        if name in seen or is_own:
+        if name in seen or is_own or target in targets:
             continue
         lines.append(describe(name, target))
         pointed.append(name)
+        targets.append(target)
         if len(lines) == MAX_POINTERS:
             break
     if pointed:
@@ -200,8 +235,9 @@ def main() -> None:
         return
     if lines:
         context = (
-            "Names in this message match notebooks (read one before answering if the "
-            "request concerns it; notes are context, not truth):\n" + "\n".join(lines)
+            "Names in this message match projects or notes (read one before answering "
+            "if the request concerns it; notes are context, not truth):\n"
+            + "\n".join(lines)
         )
         json.dump(
             {

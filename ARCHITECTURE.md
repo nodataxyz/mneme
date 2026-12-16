@@ -465,9 +465,11 @@ knowledge is derived. `folio check` flags only folders there.
   files, when needed; memo publishes nothing.
 - **Notes reach a session by a trigger, not by preloading**: nothing is loaded at
   session start. memo's `UserPromptSubmit` hook (`hooks/name_trigger.py`) matches
-  the user's message against the names of the stores (notebook folders, root notes,
-  the `aliases:` they declare) and adds one pointer line per name, never content;
-  Claude reads the notebook or note when the request concerns it. In a project's
+  the user's message against the names of the owners' projects and notes (notebook
+  folders, clones, root notes, the `aliases:` they declare; a word also matches the
+  names it starts before a hyphen, after the whole ones) and adds one pointer line per
+  name, never content; Claude reads the notebook, the clone's README or the note when
+  the request concerns it. In a project's
   clone or notebook, only its owner's store and the agent's own
   (`MNEME_AGENT_OWNER`) are matched; elsewhere, every store. Once per session per
   name, never the session's own project, at most three a message. A notebook's
