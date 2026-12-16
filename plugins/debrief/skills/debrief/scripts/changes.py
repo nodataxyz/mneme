@@ -93,7 +93,7 @@ def find_commit_before(repository: Path, moment: datetime) -> str:
 def read_at(repository: Path, commit: str, path: str) -> str:
     """The file's text at commit; "" when it did not exist there."""
     is_ok, output, _ = run_command(
-        ["git", "-C", str(repository), "show", f"{commit}:{path}"]
+        ["git", "-C", str(repository), "show", f"{commit}:./{path}"]  # as diff reads it
     )
     return output if is_ok else ""
 
