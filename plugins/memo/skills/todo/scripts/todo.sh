@@ -25,9 +25,7 @@ readonly MANAGED_MARKER="<!-- managed by /todo -->"
 readonly TODO_TITLE="# TODO"
 # A TODO.md's headings: one per goal, in any order, then the project's other tasks.
 readonly UPKEEP=Upkeep
-# The sections of the former format, read until the file is converted (/todo goals).
-readonly OLD_TODO_SECTIONS=(You Now Next Later)
-# A goal's heading: "## <name>", then optionally " · [[<note>]]" and " due <date>".
+# A goal's heading: "## <name>" (its note link and due date, if any, part of it).
 readonly GOAL_PATTERN='^## ([^[:space:]].*[^[:space:]]|[^[:space:]])$'
 readonly PROJECTS_TITLE="# Projects"
 readonly PROJECTS_SECTIONS=(Active Paused Done)
@@ -206,16 +204,11 @@ finish_check() {
 }
 
 # Checks a TODO.md; prints each error with its line number, then ticked, answered and
-# past-due items and goals. A file in the former format (You / Now / Next / Later) is
-# listed as such, never failed: it stays read until converted (/todo goals).
+# past-due items and goals.
 check_todo() {
   checked_file="$1"
   require_managed "$checked_file" "/todo init"
   check_title "$TODO_TITLE"
-  if grep -qxE "## ($(IFS='|'; echo "${OLD_TODO_SECTIONS[*]}"))" "$checked_file"; then
-    echo "$checked_file: former format (You / Now / Next / Later): convert it with /todo goals"
-    return
-  fi
   local line_number=0 is_after_item=false line text goal
   local ticked_items=() answered_items=() past_due_items=() past_due_goals=()
   local -A goals=()
@@ -309,14 +302,14 @@ check_projects() {
     case $line in
       "") ;;
       [[:space:]]*)
-        report_error "$line_number" "an indented line (a deliverable): a project's goals are in its TODO.md now"
+        report_error "$line_number" 'expected "## <Section>", a project or a blank line'
         ;;
       "## "*) enter_section "$line_number" "${line#"## "}" "${PROJECTS_SECTIONS[@]}" ;;
       "- "*)
         if [[ -z $section ]]; then
           report_error "$line_number" "project before any section"
         elif [[ ! $line =~ ^-\ ($NAME)(:\ (.+))?$ ]]; then
-          report_error "$line_number" 'expected "- <name>" or "- <name>: <goal>"'
+          report_error "$line_number" 'expected "- <name>" or "- <name>: <purpose>"'
         else
           name=${BASH_REMATCH[1]}
           # A paused or done project's date is checked, not listed.
@@ -341,7 +334,6 @@ check_projects() {
       fi
     fi
   done <"$checked_file"
-
 
   print_list "Past due:" "${past_due_projects[@]}"
   print_list "Neither a notebook nor a #project note in $store:" "${without_home[@]}"

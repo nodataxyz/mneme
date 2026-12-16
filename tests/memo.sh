@@ -136,11 +136,11 @@ check "todo: impossible date is an error" contains "5: not a date: due 2026-02-3
 check "todo: impossible month is an error" contains "6: not a date: due 2026-13" "$output"
 check "todo: impossible date exits 1" exits 1 "$status"
 
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## You' '- [ ] ? Old.' '## Now' \
-  '- [ ] A second line under a section of the former format' >"$work/TODO.md"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## You' '- [ ] ? Old, answered. → yes' \
+  '## Now' '- [ ] Under a section of the former format.' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
-check "todo: the former format is listed, never failed" exits 0 "$status"
-check "todo: the former format names its conversion" contains "convert it with /todo goals" "$output"
+check "todo: the former format reads as goals: it passes" exits 0 "$status"
+check "todo: the former format is checked too" contains $'Answered, to act on and delete:\n  5: ? Old' "$output"
 
 rm "$work/TODO.md"
 run_todo init "$work/TODO.md"
@@ -215,10 +215,9 @@ run_todo projects check "$store/PROJECTS.md"
 check "projects: errors exit 1" exits 1 "$status"
 check "projects: section order" contains ':8: section "Active" out of order' "$output"
 check "projects: a numbered line is no project" contains ':9: expected "## <Section>", a project' "$output"
-check "projects: malformed bullet" contains ':13: expected "- <name>" or "- <name>: <goal>"' "$output"
+check "projects: malformed bullet" contains ':13: expected "- <name>" or "- <name>: <purpose>"' "$output"
 check "projects: duplicate name" contains ":14: alpha already listed on line 6" "$output"
-check "projects: no indented lines: goals are in TODO.md" contains \
-  ":15: an indented line (a deliverable): a project's goals are in its TODO.md now" "$output"
+check "projects: no indented lines" contains ':15: expected "## <Section>", a project' "$output"
 check "projects: item before any section" contains ":3: project before any section" "$output"
 
 # A paused project's date is checked, not listed; a done project needs no home. In a

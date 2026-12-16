@@ -406,11 +406,9 @@ history keeps it. A local `notes/` has neither sync nor history.
 
 A project's work per notebook in `<notebook>/TODO.md`, grouped into **goals**: a
 functionality for the project's user, made of tasks, several open at once in no
-order; a heading each (`## <goal>`, optionally ` · [[<note>]]` and a due date), its
-tasks under it in order, `## Upkeep` last for the rest. What waits on the user is a
-task starting `?` (a question) or `!` (an action), under its goal. Done tasks are
-deleted; the store's history records them. The former format (`You`, `Now`, `Next`,
-`Later`) is still read until converted.
+order; `Upkeep` last for the rest; `?` and `!` mark what waits on the user. The
+syntax: `todo`'s `SKILL.md`. Done tasks are deleted; the store's history records
+them.
 
 - **The `TODO.md` format is an interface**, owned by `todo` with its check
   script (`skills/todo/scripts/todo.sh check`). Other tools reference it, never
@@ -497,7 +495,7 @@ skills/triage/
 | Section | What | Sources |
 |---|---|---|
 | Projects | per owner: its projects (notebooks, `#project` notes) listed Active, in `PROJECTS.md`'s order, one line each with its goals (open tasks, those on the user, due dates), or saying it has none or that its `TODO.md` is in the former format; then on one line those not listed worked on in 7 days (activity in calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its home and no other project's), latest first; the paused on one line | the notebook stores, `PROJECTS.md`, `TODO.md`, git (branches; bots and the stash left out; the stores' history), transcripts |
-| Needs you | the one screen's first 5 of Waiting on you, the rest counted: pull requests by group, each saying what it waits for (your review, merge or go; a repository's Dependabot ones as one item), the open proposals as one, then the `You` items, questions first, the shown projects' in the Projects order, then the others', the paused and done projects' last (the user's choice: they wait with their project, still shown) | Waiting on you's |
+| Needs you | the one screen's first 5 of Waiting on you, the rest counted: pull requests by group, each saying what it waits for (your review, merge or go; a repository's Dependabot ones as one item), the open proposals as one, then the questions and actions, questions first, the shown projects' in the Projects order, then the others', the paused and done projects' last (the user's choice: they wait with their project, still shown) | Waiting on you's |
 | At risk | goals due within 7 days with open tasks, past-due projects, goals and items, projects listed Active quiet for 7 days, a workflow's failed latest run on a shown project's default branch, `PROJECTS.md` lines naming no home; Health's problems | the same, `gh run list`, Health's |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
 | Running | live sessions: folder, kind, status, tmux pane, ages, latest recap | `claude agents --json`, the process tree, transcripts |

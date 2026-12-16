@@ -47,8 +47,8 @@ from waiting import (
     TODO_MARKER,
     find_stores,
     no_store,
-    read_open_items,
     read_setting,
+    read_todo,
 )
 
 QUIET_DAYS = 7  # also how recent a project not listed must be to be shown
@@ -63,11 +63,12 @@ PROJECT_LINE = re.compile(r"^- ([A-Za-z0-9._-]+)(?:: (.+))?$")
 DUE = re.compile(
     r"(?:^|\s)due\s+(\d{4}-\d{2})(-\d{2})?\.?\s*(?:→.*)?$"
 )  # an answer after
-# A goal's heading: "## <name>", then optionally " · [[<note>]]" and its due date.
+# A goal's note link, after its name in its heading: " · [[<note>]]".
 GOAL_NOTE = re.compile(r"\s+·\s+\[\[[^]]*\]\]")
 # The heading of a TODO.md's tasks that serve no goal, last.
 UPKEEP = "Upkeep"
-# The sections of the former TODO.md format, read until converted (/todo goals).
+# The sections of the former TODO.md format, shown as such until converted (/todo
+# goals); to delete once every TODO.md is.
 OLD_TODO_SECTIONS = {"You", "Now", "Next", "Later"}
 HIDDEN_SECTIONS = ("Paused", "Done")
 # A workflow run's conclusions that mean it failed (not success, skipped, neutral,
@@ -94,12 +95,9 @@ class Project:
     home: Path  # its notebook folder or its note
     clone: Path | None
     section: str | None = None  # in PROJECTS.md; None: not listed
-    goal: str = (
-        ""  # PROJECTS.md's; on the screen only a paused project's (what it waits for)
-    )
+    purpose: str = ""  # PROJECTS.md's: what a paused project waits for, else its aim
     due: date | None = None
-    goals: list[Goal] = field(default_factory=list)
-    is_todo_old: bool = False  # its TODO.md is in the former format
+    goals: list[Goal] | None = field(default_factory=list)  # None: former format
     listed_at: int = 0  # its line's number in PROJECTS.md
     last_activity: datetime | None = None
     failed_run: str = ""
@@ -137,9 +135,9 @@ def parse_due(text: str) -> tuple[str, date | None]:
     return text.rstrip(" ."), day
 
 
-def format_due(day: date | None, today: date) -> str:
-    """'due <day> (<days left> d)', or 'no date'."""
-    return f"due {day} ({(day - today).days} d)" if day else "no date"
+def format_due(day: date, today: date) -> str:
+    """'due <day> (<days left> d)'."""
+    return f"due {day} ({(day - today).days} d)"
 
 
 def count(number: int, noun: str) -> str:
@@ -212,7 +210,7 @@ def read_projects_file(store: Path, projects: dict[str, Project]) -> list[str]:
                     )
                 continue
             project.section, project.listed_at = section, number
-            project.goal, project.due = parse_due(match[2] or "")
+            project.purpose, project.due = parse_due(match[2] or "")
         elif not line.startswith((" ", "\t")):
             project = None
     return homeless
@@ -224,17 +222,16 @@ def read_items(store: Path, projects: dict[str, Project], today: date) -> list[s
     past_due = []
     for todo_file in sorted(store.glob(STORE_TODO_FILES)):
         try:
-            items = read_open_items(todo_file)
+            headings, items = read_todo(todo_file)
         except (OSError, UnicodeDecodeError):
             continue  # the Waiting on you section reports it
         project = projects.get(todo_file.parent.name)
-        goals: dict[str, Goal] = {}
-        for heading in read_headings(todo_file):
-            if heading in OLD_TODO_SECTIONS and project:
-                project.is_todo_old = True
-            if heading not in OLD_TODO_SECTIONS and heading != UPKEEP:
-                name, due = parse_due(GOAL_NOTE.sub("", heading))
-                goals[heading] = Goal(name, due)
+        is_old = not OLD_TODO_SECTIONS.isdisjoint(headings)
+        goals = {
+            heading: Goal(*parse_due(GOAL_NOTE.sub("", heading)))
+            for heading in headings
+            if not is_old and heading != UPKEEP
+        }
         # A paused or done project's items wait with it.
         is_waiting = project is not None and project.section in HIDDEN_SECTIONS
         for item in items:
@@ -244,15 +241,9 @@ def read_items(store: Path, projects: dict[str, Project], today: date) -> list[s
             text, due = parse_due(item.title)  # on its own line, as memo reads it
             if due and due < today and not is_waiting:
                 past_due.append(f"item due {due}: {text} · {todo_file}:{item.line}")
-        if project and not project.is_todo_old:
-            project.goals = list(goals.values())
+        if project:
+            project.goals = None if is_old else list(goals.values())
     return past_due
-
-
-def read_headings(todo_file: Path) -> list[str]:
-    """The "## " headings of a TODO.md, in order: its goals and Upkeep."""
-    lines = todo_file.read_text(encoding="utf-8").splitlines()
-    return [line[3:].strip() for line in lines if line.startswith("## ")]
 
 
 def read_latest_commit(clone: Path, *limits: str) -> datetime | None:
@@ -380,7 +371,7 @@ def assess_risks(project: Project, now: datetime) -> list[str]:
     risks = []
     if project.due and project.due < today:
         risks.append(f"{label}: past due since {project.due}")
-    for goal in project.goals:
+    for goal in project.goals or []:
         if not goal.due:
             continue
         left = (goal.due - today).days
@@ -409,11 +400,11 @@ def describe(project: Project, today: date) -> str:
         name += f" ({format_due(project.due, today)})"
     # A goal is a heading of a notebook's TODO.md: a #project note alone has none.
     convert = ": `/todo goals`" if project.home.is_dir() else ""
-    if project.is_todo_old:
+    if project.goals is None:
         return f"- {name} · TODO.md in the former format{convert}"
     if not project.goals:
-        goal = f": {project.goal}" if project.goal else ""
-        return f"- {name}{goal} · no goals{convert}"
+        purpose = f": {project.purpose}" if project.purpose else ""
+        return f"- {name}{purpose} · no goals{convert}"
     goals = []
     for goal in project.goals:
         details = [f"{goal.open_tasks} open"] if goal.open_tasks else ["done?"]
@@ -444,7 +435,7 @@ def render_store(
     if unlisted:
         lines.append("- Not listed, worked on: " + ", ".join(p.name for p in unlisted))
     paused = [
-        f"{p.name} ({p.goal})" if p.goal else p.name
+        f"{p.name} ({p.purpose})" if p.purpose else p.name
         for p in projects
         if p.section == "Paused"
     ]

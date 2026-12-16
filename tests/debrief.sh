@@ -97,7 +97,7 @@ signed_out() { GH_CONFIG_DIR=$HOME/no-gh GH_TOKEN='' GITHUB_TOKEN='' "$@"; }
 # The report's section headings, without what follows their comma.
 sections() { grep -E '^# ' <<<"$output" | cut -d, -f1; }
 # No pull request group of the output says "not read".
-pull_requests_read() { ! sed -n '/^## Review requested/,/^## You items/p' <<<"$output" | grep -q -- '^- not read'; }
+pull_requests_read() { ! sed -n '/^## Review requested/,/^## Questions and actions/p' <<<"$output" | grep -q -- '^- not read'; }
 # Check that <command...> exits with <code>, its output dropped.
 exits() {
   local description=$1 expected=$2 code=0
@@ -239,7 +239,7 @@ output=$(signed_out "$COLLECT" "$clone" 2>&1) || true
 check "repository by path" contains "# Done, $clone, "
 output=$(signed_out "$COLLECT" local 2>&1) || true
 check "repository without a GitHub remote: said, notebook still looked up" contains \
-  $'# Waiting on you\n- not set up: no GitHub remote of DEBRIEF_OWNERS\n## You items in the notebooks\n- not set up: folio: '
+  $'# Waiting on you\n- not set up: no GitHub remote of DEBRIEF_OWNERS\n## Questions and actions in the notebooks\n- not set up: folio: '
 output=$(cd "$clone" && signed_out "$COLLECT" week 2>&1) || true
 check "inside a clone: that repository by default" contains "# Done, $clone, "
 for target in machine local needs-you; do

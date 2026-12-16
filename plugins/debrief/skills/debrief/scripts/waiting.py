@@ -205,16 +205,19 @@ class OpenItem:
         return self.title.startswith(TODO_USER_PREFIXES) and not self.is_answered()
 
 
-def read_open_items(todo_file: Path) -> list[OpenItem]:
-    """The open items of a TODO.md managed by /todo; none for any other file."""
+def read_todo(todo_file: Path) -> tuple[list[str], list[OpenItem]]:
+    """The "## " headings, in order, and the open items of a TODO.md managed by /todo;
+    none for any other file."""
     lines = todo_file.read_text(encoding="utf-8").splitlines()
     if not lines or lines[0] != TODO_MARKER:
-        return []
+        return [], []
+    headings: list[str] = []
     items: list[OpenItem] = []
     section, is_in_open_item = "", False
     for number, line in enumerate(lines, 1):
         if line.startswith("## "):
             section, is_in_open_item = line[3:].strip(), False
+            headings.append(section)
         elif line.startswith("- ["):
             is_in_open_item = line.startswith(TODO_OPEN_ITEM)
             if is_in_open_item:
@@ -225,7 +228,12 @@ def read_open_items(todo_file: Path) -> list[OpenItem]:
             items[-1] = replace(
                 items[-1], text=f"{items[-1].text} {detail}", last_line=detail
             )
-    return items
+    return headings, items
+
+
+def read_open_items(todo_file: Path) -> list[OpenItem]:
+    """The open items of a TODO.md managed by /todo; none for any other file."""
+    return read_todo(todo_file)[1]
 
 
 def read_user_items(todo_file: Path) -> list[str]:
@@ -235,7 +243,7 @@ def read_user_items(todo_file: Path) -> list[str]:
 
 
 def read_user_group(label: str, todo_file: Path) -> Group | None:
-    """The You items of one TODO.md as a group; None for no file or no item."""
+    """The questions and actions of one TODO.md as a group; None for no file or no item."""
     try:
         items = read_user_items(todo_file)
     except FileNotFoundError:
@@ -266,7 +274,7 @@ def no_store(owner: str) -> str:
 
 
 def read_store_groups(owners: list[str]) -> list[Group]:
-    """The You items of every managed TODO.md in the owners' notebook stores."""
+    """The questions and actions of every managed TODO.md in the owners' notebook stores."""
     groups = []
     for owner in owners:
         stores = find_stores(owner)
@@ -281,7 +289,7 @@ def read_store_groups(owners: list[str]) -> list[Group]:
 
 
 def read_repository_groups(root: Path) -> list[Group]:
-    """The You items of the TODO.md in the notebook of root's clone."""
+    """The questions and actions of the TODO.md in the notebook of root's clone."""
     if not shutil.which("folio"):
         return [Group("", note="not set up: folio is not installed")]
     has_notebook, output, why = run_command(["folio", "--dir"], cwd=root)
@@ -354,7 +362,7 @@ def collect_waiting(waiting: Waiting) -> list[str]:
                 f"- {item.text} · by {item.author} · {item.link}"
                 for item in group.items
             ]
-        lines.append("## You items in the notebooks")
+        lines.append("## Questions and actions in the notebooks")
         for group in waiting.todo_files:
             lines += [group.heading] if group.heading else []
             lines += [f"- {group.note}"] if group.note else []
@@ -402,7 +410,7 @@ def needs_you_items(
 ) -> list[str]:
     """Every item, "<text> · <link>" (a pull request's "<text> · your <what it waits
     for> · <link>"), in the one screen's order: pull requests by group,
-    the open proposals, then the You items, questions first, the projects' in order
+    the open proposals, then the questions and actions, questions first, the projects' in order
     (<owner>/<name>), then the others', then the paused and done projects'
     (<hidden>)."""
     items = [

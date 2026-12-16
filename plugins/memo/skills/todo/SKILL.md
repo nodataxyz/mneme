@@ -84,8 +84,8 @@ made of tasks. Several are open at once, in no order between them.
 - No `Done` section: a finished task is deleted; the store's git history records it
   (a local `notes/` keeps no history). A goal with no task left is finished: ask the
   user, then delete its heading.
-- The former format (sections `You`, `Now`, `Next`, `Later`) is still read: `check`
-  says so and does not fail. Convert it with `goals`.
+- A file in the former format (sections `You`, `Now`, `Next`, `Later`) reads as goals
+  so named; `/debrief` says it is in the former format. Convert it with `goals`.
 
 ## Projects
 
@@ -156,7 +156,6 @@ Run `projects check` after every edit.
      resulting file.
   3. The user corrects it (rename, merge, split, move a task); show it again until
      they approve it. Then write it and run `check` until it passes.
-  The same for a file in the former format: its `You` items go under their goal.
 - **Convert** an existing unmanaged `TODO.md` (the target, or one the user names,
   e.g. in a repo) into the managed target in the notebook: read it, then do as
   `goals` does, its done items dropped; content that is not a task (prose, unclear
@@ -167,7 +166,7 @@ Run `projects check` after every edit.
   one line per goal (its open tasks, what waits on the user, its due date) with its
   next task under it, `Upkeep` last as a count; then ask which goal. Once the user
   picks one, read that goal's note and its next task's detail, nothing more.
-  Nothing open: say so. A file in the former format: offer `goals` first.
+  Nothing open: say so.
 - **Add:** when work leaves something open, add it under its goal (a new goal only
   with the user), else under `Upkeep`, before moving on. An unanswered question is
   written before the session ends.
