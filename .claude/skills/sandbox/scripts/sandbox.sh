@@ -7,8 +7,9 @@
 #   sandbox.sh stop    Stop the sandbox's tmux session (its data stays until the next start).
 #
 # The sandbox HOME (~/tmp/mneme-sandbox/home) links every entry of the real HOME, except
-# the data mneme's plugins write (COPIED_PATHS): copies whose git remotes still fetch but
-# refuse pushes, so nothing syncs back. Only the data is isolated: ~/src, ~/.claude and
+# the data mneme's plugins write (copied_paths): copies whose git remotes still fetch but
+# refuse pushes, so nothing syncs back. A folder's local notes/ notebook (unsynced) is
+# not copied: it stays real, inside its linked folder. Only the data is isolated: ~/src, ~/.claude and
 # ~/.config are the real ones, so the sandbox's transcripts land in the real
 # ~/.claude/projects, where the real memex sweep logs them like any other session.
 # Claude loads plugins/ from the working tree with settings.json: the installed mneme
@@ -22,9 +23,12 @@ readonly SKILL_DIR REPO_DIR
 readonly SANDBOX_HOME="$HOME/tmp/mneme-sandbox/home"
 # Marks a sandbox HOME: the only folder build deletes, and where the script refuses to run.
 readonly SANDBOX_MARKER=.mneme-sandbox
-# Paths under HOME copied, not linked: the data mneme's plugins write. A nested one's
-# parent becomes a folder linking its other entries.
-readonly COPIED_PATHS=(notes memex .cache/memex)
+# Paths under HOME always copied, not linked: the data mneme's plugins write, besides
+# the notebook stores (copied_paths). A nested one's parent becomes a folder linking
+# its other entries.
+readonly DATA_PATHS=(notes memex .cache/memex)
+# A notebook store beside the clones, in folio's layout by host: <host>/<owner>/notebooks.
+readonly STORE_MARKERS_GLOB='*/*/notebooks/.folio'
 # Touched in the copy: memex's daily sweep then waits a day, instead of re-logging the
 # real transcripts and paying for knowledge runs on the copies at the first start.
 readonly LAST_SWEEP_PATH=.cache/memex/log/last-sweep
@@ -44,6 +48,17 @@ die() {
   exit 1
 }
 
+# Print the paths under HOME to copy: DATA_PATHS, then each store outside ~/notes.
+copied_paths() {
+  local marker path
+  printf '%s\n' "${DATA_PATHS[@]}"
+  for marker in "$HOME"/$STORE_MARKERS_GLOB; do
+    path=${marker#"$HOME/"}
+    path=${path%/.folio}
+    [[ $path == notes/* ]] || echo "$path"
+  done
+}
+
 # Succeeds when <path> is a copied path; with --parent, when it holds one.
 is_copied() {
   local copied
@@ -57,12 +72,15 @@ is_copied() {
   return 1
 }
 
-# Make every git remote of the repositories under <folder> refuse pushes.
+# Make every git remote of the repositories under <folder> refuse pushes: each push URL
+# replaced by NO_PUSH_URL. A .git file (a worktree) shares the real repository's config.
 block_git_pushes() {
   local git_dir repository remote
   while IFS= read -r -d '' git_dir; do
+    [[ -d $git_dir ]] || die "${git_dir#"$SANDBOX_HOME/"} links to a repository outside the copy; not isolated"
     repository=${git_dir%/.git}
     for remote in $(git -C "$repository" remote); do
+      git -C "$repository" config --unset-all "remote.$remote.pushurl" || true
       git -C "$repository" remote set-url --push "$remote" "$NO_PUSH_URL"
     done
   done < <(find "$1" -name .git -prune -print0)
@@ -77,9 +95,10 @@ mirror() {
     if [[ $path == "$LEFT_OUT_PATH" ]]; then
       continue
     elif is_copied "$path"; then
-      cp -a -- "$entry" "$SANDBOX_HOME/$path"
+      cp -a -H -- "$entry" "$SANDBOX_HOME/$path"  # -H: a linked folder copied, not its link
       block_git_pushes "$SANDBOX_HOME/$path"
-    elif is_copied --parent "$path" && [[ -d $entry && ! -L $entry ]]; then
+    elif is_copied --parent "$path"; then
+      [[ -d $entry && ! -L $entry ]] || die "$HOME/$path is a link: its copied data would stay real"
       mkdir "$SANDBOX_HOME/$path"
       mirror "$path"
     else
@@ -88,10 +107,12 @@ mirror() {
   done
 }
 
+# Succeeds when the sandbox's tmux session runs.
 has_session() {
   tmux has-session -t "=$SESSION_NAME" 2>/dev/null
 }
 
+# Rebuild the sandbox HOME from the real one; print its path.
 command_build() {
   [[ ! -e $HOME/$SANDBOX_MARKER ]] || die "already in the sandbox (HOME=$HOME); run it from the real HOME"
   if has_session; then
@@ -104,6 +125,7 @@ command_build() {
   fi
   mkdir -p "$SANDBOX_HOME"
   touch "$SANDBOX_HOME/$SANDBOX_MARKER"
+  mapfile -t COPIED_PATHS < <(copied_paths)
   mirror ""
   if [[ -d $SANDBOX_HOME/${LAST_SWEEP_PATH%/*} ]]; then
     touch "$SANDBOX_HOME/$LAST_SWEEP_PATH"
@@ -111,10 +133,12 @@ command_build() {
   echo "$SANDBOX_HOME"
 }
 
+# Type the given keys into the sandbox's pane.
 send_keys() {
   tmux send-keys -t "=$SESSION_NAME:" "$@"
 }
 
+# Print the sandbox pane's screen.
 pane_text() {
   tmux capture-pane -p -t "=$SESSION_NAME:"
 }
@@ -142,6 +166,7 @@ new_tmux_session() {
   tmux "${session[@]}"
 }
 
+# Rebuild, then start Claude in the sandbox; print its pane.
 command_start() {
   command_build >/dev/null
   local copied listed=() prompt claude_command
@@ -166,11 +191,12 @@ mneme's plugins load from $REPO_DIR/plugins; memex's backup is off."
       "${SCREEN_TIMEOUT_SECONDS}s (a trust prompt: attach and answer it once). Pane:"
   fi
   echo "----"
-  pane_text | grep -v '^[[:space:]]*$' | tail -n 25
+  pane_text | { grep -v '^[[:space:]]*$' || true; } | tail -n 25
   echo "----"
   echo "Attach: tmux attach -t $SESSION_NAME"
 }
 
+# Stop the sandbox's tmux session.
 command_stop() {
   has_session || die "the sandbox does not run"
   tmux kill-session -t "=$SESSION_NAME"

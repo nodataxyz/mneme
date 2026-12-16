@@ -24,7 +24,8 @@ git config --global user.email test@example.invalid
 readonly SANDBOX_HOME=$HOME/tmp/mneme-sandbox/home
 
 store=$HOME/notes/owner/notebooks
-mkdir -p "$store/project" "$HOME/memex/log" "$HOME/.cache/memex/log" "$HOME/.cache/other" "$HOME/src"
+mkdir -p "$store/project" "$HOME/data/memex/log" "$HOME/.cache/memex/log" "$HOME/.cache/other" "$HOME/src"
+ln -s "$HOME/data/memex" "$HOME/memex"  # a linked data folder
 printf -- '- [ ] A task.\n' >"$store/project/TODO.md"
 git -C "$store" init -q
 git -C "$store" add -A
@@ -32,6 +33,14 @@ git -C "$store" commit -qm store
 git init -q --bare "$HOME/origin.git"
 git -C "$store" remote add origin "$HOME/origin.git"
 touch "$HOME/memex/log/entries.jsonl" "$HOME/.bashrc"
+# A store in folio's layout by host, beside a clone, its remote pushing to two URLs.
+host_store=$HOME/GitHub/other/notebooks
+mkdir -p "$host_store" "$HOME/GitHub/other/repo"
+touch "$host_store/.folio"
+git -C "$host_store" init -q
+git -C "$host_store" remote add origin "$HOME/origin.git"
+git -C "$host_store" config --add remote.origin.pushurl "$HOME/first.git"
+git -C "$host_store" config --add remote.origin.pushurl "$HOME/second.git"
 touch -d '2 days ago' "$HOME/.cache/memex/log/last-backup" "$HOME/.cache/memex/log/last-sweep"
 
 failures=0
@@ -75,11 +84,32 @@ printf -- '- [ ] A newer task.\n' >>"$store/project/TODO.md"
 "$SANDBOX_SCRIPT" build >/dev/null
 check "a rebuild copies today's data, dropping the sandbox's writes" \
   test "$(cat "$copy/project/TODO.md")" = "$(cat "$store/project/TODO.md")"
+host_copy=$SANDBOX_HOME/GitHub/other/notebooks
+check "a store by host copied" test -d "$host_copy" -a ! -L "$host_copy" -a ! -L "$SANDBOX_HOME/GitHub"
+check "the clone beside it linked" test -L "$SANDBOX_HOME/GitHub/other/repo"
+check "every push URL of the copy replaced" \
+  test "$(git -C "$host_copy" config --get-all remote.origin.pushurl)" = no-push://mneme-sandbox
+check "a linked data folder copied, not linked" test -d "$SANDBOX_HOME/memex" -a ! -L "$SANDBOX_HOME/memex"
 check "a rebuild leaves the real HOME's entries" test -f "$HOME/.bashrc" -a -d "$HOME/src"
 
 status=0
 HOME=$SANDBOX_HOME "$SANDBOX_SCRIPT" build >/dev/null 2>&1 || status=$?
 check "refuses to run inside the sandbox" test "$status" -ne 0
+
+# Refuses when a copy would share real data: a linked parent, a worktree's .git file.
+mv "$HOME/.cache" "$HOME/data/cache"
+ln -s "$HOME/data/cache" "$HOME/.cache"
+status=0
+"$SANDBOX_SCRIPT" build >/dev/null 2>&1 || status=$?
+check "refuses a linked parent of copied data" test "$status" -ne 0
+rm "$HOME/.cache"
+mv "$HOME/data/cache" "$HOME/.cache"
+mkdir "$store/worktree"
+echo "gitdir: $store/.git/worktrees/x" >"$store/worktree/.git"
+status=0
+"$SANDBOX_SCRIPT" build >/dev/null 2>&1 || status=$?
+check "refuses a repository whose .git is a file" test "$status" -ne 0
+rm -r "$store/worktree"
 
 rm -rf -- "$SANDBOX_HOME"
 mkdir -p "$SANDBOX_HOME"
