@@ -138,7 +138,8 @@ Operations:
 - **Record** a deliverable or a deadline as soon as the user states one, in any
   session: add the project's line under `Active` if it has none (`- <name>`, no goal
   copied from its README), then the deliverable or the date (`- <name>: due …` for
-  the project's own). Say what you recorded. Outside a notebook (`~/ops`), name the
+  the project's own). Say what you recorded; a new deliverable has no task yet: offer
+  `/milestone <project>` to scope it. Outside a notebook (`~/ops`), name the
   store's file: `@~/notes/<owner>/notebooks/PROJECTS.md`. A project needs its home
   first: a client's, a `#project` note the user writes with `/note reference`.
 - **projects init**: `todo.sh projects init [file]`. Refuses an existing file.
@@ -164,7 +165,9 @@ Run `projects check` after every edit.
   3. Show the full converted file and wait for the user's confirmation.
   4. Write it with the marker as first line, then run `check` until it passes. A
      source file in a repo is left for the user to remove.
-- **What's next:** answer in a few lines: the `Now` item, else the first `Next` item;
+- **What's next:** answer in a few lines: first the answered and ticked items `check`
+  lists, to act on (answers recorded elsewhere wait there); then the `Now` item, else
+  the first `Next` item;
   the `You` items blocking it, then the other `You` items, questions first; the count of
   remaining `Next` and `Later` items; the past-due items `check` lists. In a store, also
   this project's deliverables with their due dates, from `PROJECTS.md`.
@@ -175,7 +178,8 @@ Run `projects check` after every edit.
   (`[x]`), or answers in the session. Act on it, then delete the item. Answered
   outside the project's session (`/triage`, `~/ops`; the file named with `@`): record
   it only, ` → <answer>` in the user's words at the end of the item's last line, as
-  Format says, and act on nothing; the project's session acts on it.
+  Format says (a line ending without `.`, `?`, `!` or a due date gets a period first,
+  or the arrow is no answer), and act on nothing; the project's session acts on it.
 - **Finish:** delete the item; if it was `Now`, move the first `Next` item up. Delete
   its detail file in `todo/` too, after moving any lasting content to the project's
   `README.md` or `ARCHITECTURE.md`. A linked note is left as it is.

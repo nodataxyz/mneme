@@ -31,11 +31,12 @@ number given).
 Show the item (its number, its text shortened to what the user has to answer or do,
 keeping its recommendation, and its link), then, by kind:
 
-- **A pull request** (`<owner>/<repo>#<number> <title> · <url>`, or a repository's
-  Dependabot ones as one item): `gh pr view <number> -R <owner>/<repo> --json
+- **A pull request** (`<owner>/<repo>#<number> <title> · your <review|merge|go> ·
+  <url>`, or a repository's Dependabot ones as one item): `gh pr view <number> -R
+  <owner>/<repo> --json
   title,body,author,baseRefName,reviewDecision,statusCheckRollup,additions,deletions`;
-  say in two to four lines what it changes, what it waits for (a review, a merge, a
-  go) and its checks, with its link. The user acts on GitHub.
+  say in two to four lines what it changes, what it waits for (the item says) and its
+  checks, with its link. The user acts on GitHub.
 - **Knowledge proposals**: the user decides them with `/knowledge dream [owner]`.
 - **A question** (`? …`): ask it with `AskUserQuestion`: its recommended answer first
   (when it has one), other plausible answers, and `Skip`; the user may answer in
