@@ -10,9 +10,11 @@ notebook, the clone's README or the note itself when the request concerns it. A 
 also matches the names it starts before a hyphen ("relay": relay-console; at least
 MIN_PREFIX letters), after the names it matches whole.
 
-- Organisations stay apart: in a session inside an owner's clone or notebook, only that
-  owner's store is matched, plus the agent's own (MNEME_AGENT_OWNER, Claude Code's
-  `env` settings); elsewhere (~/ops, home, a scratch topic) every store is.
+- Organisations stay apart: in a session inside an owner's folder (a notebook of its
+  store, or ~/[src/]<host>/<owner>/ where it has a clone, as memex's scope_of reads
+  it), only that owner's store is matched, plus the agent's own (MNEME_AGENT_OWNER,
+  Claude Code's `env` settings); elsewhere (~/ops, home, ~/scratch, ~/tmp) every
+  store is.
 - A name two owners share points to the session's owner's, then the agent's (in
   ~/ops too), then the first store's; an owner's name beats another's alias.
 - Each notebook, clone or note is pointed to once per session (its record in
@@ -47,6 +49,10 @@ MIN_PREFIX = 3  # a shorter part before a hyphen ("my-site", "go-tools") is no n
 SEEN_DIR = Path.home() / ".cache/mneme/seen"
 SESSION_ID = re.compile(r"^[A-Za-z0-9_-]+$")  # used as a file name
 SEEN_KEPT_SECONDS = 7 * 24 * 3600  # a session's record outlives it by a week
+# Clone roots, deepest first: ~/src/<host>/<owner>/<repo>, ~/<host>/<owner>/<repo>.
+CLONE_ROOTS = (Path.home() / "src", Path.home())
+# Home folders whose clones are no owner's (memex's knowledge.sh scope_of).
+NOT_HOSTS = ("scratch", "tmp")
 
 
 @dataclass
@@ -84,13 +90,18 @@ def is_clone(folder: Path) -> bool:
     )
 
 
+def is_host(folder: str) -> bool:
+    """A clone root's folder that holds owners' clones (GitHub, Codeberg)."""
+    return not folder.startswith(".") and folder not in NOT_HOSTS
+
+
 def find_clones(owner: str) -> list[Path]:
     """The owner's clones, in either layout."""
     return [
         git_dir.parent
-        for pattern in (f"src/*/{owner}/*/.git", f"*/{owner}/*/.git")
-        for git_dir in sorted(Path.home().glob(pattern))
-        if is_clone(git_dir.parent)
+        for root in CLONE_ROOTS
+        for git_dir in sorted(root.glob(f"*/{owner}/*/.git"))
+        if is_host(git_dir.parents[2].name) and is_clone(git_dir.parent)
     ]
 
 
@@ -140,24 +151,22 @@ def locate_session(
     cwd: Path, stores: dict[str, list[Path]]
 ) -> tuple[str | None, str | None]:
     """The owner and project of a session's folder, (None, None) outside them."""
-    # An owner's folder, store or not: a store's notebook, anything under
-    # ~/src/<host>/<owner>/<repo> or ~/<host>/<owner>/<repo>, a host being a folder
-    # ~/src has too (~/GitHub; not ~/tmp nor ~/ops).
-    home = Path.home()
+    # An owner's folder: a notebook of its store, or a folder of a host where it has a
+    # clone, in either layout (memex's knowledge.sh scope_of).
     try:
-        parts = cwd.resolve().relative_to(home.resolve()).parts
+        parts = cwd.resolve().relative_to(Path.home().resolve()).parts
     except ValueError:
         return None, None
-    is_owned = parts[:1] == ("src",)
-    if is_owned:
+    if len(parts) >= 3 and parts[1] in stores and parts[2] == STORE_FOLDER:
+        return parts[1], parts[3] if len(parts) >= 4 else None
+    if parts[:1] == ("src",):
         parts = parts[1:]
-    else:
-        is_owned = bool(parts) and (home / "src" / parts[0]).is_dir()
-    if len(parts) >= 3 and (is_owned or parts[1] in stores):
-        owner, project = parts[1], parts[2]
-        if project == STORE_FOLDER:
-            return owner, parts[3] if len(parts) >= 4 else None
-        return owner, project
+    if len(parts) >= 3 and is_host(parts[0]):
+        host, owner = parts[0], parts[1]
+        if any(
+            next((root / host / owner).glob("*/.git"), None) for root in CLONE_ROOTS
+        ):
+            return owner, parts[2]
     return None, None
 
 

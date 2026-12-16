@@ -384,6 +384,10 @@ check "trigger: a worktree beside the stores, owner with no store, matches its o
 trigger s12 .local/share/tool "About client-x."
 check "trigger: a repository in a hidden folder is no owner's: every store" \
   contains "- client-x: client's note" "$output"
+mkdir -p "$trigger_home/scratch/acme/data"
+trigger s17 scratch/acme/data "About client-x."
+check "trigger: a scratch topic named like an owner is no owner's: every store" \
+  contains "- client-x: client's note" "$output"
 trigger s10 notes/client/notebooks/work "Back to secret-project."
 check "trigger: the session's owner wins a name over the agent's" contains \
   "- secret-project: client's project" "$output"
@@ -395,6 +399,16 @@ check "trigger: a clone's local notebook" contains \
 trigger s5 ops "finn, library, tailnet, client-x and machine."
 check "trigger: at most three pointers" exits 3 "$(jq -r .hookSpecificOutput.additionalContext <<<"$output" | grep -c '^- ')"
 check "trigger: the JSON Claude Code reads" contains '"hookEventName": "UserPromptSubmit"' "$output"
+# A home in the layout beside the code only, no ~/src.
+main_home=$trigger_home
+trigger_home=$work/home-beside
+mkdir -p "$trigger_home/notes/client/notebooks" "$trigger_home/GitHub/other/app/.git"
+touch "$trigger_home/notes/client/notebooks/.folio"
+printf '# Client X\n' >"$trigger_home/notes/client/notebooks/client-x.md"
+trigger s19 GitHub/other/app "About client-x."
+check "trigger: without ~/src, a clone of an owner with no store matches its own only" \
+  exits "" "$output"
+trigger_home=$main_home
 trigger 'bad/id' ops "finn"
 check "trigger: a session id unfit for a file name adds nothing" exits "" "$output"
 status=0
