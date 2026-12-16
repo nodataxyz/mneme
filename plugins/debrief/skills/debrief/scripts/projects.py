@@ -29,7 +29,7 @@ paused on another.
 At risk: a goal due within DUE_SOON_DAYS days with open tasks; past-due projects,
 goals and items; a project the user committed to (listed Active)
 with no activity for QUIET_DAYS days; a failed CI run; a PROJECTS.md line naming
-no home.
+no home, or a clone's notebook another store's PROJECTS.md lists first.
 """
 
 import json
@@ -193,7 +193,7 @@ def find_projects(owner: str, store: Path, local: set[str]) -> dict[str, Project
 
 
 def read_projects_file(store: Path, projects: dict[str, Project]) -> list[str]:
-    """Apply PROJECTS.md; return the risks of its lines naming no home."""
+    """Apply PROJECTS.md; return the risks of its lines not shown."""
     path = store / PROJECTS_FILE
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -203,7 +203,7 @@ def read_projects_file(store: Path, projects: dict[str, Project]) -> list[str]:
         return [f"{path}: not read: {error}"]
     if not lines or lines[0] != TODO_MARKER:
         return []
-    homeless: list[str] = []
+    unshown: list[str] = []
     section, project = "", None
     for number, line in enumerate(lines, 1):
         if line.startswith("## "):
@@ -211,14 +211,14 @@ def read_projects_file(store: Path, projects: dict[str, Project]) -> list[str]:
         elif match := PROJECT_LINE.match(line):
             project = projects.get(match[1])
             if project is not None and project.listed_in not in (None, store):
-                homeless.append(  # a local notebook: the owner's, in any store's file
+                unshown.append(  # a local notebook: the owner's, in any store's file
                     f"{path}: {match[1]} already listed in"
                     f" {project.listed_in / PROJECTS_FILE}: its line is not shown"
                 )
                 continue
             if project is None:
                 if section != "Done":  # a done project's home may be gone
-                    homeless.append(
+                    unshown.append(
                         f"{path}: {match[1]} has neither a notebook nor a #project"
                         " note: its line is not shown"
                     )
@@ -228,7 +228,7 @@ def read_projects_file(store: Path, projects: dict[str, Project]) -> list[str]:
             project.purpose, project.due = parse_due(match[2] or "")
         elif not line.startswith((" ", "\t")):
             project = None
-    return homeless
+    return unshown
 
 
 def read_items(
