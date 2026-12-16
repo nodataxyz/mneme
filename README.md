@@ -62,8 +62,8 @@ section needs, in the `env` of your Claude Code settings:
 Its Health section reads what is there (memex's state, `folio`, systemd user
 units) and says what is not set up.
 
-Tests: `tests/home-layouts.sh`, `tests/debrief.sh`, `tests/retro.sh` and `tests/memo.sh`
-(also run by `pre-commit`).
+Tests: `tests/home-layouts.sh`, `tests/debrief.sh`, `tests/retro.sh`, `tests/memo.sh`
+and `tests/sandbox.sh` (also run by `pre-commit`).
 
 ## Migrate
 
@@ -85,3 +85,17 @@ claude --plugin-dir ./plugins/<plugin>
 ```
 
 Check the manifests with `claude plugin validate .`.
+
+To try a change on today's real data without touching it, start the sandbox from a
+session in the clone with `/sandbox` (or `.claude/skills/sandbox/scripts/sandbox.sh
+start`). It rebuilds `~/tmp/mneme-sandbox/home`, then starts Claude there, in a tmux
+session named `mneme-sandbox` with Remote Control. That Claude loads all of
+`plugins/` from the working tree, with the installed mneme plugins turned off and
+memex's backup unset.
+
+- Copied at each start: `~/notes`, `~/memex` and `~/.cache/memex`. Their git remotes
+  still fetch but refuse pushes.
+- Linked to the real ones: every other entry of `HOME` (`~/src`, `~/.claude`,
+  `~/.config`). Only the data is isolated.
+- A plugin change shows in the next sandbox session: `/sandbox stop`, then
+  `/sandbox start`.
