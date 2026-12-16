@@ -22,7 +22,7 @@ Sources, read-only:
         agents merge their own there, so the rest wait for the user's merge;
       - every open pull request of each go repository.
     A pull request is listed once, in the first of these groups it falls in.
-  - The `You` items of each TODO.md managed by memo's `todo`, in the owners'
+  - The questions and actions (`? `, `! `) of each TODO.md managed by memo's `todo`, in the owners'
     notebook stores (~/*/<owner>/notebooks/<notebook>/TODO.md, a store being
     marked by folio's .folio), or the repository's own notebook (`folio
     --dir` in its clone); questions first; ticked and answered items are left
@@ -52,10 +52,11 @@ STORE_PATTERN = "*/{owner}/notebooks"
 # Most pull requests read per GitHub query.
 SEARCH_LIMIT = 100
 # memo's todo.sh owns the TODO.md format; this reads, as its check does: the
-# marker on the first line, "## " sections, "- [ ] " open items under "You",
-# and their detail lines indented by two spaces.
+# marker on the first line, "## " headings (a goal each, or a section of the former
+# format), "- [ ] " open items, those starting "? " (a question) or "! " (an action)
+# waiting on the user wherever they are, and their detail lines indented by two spaces.
 TODO_MARKER = "<!-- managed by /todo -->"
-TODO_USER_SECTION = "You"
+TODO_USER_PREFIXES = ("? ", "! ")
 TODO_OPEN_ITEM = "- [ ] "
 TODO_DETAIL_INDENT = "  "
 STORE_TODO_FILES = "*/TODO.md"  # a store's notebooks' TODO.md files
@@ -200,8 +201,8 @@ class OpenItem:
         return bool(TODO_ANSWER.search(self.last_line))
 
     def is_on_user(self) -> bool:
-        """Under You and unanswered: it waits on the user."""
-        return self.section == TODO_USER_SECTION and not self.is_answered()
+        """A question or an action, unanswered: it waits on the user."""
+        return self.title.startswith(TODO_USER_PREFIXES) and not self.is_answered()
 
 
 def read_open_items(todo_file: Path) -> list[OpenItem]:
@@ -228,7 +229,7 @@ def read_open_items(todo_file: Path) -> list[OpenItem]:
 
 
 def read_user_items(todo_file: Path) -> list[str]:
-    """The unanswered open items of <todo_file>'s You section, one line each, questions first."""
+    """The unanswered questions and actions of <todo_file>, one line each, questions first."""
     items = [item.text for item in read_open_items(todo_file) if item.is_on_user()]
     return sorted(items, key=lambda item: not item.startswith("?"))
 

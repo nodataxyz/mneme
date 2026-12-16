@@ -1,6 +1,6 @@
 ---
 name: mneme-sandbox
-description: Start, rebuild or stop mneme's sandbox - a Claude session with Remote Control, in a detached tmux session, that loads this working tree's plugins (no reinstall) on fresh copies of the notebooks and memex, so /todo, /milestone, /debrief, /triage and memex can be tried on today's real data without touching it. Use when the user asks for the sandbox, a dev or test environment for mneme, or to try a plugin change before release.
+description: Start, rebuild or stop mneme's sandbox - a Claude session with Remote Control, in a detached tmux session, that loads this working tree's plugins (no reinstall) on fresh copies of the notebooks and memex, so /todo, /debrief, /triage and memex can be tried on today's real data without touching it. Use when the user asks for the sandbox, a dev or test environment for mneme, or to try a plugin change before release.
 argument-hint: start | stop | build
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/sandbox.sh *)
 ---
@@ -21,7 +21,7 @@ No argument: `start`. What the sandbox copies, links and turns off: the script's
   command. What a running sandbox sees of the working tree: its scripts at every
   call, half-finished edits included; skills' text, descriptions and hooks only from
   the next start. So finish a change, then restart; a restart also replaces what was
-  written in the sandbox (milestones set there included).
+  written in the sandbox (goals set there included).
 - `stop` stops the tmux session; the data stays until the next start.
 - `build` only rebuilds the data, for running a script by hand
   (`HOME=<printed path> <script>`).

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks memo's todo.sh (TODO.md due dates, PROJECTS.md), its edit hook and notes.sh
+# Checks memo's todo.sh (TODO.md goals, answers, due dates; PROJECTS.md), its edit hook and notes.sh
 # links (a reference note's links) on fixture files in a temporary folder.
 # Usage: tests/memo.sh     Prints each check; exit 1 on a failure.
 set -euo pipefail
@@ -36,33 +36,61 @@ check() {  # check <description> contains|lacks|exits <expected> <actual>
 # Runs todo.sh; sets output and status.
 run_todo() { status=0; output=$("$TODO_SCRIPT" "$@" 2>&1) || status=$?; }
 
-# TODO.md: due dates.
+# TODO.md: goals, their tasks, due dates.
 cat >"$work/TODO.md" <<'TODO'
 <!-- managed by /todo -->
 # TODO
 
-## Now
+## Desk usable by a dixie session · [[desk]] due 2020-01-01
 - [ ] Ship the thing. due 2020-01-02
-
-## Next
 - [ ] Later work, due 2099-01-01.
+  A detail line.
+
+## Harvester feeds the library
 - [ ] Not a deadline: due to the outage.
 - [ ] Not a deadline either: the report due 2020-01-01 was late.
 - [x] Done, its date gone by. due 2020-01-03.
+
+## Upkeep
+- [ ] A month counts from its first day. due 2020-01
 TODO
 run_todo check "$work/TODO.md"
-check "todo: due dates are not errors" exits 0 "$status"
+check "todo: goals and due dates are not errors" exits 0 "$status"
 check "todo: past due listed" contains $'Past due:\n  5: Ship the thing. due 2020-01-02' "$output"
+check "todo: a goal past due listed" contains \
+  $'Goals past due:\n  4: Desk usable by a dixie session · [[desk]] due 2020-01-01' "$output"
 check "todo: future due not listed" lacks "Later work" "$output"
 check "todo: due inside the line is text" lacks "was late" "$output"
-check "todo: ticked item not past due" lacks "11: Done" "${output#*Past due:}"
+check "todo: ticked item not past due" lacks "12: Done" "${output#*Past due:}"
+check "todo: a month counts from its first day" contains "15: A month counts" "$output"
 
-# TODO.md: answers written by the user at the end of a You item.
+cat >"$work/TODO.md" <<'TODO'
+<!-- managed by /todo -->
+# TODO
+- [ ] Before any goal.
+
+## Upkeep
+- [ ] Upkeep first.
+
+## A goal below Upkeep
+## A goal below Upkeep
+  indented detail after a heading
+Plain text.
+TODO
+run_todo check "$work/TODO.md"
+check "todo: errors exit 1" exits 1 "$status"
+check "todo: an item before any goal" contains ":3: item before any goal" "$output"
+check "todo: Upkeep comes last" contains ':8: "Upkeep" comes last' "$output"
+check "todo: a goal twice" contains ":9: goal already on line 8" "$output"
+check "todo: detail without an item" contains ":10: indented detail without an item above it" "$output"
+check "todo: plain text" contains ':11: expected "## <goal>"' "$output"
+
+# TODO.md: answers written by the user at the end of a question or an action.
 cat >"$work/TODO.md" <<'TODO'
 <!-- managed by /todo -->
 # TODO
 
-## You
+## A goal
 - [ ] ? Keep it? Recommended: yes. → yes
 - [ ] ? A question over two lines,
   answered on its last one? → no, later
@@ -72,10 +100,10 @@ cat >"$work/TODO.md" <<'TODO'
 - [ ] ! Rotate the key. due 2020-01-01 → done
 - [ ] ? Why does foo() → bar fail?
 - [ ] ? Answered, then a line of spaces? → yes
-  
 
-## Next
-- [ ] Not a You item. → no
+
+## Upkeep
+- [ ] Not a question. → no
 TODO
 run_todo check "$work/TODO.md"
 check "answers: not errors" exits 0 "$status"
@@ -87,24 +115,39 @@ check "answers: after a due date" contains "11: ! Rotate the key." "$output"
 check "answers: the due date before an answer still read" contains $'Past due:\n  11: ! Rotate the key.' "$output"
 check "answers: an arrow after a parenthesis inside the text is none" lacks "12: ?" "$output"
 check "answers: a line of spaces after the answer keeps it" contains "13: ? Answered, then" "$output"
-check "answers: only You items are answered" lacks "Not a You item" "${output#*Answered}"
+check "answers: only questions and actions are answered" lacks "Not a question" "${output#*Answered}"
 
-# A You item an answer cannot follow: its last line ends without . ? ! or a due date.
+# A question or action an answer cannot follow: its last line ends without . ? ! or a
+# due date.
 # shellcheck disable=SC2016 # a backquoted path, as text
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## You' \
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Upkeep' \
   '- [ ] ! Add the token (see todo/token.md) → done' '- [ ] ? Ends well?' '  `~/.env`' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
-check "answers: a You item an answer cannot follow is an error" contains \
-  '5: a You item ends with ".", "?", "!" or a due date' "$output"
-check "answers: its last line counts" contains '6: a You item ends with' "$output"
+check "answers: an item an answer cannot follow is an error" contains \
+  '5: a question or action ends with ".", "?", "!" or a due date' "$output"
+check "answers: its last line counts" contains '6: a question or action ends with' "$output"
 check "answers: an unreadable answer is not listed as one" lacks "Answered" "$output"
 check "answers: such an item fails the check" exits 1 "$status"
 
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Bad. due 2026-02-30' \
-  >"$work/TODO.md"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Upkeep' '- [ ] Bad. due 2026-02-30' \
+  '- [ ] Bad month. due 2026-13' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
 check "todo: impossible date is an error" contains "5: not a date: due 2026-02-30" "$output"
+check "todo: impossible month is an error" contains "6: not a date: due 2026-13" "$output"
 check "todo: impossible date exits 1" exits 1 "$status"
+
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## You' '- [ ] ? Old.' '## Now' \
+  '- [ ] A second line under a section of the former format' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "todo: the former format is listed, never failed" exits 0 "$status"
+check "todo: the former format names its conversion" contains "convert it with /todo goals" "$output"
+
+rm "$work/TODO.md"
+run_todo init "$work/TODO.md"
+check "todo: init creates" contains "created" "$output"
+check "todo: the template holds Upkeep only" contains $'# TODO\n\n## Upkeep' "$(cat "$work/TODO.md")"
+run_todo check "$work/TODO.md"
+check "todo: the template passes" exits 0 "$status"
 
 printf '%s\n' '<!-- managed by /todo -->' '# Todo' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
@@ -143,7 +186,7 @@ check "projects: a note not tagged #project is no home" contains "  9: client-y"
 check "projects: a note is a project's home" lacks "client-x" "$output"
 check "projects: an unlisted notebook is fine" lacks "unlisted" "$output"
 printf '%s\n' '<!-- managed by /todo -->' '# Projects' '' '## Active' '- alpha' '- beta: due 2020-01' \
-  '  - soon: A deliverable of a line without goal. due 2099-01' >"$work/goal-less.md"
+  >"$work/goal-less.md"
 mkdir -p "$work/goal-less-store/alpha" "$work/goal-less-store/beta"
 touch "$work/goal-less-store/.folio" "$work/goal-less-store/alpha/.notebook" "$work/goal-less-store/beta/.notebook"
 mv "$work/goal-less.md" "$work/goal-less-store/PROJECTS.md"
@@ -174,101 +217,12 @@ check "projects: section order" contains ':8: section "Active" out of order' "$o
 check "projects: a numbered line is no project" contains ':9: expected "## <Section>", a project' "$output"
 check "projects: malformed bullet" contains ':13: expected "- <name>" or "- <name>: <goal>"' "$output"
 check "projects: duplicate name" contains ":14: alpha already listed on line 6" "$output"
-check "projects: no detail lines" contains ":15: expected" "$output"
+check "projects: no indented lines: goals are in TODO.md" contains \
+  ":15: an indented line (a deliverable): a project's goals are in its TODO.md now" "$output"
 check "projects: item before any section" contains ":3: project before any section" "$output"
 
-# Deliverables under their project; tasks tagged with them; month-only dates.
-cat >"$store/PROJECTS.md" <<'PROJECTS'
-<!-- managed by /todo -->
-# Projects
-
-## Active
-- alpha: Tools for workshops.
-   - client-a: Client A's workshop. due 2020-01
-   - client-b: Client B's follow-up. due 2099-02-15
-   - client-a: listed twice.
-     a detail line
-- beta: Ongoing work only.
-  - Not a deliverable line
-
-   - orphan: after a blank line.
-
-## Paused
-- gamma: waiting. due 2026-13-45
-  - later: a paused deliverable. due 2020-01-01
-- delta has no goal.
-   - under-delta: still under its project.
-PROJECTS
-run_todo projects check "$store/PROJECTS.md"
-check "deliverables: errors exit 1" exits 1 "$status"
-check "deliverables: duplicate tag" contains ":8: client-a already listed on line 6" "$output"
-check "deliverables: malformed line" contains ':9: expected an indented "- <deliverable>: <outcome>"' "$output"
-check "deliverables: bad tag" contains ":11: expected an indented" "$output"
-check "deliverables: not after a blank line" contains ":13: deliverable without its project's line above it" "$output"
-check "deliverables: past due in Active" contains $'Past due:\n  6: alpha/client-a' "$output"
-check "deliverables: paused not past due" lacks "gamma/later" "$output"
-check "projects: a paused project's date is checked" contains ":16: not a date: due 2026-13-45" "$output"
-check "deliverables: under a rejected project line, no second error" lacks ":19: deliverable without" "$output"
-
-sed -i '8,13d; s/ due 2026-13-45//; /^- delta/,$d' "$store/PROJECTS.md"
-run_todo projects check "$store/PROJECTS.md"
-check "deliverables: valid file passes" exits 0 "$status"
-
-cat >"$store/alpha/TODO.md" <<'TODO'
-<!-- managed by /todo -->
-# TODO
-
-## You
-- [ ] ? [client-a] Which day in January?
-
-## Next
-- [ ] [client-a] Export the report as PDF. due 2027-01
-- [ ] [client-c] A task for no deliverable.
-- [ ] [later] A task for another project's deliverable.
-- [ ] Ongoing work, no tag.
-- [ ] [link](todo/x.md) is not a tag.
-- [x] [client-z] Ticked: not checked.
-TODO
-run_todo check "$store/alpha/TODO.md"
-check "tags: passes" exits 0 "$status"
-check "tags: unknown tag listed" contains \
-  $'Tags naming no deliverable in PROJECTS.md:\n  9: [client-c]' "$output"
-check "tags: another project's deliverable is known" lacks "[later]" "$output"
-check "tags: checked from a relative path too" contains "9: [client-c]" \
-  "$(cd "$store/alpha" && "$TODO_SCRIPT" check TODO.md 2>&1)"
-check "tags: known tags, links and ticked items not listed" lacks "client-a]"$'\n' "${output#*PROJECTS.md:}"
-check "tags: ticked item's tag not listed" lacks "client-z" "${output#*PROJECTS.md:}"
-check "tags: a future month is not past due" lacks "Past due:" "$output"
-sed -i 's/due 2027-01/due 2020-01/' "$store/alpha/TODO.md"
-run_todo check "$store/alpha/TODO.md"
-check "tags: a month counts from its first day" contains $'Past due:\n  8: [client-a]' "$output"
-run_todo projects check "$store/PROJECTS.md"
-check "dangling: a tag naming no deliverable is no error" exits 0 "$status"
-check "dangling: listed by projects check" contains \
-  $'Tasks tagged with no deliverable of this file:\n  '"$store/alpha/TODO.md:9: [client-c]" "$output"
-check "dangling: known tags not listed" lacks "[client-a]" "$output"
-run_todo projects tasks client-a "$store/PROJECTS.md"
-check "tasks: a deliverable's open tasks, questions included" contains \
-  "$store/alpha/TODO.md:5: ? [client-a] Which day in January?"$'\n'"$store/alpha/TODO.md:8: [client-a] Export" "$output"
-check "tasks: other tags left out" lacks "client-c" "$output"
-run_todo projects tasks client-z "$store/PROJECTS.md"
-check "tasks: ticked ones left out" contains "no open task tagged [client-z]" "$output"
-run_todo projects tasks Client-A "$store/PROJECTS.md"
-check "tasks: not a tag is usage" exits 64 "$status"
-
-mkdir -p "$work/folder/notes"
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] [client-c] In a local notes/.' \
-  >"$work/folder/notes/TODO.md"
-run_todo check "$work/folder/notes/TODO.md"
-check "tags: a local notes/ (no store) lists none" lacks "client-c" "$output"
-
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Bad month. due 2026-13' \
-  >"$work/TODO.md"
-run_todo check "$work/TODO.md"
-check "todo: impossible month is an error" contains "5: not a date: due 2026-13" "$output"
-
-# Done projects: no deliverables, no home needed. In a store of their own: the
-# hook's checks below reuse the first store's file.
+# A paused project's date is checked, not listed; a done project needs no home. In a
+# store of their own: the hook's checks below reuse the first store's file.
 done_store=$work/done-store
 mkdir -p "$done_store"
 touch "$done_store/.folio"
@@ -276,13 +230,17 @@ cat >"$done_store/PROJECTS.md" <<'PROJECTS'
 <!-- managed by /todo -->
 # Projects
 
+## Paused
+- gamma: waiting. due 2026-13-45
+- delta: waiting. due 2020-01-01
+
 ## Done
 - gone: shipped, its notebook removed (2026-12-01).
-  - leftover: a deliverable kept by mistake.
 PROJECTS
 run_todo projects check "$done_store/PROJECTS.md"
-check "done: a deliverable under Done is an error" contains ":6: a done project has no deliverables" "$output"
-check "done: no home needed" lacks "5: gone" "$output"
+check "projects: a paused project's date is checked" contains ":5: not a date: due 2026-13-45" "$output"
+check "projects: a paused project is never past due" lacks "Past due" "$output"
+check "done: no home needed" lacks "9: gone" "$output"
 
 run_todo projects check "$work/none/PROJECTS.md"
 check "projects: missing file exits 2" exits 2 "$status"
@@ -329,6 +287,7 @@ echo '- gamma: listed twice.' >>"$store/PROJECTS.md"
 hook "$store/PROJECTS.md"
 check "hook: PROJECTS.md errors exit 2" exits 2 "$status"
 check "hook: PROJECTS.md errors shown" contains "already listed" "$output"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Upkeep' 'Plain text.' >"$work/TODO.md"
 hook "$work/TODO.md"
 check "hook: TODO.md errors exit 2" exits 2 "$status"
 hook "$work/README.md"

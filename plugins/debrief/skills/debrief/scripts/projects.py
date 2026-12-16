@@ -4,8 +4,8 @@ Projects are computed, not listed by hand (memo's todo SKILL.md, Projects): in e
 notebook store of DEBRIEF_OWNERS, every notebook folder and every reference note
 tagged #project at the store's root. The store's PROJECTS.md adds what no data
 shows: a project's section (Active: shown even when quiet, in the file's order;
-Paused, Done: hidden), its due date, its deliverables (milestones, set with memo's
-/milestone), what a paused project waits for.
+Paused, Done: hidden), its due date, what a paused project waits for. A project's
+goals are the headings of its notebook's TODO.md (memo's todo SKILL.md, Format).
 
 Per project, read-only:
   - activity, counted in calendar days, the latest of:
@@ -16,22 +16,18 @@ Per project, read-only:
         notebook or its note) and no other project's. A commit touching several
         (a note moved across notebooks, a sync of edits made in several) is no
         one's; file times are never read: a pull or a move rewrites them;
-  - a deliverable's open tasks: the store's open items tagged [<tag>], those under
-    You and unanswered on the user; its tasks done this week: items whose last
-    change since the week began (as Done's `week` counts it), in the store's
-    history then its uncommitted changes, deleted them tagged [<tag>], and open
-    nowhere in the store now (a moved or retagged item is not done there; one
-    reworded, dropped or declined is: a deletion does not say why);
+  - each goal's open tasks, its unanswered questions and actions on the user; a
+    TODO.md still in the former format (You / Now / Next / Later) has no goals;
   - CI: each workflow's latest run on the clone's default branch (gh), shown
     projects only.
 
-Shown: per project listed Active, in PROJECTS.md's order, one line per deliverable
-(its milestone, open tasks, tasks done this week), or one saying it has none; then,
-on one line, the projects not listed worked on in the last QUIET_DAYS days (no
-milestone, latest first), and the paused on another.
+Shown: per project listed Active, in PROJECTS.md's order, one line with its goals
+(open tasks, those on the user), or saying it has none; then, on one line, the
+projects not listed worked on in the last QUIET_DAYS days (latest first), and the
+paused on another.
 
-At risk: a deliverable due within DUE_SOON_DAYS days with open tasks; past-due
-projects, deliverables and items; a project the user committed to (listed Active)
+At risk: a goal due within DUE_SOON_DAYS days with open tasks; past-due projects,
+goals and items; a project the user committed to (listed Active)
 with no activity for QUIET_DAYS days; a failed CI run; a PROJECTS.md line naming
 no home.
 """
@@ -45,10 +41,9 @@ from pathlib import Path
 
 from health import run_command
 from repositories import COMMIT_REFS, GITHUB_REMOTE, clones_named, shorten_home
-from transcripts import latest_work, local_midnight, week_start
+from transcripts import latest_work
 from waiting import (
     STORE_TODO_FILES,
-    TODO_ANSWER,
     TODO_MARKER,
     find_stores,
     no_store,
@@ -65,16 +60,15 @@ PROJECTS_FILE = "PROJECTS.md"
 NOTEBOOK_MARKER = ".notebook"
 PROJECT_TAG = re.compile(r"(^|\s)#project(\s|$)")
 PROJECT_LINE = re.compile(r"^- ([A-Za-z0-9._-]+)(?:: (.+))?$")
-DELIVERABLE_LINE = re.compile(r"^\s+- ([a-z0-9-]+): (.+)$")
 DUE = re.compile(
     r"(?:^|\s)due\s+(\d{4}-\d{2})(-\d{2})?\.?\s*(?:→.*)?$"
 )  # an answer after
-TASK_TAG = re.compile(r"^(?:[?!] )?\[([a-z0-9-]+)\] ")
-# An item's line deleted or added, in a diff (`-` or `+`, then memo's "- [ ] ", or
-# "- [x] " ticked).
-CHANGED_ITEM = re.compile(r"^([-+])- \[[ xX]\] (.+)$")
-# A store's notebooks' TODO.md files, as a git pathspec (a bare `*` crosses `/`).
-STORE_TODO_PATHSPEC = f":(glob){STORE_TODO_FILES}"
+# A goal's heading: "## <name>", then optionally " · [[<note>]]" and its due date.
+GOAL_NOTE = re.compile(r"\s+·\s+\[\[[^]]*\]\]")
+# The heading of a TODO.md's tasks that serve no goal, last.
+UPKEEP = "Upkeep"
+# The sections of the former TODO.md format, read until converted (/todo goals).
+OLD_TODO_SECTIONS = {"You", "Now", "Next", "Later"}
 HIDDEN_SECTIONS = ("Paused", "Done")
 # A workflow run's conclusions that mean it failed (not success, skipped, neutral,
 # cancelled, or waiting for an approval).
@@ -86,13 +80,11 @@ BOT_SUFFIX = "[bot]"  # a bot's author name, as GitHub's apps sign
 
 
 @dataclass
-class Deliverable:
-    tag: str
-    outcome: str
+class Goal:
+    name: str
     due: date | None
     open_tasks: int = 0
-    on_user: int = 0  # of its open tasks, those under You, unanswered
-    done_this_week: int = 0
+    on_user: int = 0  # of its open tasks, the unanswered questions and actions
 
 
 @dataclass
@@ -106,14 +98,15 @@ class Project:
         ""  # PROJECTS.md's; on the screen only a paused project's (what it waits for)
     )
     due: date | None = None
-    deliverables: list[Deliverable] = field(default_factory=list)
+    goals: list[Goal] = field(default_factory=list)
+    is_todo_old: bool = False  # its TODO.md is in the former format
     listed_at: int = 0  # its line's number in PROJECTS.md
     last_activity: datetime | None = None
     failed_run: str = ""
     ci_not_read: str = ""  # why gh could not be read
 
     def is_committed(self) -> bool:
-        """The user said it matters: listed Active (deliverables included)."""
+        """The user said it matters: listed Active."""
         return self.section == "Active"
 
     def is_shown(self, now: datetime) -> bool:
@@ -152,15 +145,6 @@ def format_due(day: date | None, today: date) -> str:
 def count(number: int, noun: str) -> str:
     """'1 <noun>', '<number> <noun>s'."""
     return f"{number} {noun}{'' if number == 1 else 's'}"
-
-
-def item_key(title: str) -> str:
-    """An item's text as it stays through a move, a tag, an answer or a new date."""
-    if answer := TODO_ANSWER.search(title):
-        title = title[: answer.end(1)]
-    text, _ = parse_due(title.removeprefix("? ").removeprefix("! "))
-    tag = TASK_TAG.match(text)
-    return text[tag.end() :] if tag else text
 
 
 def git(clone: Path, *arguments: str) -> str:
@@ -229,89 +213,46 @@ def read_projects_file(store: Path, projects: dict[str, Project]) -> list[str]:
                 continue
             project.section, project.listed_at = section, number
             project.goal, project.due = parse_due(match[2] or "")
-        elif project and (match := DELIVERABLE_LINE.match(line)):
-            outcome, due = parse_due(match[2])
-            project.deliverables.append(Deliverable(match[1], outcome, due))
         elif not line.startswith((" ", "\t")):
             project = None
     return homeless
 
 
-def read_items(
-    store: Path, projects: dict[str, Project], today: date, week_began: datetime
-) -> list[str]:
-    """Count each deliverable's open tasks and those done this week; return the
-    past-due items."""
-    by_tag = {d.tag: d for p in projects.values() for d in p.deliverables}
+def read_items(store: Path, projects: dict[str, Project], today: date) -> list[str]:
+    """Read each project's goals from its notebook's TODO.md, with their open tasks;
+    return the past-due items."""
     past_due = []
-    open_keys = set()
     for todo_file in sorted(store.glob(STORE_TODO_FILES)):
         try:
             items = read_open_items(todo_file)
         except (OSError, UnicodeDecodeError):
             continue  # the Waiting on you section reports it
         project = projects.get(todo_file.parent.name)
-        # A paused or done project's own items wait with it; its tasks for another
-        # project's deliverable still count there.
+        goals: dict[str, Goal] = {}
+        for heading in read_headings(todo_file):
+            if heading in OLD_TODO_SECTIONS and project:
+                project.is_todo_old = True
+            if heading not in OLD_TODO_SECTIONS and heading != UPKEEP:
+                name, due = parse_due(GOAL_NOTE.sub("", heading))
+                goals[heading] = Goal(name, due)
+        # A paused or done project's items wait with it.
         is_waiting = project is not None and project.section in HIDDEN_SECTIONS
         for item in items:
-            open_keys.add(item_key(item.title))
-            tag = TASK_TAG.match(item.title)
-            if tag and tag[1] in by_tag:
-                deliverable = by_tag[tag[1]]
-                deliverable.open_tasks += 1
-                if item.is_on_user():
-                    deliverable.on_user += 1
+            if goal := goals.get(item.section):
+                goal.open_tasks += 1
+                goal.on_user += item.is_on_user()
             text, due = parse_due(item.title)  # on its own line, as memo reads it
             if due and due < today and not is_waiting:
                 past_due.append(f"item due {due}: {text} · {todo_file}:{item.line}")
-    if not by_tag:
-        return past_due  # no deliverable: no task to count done
-    for tag, keys in read_deleted_tasks(store, week_began).items():
-        if tag in by_tag:
-            by_tag[tag].done_this_week = len(keys - open_keys)
+        if project and not project.is_todo_old:
+            project.goals = list(goals.values())
     return past_due
 
 
-def read_deleted_tasks(store: Path, since: datetime) -> dict[str, set[str]]:
-    """Per tag, the keys of the items whose last change since <since> deleted them
-    tagged with it: the store's commits replayed in order, then its uncommitted
-    changes. An item added back in the same change (moved, retagged) is open."""
-    pathspec = STORE_TODO_PATHSPEC
-    log = git(
-        store,
-        "log",
-        "--reverse",
-        f"--since={since.isoformat()}",
-        "--no-renames",
-        "--patch",
-        "--unified=0",
-        "--format=%x1e",  # a record separator before each commit's diff
-        "--",
-        pathspec,
-    )
-    uncommitted = git(
-        store, "diff", "HEAD", "--no-renames", "--unified=0", "--", pathspec
-    )
-    deleted: dict[str, str] = {}  # key: its tag when deleted
-    for change in [*log.split("\x1e"), uncommitted]:
-        removed: dict[str, str] = {}
-        added: set[str] = set()
-        for line in change.splitlines():
-            if not (item := CHANGED_ITEM.match(line)):
-                continue
-            key = item_key(item[2])
-            if item[1] == "+":
-                added.add(key)
-            elif tag := TASK_TAG.match(item[2]):
-                removed[key] = tag[1]
-        deleted.update(removed)
-        for key in added:
-            deleted.pop(key, None)
-    done: dict[str, set[str]] = {}
-    for key, tag in deleted.items():
-        done.setdefault(tag, set()).add(key)
-    return done
+def read_headings(todo_file: Path) -> list[str]:
+    """The "## " headings of a TODO.md, in order: its goals and Upkeep."""
+    lines = todo_file.read_text(encoding="utf-8").splitlines()
+    return [line[3:].strip() for line in lines if line.startswith("## ")]
 
 
 def read_latest_commit(clone: Path, *limits: str) -> datetime | None:
@@ -439,16 +380,16 @@ def assess_risks(project: Project, now: datetime) -> list[str]:
     risks = []
     if project.due and project.due < today:
         risks.append(f"{label}: past due since {project.due}")
-    for deliverable in project.deliverables:
-        if not deliverable.due:
+    for goal in project.goals:
+        if not goal.due:
             continue
-        left = (deliverable.due - today).days
+        left = (goal.due - today).days
         if left < 0:
-            risks.append(f"{label}/{deliverable.tag}: past due since {deliverable.due}")
-        elif left <= DUE_SOON_DAYS and deliverable.open_tasks:
+            risks.append(f"{label} › {goal.name}: past due since {goal.due}")
+        elif left <= DUE_SOON_DAYS and goal.open_tasks:
             risks.append(
-                f"{label}/{deliverable.tag}: due in {left} d,"
-                f" {count(deliverable.open_tasks, 'open task')}"
+                f"{label} › {goal.name}: due in {left} d,"
+                f" {count(goal.open_tasks, 'open task')}"
             )
     if project.is_committed():
         if project.last_activity is None:
@@ -460,30 +401,28 @@ def assess_risks(project: Project, now: datetime) -> list[str]:
     return risks
 
 
-def describe(project: Project, today: date) -> list[str]:
-    """A listed project's lines: one per deliverable, or one saying it has none."""
+def describe(project: Project, today: date) -> str:
+    """A listed project's line: its goals (open tasks, those on the user, a due date),
+    or why it has none."""
     name = project.name
     if project.due:
         name += f" ({format_due(project.due, today)})"
-    # /milestone needs a notebook folder: a #project note alone has no TODO.md.
-    milestone = f": `/milestone {project.name}`" if project.home.is_dir() else ""
-    if not project.deliverables:
+    # A goal is a heading of a notebook's TODO.md: a #project note alone has none.
+    convert = ": `/todo goals`" if project.home.is_dir() else ""
+    if project.is_todo_old:
+        return f"- {name} · TODO.md in the former format{convert}"
+    if not project.goals:
         goal = f": {project.goal}" if project.goal else ""
-        return [f"- {name}{goal} · no milestone{milestone}"]
-    lines = []
-    for deliverable in project.deliverables:
-        on_user = f" ({deliverable.on_user} on you)" if deliverable.on_user else ""
-        tasks = (
-            f"{count(deliverable.open_tasks, 'open task')}{on_user}"
-            if deliverable.open_tasks
-            else f"no open task{milestone}"  # finished, or not scoped
-        )
-        lines.append(
-            f"- {name} › {deliverable.tag}: {deliverable.outcome}"
-            f" · {format_due(deliverable.due, today)} · {tasks}"
-            f" · {deliverable.done_this_week} done this week"
-        )
-    return lines
+        return f"- {name}{goal} · no goals{convert}"
+    goals = []
+    for goal in project.goals:
+        details = [f"{goal.open_tasks} open"] if goal.open_tasks else ["done?"]
+        if goal.on_user:
+            details.append(f"{goal.on_user} on you")
+        if goal.due:
+            details.append(format_due(goal.due, today))
+        goals.append(f"{goal.name} ({', '.join(details)})")
+    return f"- {name}: " + " · ".join(goals)
 
 
 def render_store(
@@ -501,10 +440,9 @@ def render_store(
         reverse=True,
     )
     lines = [f"**{owner}** · {shorten_home(str(store))}"]
-    for project in listed:
-        lines += describe(project, now.date())
+    lines += [describe(project, now.date()) for project in listed]
     if unlisted:
-        lines.append("- No milestone: " + ", ".join(p.name for p in unlisted))
+        lines.append("- Not listed, worked on: " + ", ".join(p.name for p in unlisted))
     paused = [
         f"{p.name} ({p.goal})" if p.goal else p.name
         for p in projects
@@ -536,7 +474,6 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
     if not owners:
         return ProjectsReport(["# Projects", "- not set up: DEBRIEF_OWNERS is not set"])
     now = datetime.now().astimezone()
-    week_began = local_midnight(week_start(now.date()))
     stores: list[tuple[str, Path | None, list[Project]]] = []
     risks: list[str] = []
     for owner in owners:
@@ -546,7 +483,7 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
         for store in found:
             projects = find_projects(owner, store)
             risks += read_projects_file(store, projects)
-            risks += read_items(store, projects, now.date(), week_began)
+            risks += read_items(store, projects, now.date())
             stores.append((owner, store, list(projects.values())))
     every = [project for _, _, projects in stores for project in projects]
     read_activity(every, now)
