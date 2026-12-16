@@ -58,6 +58,7 @@ TODO_MARKER = "<!-- managed by /todo -->"
 TODO_USER_SECTION = "You"
 TODO_OPEN_ITEM = "- [ ] "
 TODO_DETAIL_INDENT = "  "
+STORE_TODO_FILES = "*/TODO.md"  # a store's notebooks' TODO.md files
 # Items shown on the one screen; the rest are counted.
 NEEDS_YOU_SHOWN = 5
 DEPENDABOT = "dependabot"  # in its login: dependabot[bot], app/dependabot
@@ -192,6 +193,10 @@ class OpenItem:
         """The user wrote an answer after its text: it waits on Claude."""
         return bool(TODO_ANSWER.search(self.last_line))
 
+    def is_on_user(self) -> bool:
+        """Under You and unanswered: it waits on the user."""
+        return self.section == TODO_USER_SECTION and not self.is_answered()
+
 
 def read_open_items(todo_file: Path) -> list[OpenItem]:
     """The open items of a TODO.md managed by /todo; none for any other file."""
@@ -218,11 +223,7 @@ def read_open_items(todo_file: Path) -> list[OpenItem]:
 
 def read_user_items(todo_file: Path) -> list[str]:
     """The unanswered open items of <todo_file>'s You section, one line each, questions first."""
-    items = [
-        item.text
-        for item in read_open_items(todo_file)
-        if item.section == TODO_USER_SECTION and not item.is_answered()
-    ]
+    items = [item.text for item in read_open_items(todo_file) if item.is_on_user()]
     return sorted(items, key=lambda item: not item.startswith("?"))
 
 
@@ -265,7 +266,7 @@ def read_store_groups(owners: list[str]) -> list[Group]:
         if not stores:
             groups.append(Group("", note=no_store(owner)))
         for store in stores:
-            for todo_file in sorted(store.glob("*/TODO.md")):
+            for todo_file in sorted(store.glob(STORE_TODO_FILES)):
                 label = f"{owner}/{todo_file.parent.name}"
                 if group := read_user_group(label, todo_file):
                     groups.append(group)
@@ -404,16 +405,16 @@ def needs_you_items(waiting: Waiting, order: list[str]) -> list[str]:
     return items
 
 
-def render_needs_you(waiting: Waiting, order: list[str]) -> list[str]:
-    """The one screen's Needs you: the first NEEDS_YOU_SHOWN items, the count left out,
-    then one line naming the groups not set up, not read or incomplete."""
+def render_needs_you(
+    waiting: Waiting, order: list[str], shown: int | None = NEEDS_YOU_SHOWN
+) -> list[str]:
+    """Needs you: the first <shown> items (None: all), the count left out, then one
+    line naming the groups not set up, not read or incomplete."""
     items = needs_you_items(waiting, order)
     lines = ["# Needs you"]
-    lines += [
-        f"{number}. {item}" for number, item in enumerate(items[:NEEDS_YOU_SHOWN], 1)
-    ]
-    if len(items) > NEEDS_YOU_SHOWN:
-        lines.append(f"… and {len(items) - NEEDS_YOU_SHOWN} more: `/debrief detail`")
+    lines += [f"{number}. {item}" for number, item in enumerate(items[:shown], 1)]
+    if shown is not None and len(items) > shown:
+        lines.append(f"… and {len(items) - shown} more: `/debrief detail`")
     if not items:
         lines.append("Nothing waits on you.")
     unread = [group.note for group in waiting.pull_requests + waiting.todo_files]

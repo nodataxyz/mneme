@@ -1,6 +1,6 @@
 ---
 name: debrief
-description: One read-only report on dixie. On the machine, one screen - Projects (each owner's active projects, computed from the notebook stores, grouped by when they were last worked on, with open items and deliverables), Needs you (the top pull requests, open knowledge proposals and TODO questions and actions waiting on the user), At risk (deadlines, past-due items, quiet projects, failed CI, health problems), Running (the Claude sessions running now); with detail, or for one repository, Done (what was done, from git, GitHub events and Claude Code transcripts) instead of Projects and At risk. Use when the user asks what was done, what is running, what is waiting on them or their next steps, for a debrief, a status (of the machine or of one repository), or a summary of a day or week. Arguments, all optional - machine or a repository (<name>, <owner>/<name> or a path; default: the clone of the current folder, else the machine; inside a clone, only that clone), then a period for Done (today, yesterday, week, YYYY-MM-DD, or YYYY-MM-DD to YYYY-MM-DD; default today; on the machine it gives the detail), then detail for the full report.
+description: One read-only report on dixie. On the machine, one screen - Projects (each owner's Active projects, in PROJECTS.md's order, each milestone with its open tasks, those on the user and those done this week; the projects without one worked on this week on one line), Needs you (the top pull requests, open knowledge proposals and TODO questions and actions waiting on the user), At risk (deadlines, past-due items, quiet projects, failed CI, health problems), Running (the Claude sessions running now); with detail, or for one repository, Done (what was done, from git, GitHub events and Claude Code transcripts) instead of Projects and At risk. Use when the user asks what was done, what is running, what is waiting on them or their next steps, for a debrief, a status (of the machine or of one repository), or a summary of a day or week. Arguments, all optional - machine or a repository (<name>, <owner>/<name> or a path; default: the clone of the current folder, else the machine; inside a clone, only that clone), then a period for Done (today, yesterday, week, YYYY-MM-DD, or YYYY-MM-DD to YYYY-MM-DD; default today; on the machine it gives the detail), then detail for the full report.
 argument-hint: "[machine|<repository>] [period] [detail]"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/collect.py *)
 ---
@@ -111,4 +111,5 @@ findings of one kind (e.g. "3 orphan notebooks: <owner>/<notebook>, …; `folio 
   section naming them. `not read` (a failure) or `incomplete`: say so in one line
   at the end of its section.
 
-Both: change nothing (no commits, edits, reviews, merges or comments).
+Both: change nothing (no commits, edits, reviews, merges or comments). To answer
+Needs you's items one at a time, the user runs `/triage`.

@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Iterable
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from repositories import TRANSCRIPTS_DIR, find_repo_root
@@ -14,6 +14,20 @@ TYPED, RELAYED = "human", "peer"
 # The markers a prompt's line holds (its origin's kind): lines without one are not
 # parsed.
 TYPED_MARKER, RELAYED_MARKER = '"human"', '"peer"'
+
+
+# A week, as Done's `week` and Projects' "done this week" count it: today and the
+# days before.
+WEEK_DAYS = 7
+
+
+def local_midnight(day: date) -> datetime:
+    return datetime.combine(day, datetime.min.time()).astimezone()
+
+
+def week_start(today: date) -> date:
+    """The first day of the week ending today."""
+    return today - timedelta(days=WEEK_DAYS - 1)
 
 
 def parse_timestamp(text: str) -> datetime:
