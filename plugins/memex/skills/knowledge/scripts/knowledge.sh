@@ -31,7 +31,7 @@ readonly MAX_LINES_PER_ENTRY=5
 scope_of() {
   local host owner rest root
   IFS=/ read -r host owner rest <<<"$(home_key "$(realpath -m "$1")")"
-  if [[ -n $host && -n $owner && $host != .* && $host != scratch ]]; then
+  if [[ -n $host && -n $owner && $host != .* && $host != scratch && $host != tmp ]]; then
     for root in "${CLONE_ROOTS[@]}"; do
       if compgen -G "$root/$host/$owner/*/.git" >/dev/null; then
         echo "$owner"

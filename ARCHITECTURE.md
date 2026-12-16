@@ -97,7 +97,8 @@ notebooks and no memory enables `memo` only.
   written in one layout still scopes in the other. A notebook store moved to
   `~/notes/<owner>/notebooks` is named `notes/<owner>/notebooks` in the log (accepted).
 - **Scope from the working directory**: for knowledge, the owner of a clone is the
-  scope; scratch topics (`~/scratch/<topic>`) and home are global.
+  scope; scratch topics (`~/scratch/<topic>`), test runs (`~/tmp/<topic>`) and home
+  are global.
 - **Typed prompts**: what the user typed to Claude is a `user` record whose
   `origin.kind` is `human`, its content a string or blocks (text beside an image),
   or a `queued_command` attachment of that origin (a prompt sent while Claude

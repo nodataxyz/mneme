@@ -56,6 +56,8 @@ expect "scope of a path from ~ written before the move" "$(scope "$HOME/GitHub/b
 expect "scope of an owner without a clone" "$(scope "$HOME/src/GitHub/norepo/empty")" global
 expect "scope of ~/src" "$(scope "$HOME/src/GitHub")" global
 expect "scope of scratch" "$(scope "$HOME/scratch/topic")" global
+make_clone "$HOME/tmp/topic/repo"
+expect "scope of a test run's clone" "$(scope "$HOME/tmp/topic/repo")" global
 expect "scope of home" "$(scope "$HOME")" global
 
 expect "key beside the code" "$(home_key "$HOME/GitHub/beside/repo/deep")" GitHub/beside/repo
