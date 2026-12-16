@@ -17,11 +17,11 @@ Per project, read-only:
         (a note moved across notebooks, a sync of edits made in several) is no
         one's; file times are never read: a pull or a move rewrites them;
   - a deliverable's open tasks: the store's open items tagged [<tag>], those under
-    You and unanswered on the user; its tasks done this week: items tagged [<tag>]
-    the store's history (and its uncommitted changes) deleted since the week began,
-    as Done's `week` counts it, open nowhere in the store now and not retagged (a
-    moved item is not done; one reworded, dropped or declined is: a deletion does
-    not say why);
+    You and unanswered on the user; its tasks done this week: items whose last
+    change since the week began (as Done's `week` counts it), in the store's
+    history then its uncommitted changes, deleted them tagged [<tag>], and open
+    nowhere in the store now (a moved or retagged item is not done there; one
+    reworded, dropped or declined is: a deletion does not say why);
   - CI: each workflow's latest run on the clone's default branch (gh), shown
     projects only.
 
@@ -75,6 +75,10 @@ TASK_TAG = re.compile(r"^(?:[?!] )?\[([a-z0-9-]+)\] ")
 CHANGED_ITEM = re.compile(r"^([-+])- \[[ xX]\] (.+)$")
 # A store's notebooks' TODO.md files, as a git pathspec (a bare `*` crosses `/`).
 STORE_TODO_PATHSPEC = f":(glob){STORE_TODO_FILES}"
+# Printed by git log before each commit's diff (a record separator: never in a diff),
+# given to git as its %x escape: git rejects a format of control characters.
+COMMIT_SEPARATOR = "\x1e"
+COMMIT_SEPARATOR_FORMAT = "--format=%x1e"
 HIDDEN_SECTIONS = ("Paused", "Done")
 # A workflow run's conclusions that mean it failed (not success, skipped, neutral,
 # cancelled, or waiting for an approval).
@@ -267,40 +271,51 @@ def read_items(
                 past_due.append(f"item due {due}: {text} · {todo_file}:{item.line}")
     if not by_tag:
         return past_due  # no deliverable: no task to count done
-    deleted, added = read_changed_tasks(store, week_began)
-    for tag, keys in deleted.items():
+    for tag, keys in read_deleted_tasks(store, week_began).items():
         if tag in by_tag:
-            # A task retagged since is another deliverable's.
-            retagged = set().union(*(k for t, k in added.items() if t != tag))
-            by_tag[tag].done_this_week = len(keys - open_keys - retagged)
+            by_tag[tag].done_this_week = len(keys - open_keys)
     return past_due
 
 
-def read_changed_tasks(
-    store: Path, since: datetime
-) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
-    """Per tag, the keys of the tagged items the store's TODO.md files lost, then of
-    those they gained, since <since>: in its history and its uncommitted changes."""
+def read_deleted_tasks(store: Path, since: datetime) -> dict[str, set[str]]:
+    """Per tag, the keys of the items whose last change since <since> deleted them
+    tagged with it: the store's commits replayed in order, then its uncommitted
+    changes. An item added back in the same change (moved, retagged) is open."""
     pathspec = STORE_TODO_PATHSPEC
-    diffs = git(
+    log = git(
         store,
         "log",
+        "--reverse",
         f"--since={since.isoformat()}",
         "--no-renames",
         "--patch",
         "--unified=0",
-        "--format=",
+        COMMIT_SEPARATOR_FORMAT,
         "--",
         pathspec,
     )
-    diffs += "\n" + git(
+    uncommitted = git(
         store, "diff", "HEAD", "--no-renames", "--unified=0", "--", pathspec
     )
-    changed: dict[str, dict[str, set[str]]] = {"-": {}, "+": {}}
-    for line in diffs.splitlines():
-        if (item := CHANGED_ITEM.match(line)) and (tag := TASK_TAG.match(item[2])):
-            changed[item[1]].setdefault(tag[1], set()).add(item_key(item[2]))
-    return changed["-"], changed["+"]
+    deleted_as: dict[str, str | None] = {}  # key: its tag when deleted, else None
+    for change in [*log.split(COMMIT_SEPARATOR), uncommitted]:
+        removed: dict[str, str] = {}
+        added: set[str] = set()
+        for line in change.splitlines():
+            if not (item := CHANGED_ITEM.match(line)):
+                continue
+            key = item_key(item[2])
+            if item[1] == "+":
+                added.add(key)
+            elif tag := TASK_TAG.match(item[2]):
+                removed[key] = tag[1]
+        deleted_as.update(removed)
+        deleted_as.update(dict.fromkeys(added))
+    done: dict[str, set[str]] = {}
+    for key, tag in deleted_as.items():
+        if tag:
+            done.setdefault(tag, set()).add(key)
+    return done
 
 
 def read_latest_commit(clone: Path, *limits: str) -> datetime | None:
@@ -459,11 +474,15 @@ def describe(project: Project, today: date) -> list[str]:
         return [f"- {name}{goal} · no milestone: `/milestone {project.name}`"]
     lines = []
     for deliverable in project.deliverables:
-        on_user = f" ({deliverable.on_user} on you)" if deliverable.on_user else ""
+        if not deliverable.open_tasks:  # finished, or never scoped
+            tasks = f"no open task: `/milestone {project.name}`"
+        elif deliverable.on_user:
+            tasks = f"{count(deliverable.open_tasks, 'open task')} ({deliverable.on_user} on you)"
+        else:
+            tasks = count(deliverable.open_tasks, "open task")
         lines.append(
             f"- {name} › {deliverable.tag}: {deliverable.outcome}"
-            f" · {format_due(deliverable.due, today)}"
-            f" · {count(deliverable.open_tasks, 'open task')}{on_user}"
+            f" · {format_due(deliverable.due, today)} · {tasks}"
             f" · {deliverable.done_this_week} done this week"
         )
     return lines
@@ -502,12 +521,14 @@ def render_store(
 
 @dataclass
 class ProjectsReport:
-    """The Projects section's lines, the risks of At risk, and the shown projects'
-    <owner>/<name> in the lines' order (Needs you follows it)."""
+    """The Projects section's lines, the risks of At risk, the shown projects'
+    <owner>/<name> in the lines' order (Needs you follows it), and the paused and
+    done ones' (Needs you puts their items last: they wait with them)."""
 
     lines: list[str]
     risks: list[str] = field(default_factory=list)
     order: list[str] = field(default_factory=list)
+    paused: frozenset[str] = frozenset()
 
 
 def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
@@ -553,4 +574,7 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
             f"{project.owner}/{project.name}"
         )
     risks += [f"CI not read for {', '.join(n)}: {why}" for why, n in reasons.items()]
-    return ProjectsReport(lines, [f"- {risk}" for risk in risks], order)
+    paused = frozenset(
+        f"{p.owner}/{p.name}" for p in every if p.section in HIDDEN_SECTIONS
+    )
+    return ProjectsReport(lines, [f"- {risk}" for risk in risks], order, paused)
