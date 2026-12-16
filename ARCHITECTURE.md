@@ -463,6 +463,18 @@ knowledge is derived. `folio check` flags only folders there.
   in docs, or (no docs target) once its findings are recorded elsewhere.
 - Shared notes (meeting notes, for instance) are made by the user, from these
   files, when needed; memo publishes nothing.
+- **Notes reach a session by a trigger, not by preloading**: nothing is loaded at
+  session start. memo's `UserPromptSubmit` hook (`hooks/name_trigger.py`) matches
+  the user's message against the names of the stores (notebook folders, root notes,
+  the `aliases:` they declare) and adds one pointer line per name, never content;
+  Claude reads the notebook or note when the request concerns it. In a project's
+  clone or notebook, only its owner's store and the agent's own
+  (`MNEME_AGENT_OWNER`) are matched; elsewhere, every store. Once per session per
+  name, never the session's own project, at most three a message. A notebook's
+  entry is its `index.md`, listing every note (`wkref orphans` finds those it
+  misses).
+- Notes hold only what is private and what nothing else can tell (decisions and
+  their why, outside facts, intent); what may be public goes to the project's docs.
 - Exception: research repos, where the paper is the doc. The paper is
   versioned in its repo; notes feed it.
 

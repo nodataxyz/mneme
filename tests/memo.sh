@@ -296,5 +296,56 @@ check "hook: TODO.md errors exit 2" exits 2 "$status"
 hook "$work/README.md"
 check "hook: other files ignored" exits 0 "$status"
 
+# The name trigger: a message naming a notebook gets a pointer line, in a private HOME.
+readonly TRIGGER="$REPO_DIR/plugins/memo/hooks/name_trigger.py"
+trigger_home=$work/home
+for owner in acme client agent; do
+  mkdir -p "$trigger_home/notes/$owner/notebooks"
+  touch "$trigger_home/notes/$owner/notebooks/.folio"
+done
+acme=$trigger_home/notes/acme/notebooks
+mkdir -p "$acme/finn" "$acme/library" "$trigger_home/notes/client/notebooks/secret-project" \
+  "$trigger_home/ops" "$trigger_home/src/GitHub/acme/library" "$trigger_home/src/GitHub/other/tool"
+touch "$acme/finn/.notebook" "$acme/finn/TODO.md" "$acme/library/.notebook" \
+  "$trigger_home/notes/client/notebooks/secret-project/.notebook"
+printf '# Library\n\naliases: the desk, card index\n' >"$acme/library/index.md"
+printf '# Tailnet\n\naliases: VPN\n\nDevices and ACLs.\n' >"$acme/tailnet.md"
+printf '# Client X\n\n#client\n' >"$trigger_home/notes/client/notebooks/client-x.md"
+printf '# Machine\n\nThis host.\n' >"$trigger_home/notes/agent/notebooks/machine.md"
+# Runs the trigger: trigger <session> <folder under HOME> <message>; sets output, status.
+trigger() {
+  status=0
+  output=$(jq -n --arg session "$1" --arg cwd "$trigger_home/$2" --arg prompt "$3" \
+    '{session_id: $session, cwd: $cwd, prompt: $prompt}' \
+    | HOME=$trigger_home MNEME_AGENT_OWNER=agent "$TRIGGER" 2>&1) || status=$?
+}
+trigger s1 ops "Relay finn, please."
+check "trigger: a project named, from ~/ops" contains \
+  "- finn: a acme project, its notebook ~/notes/acme/notebooks/finn (start with ~/notes/acme/notebooks/finn/TODO.md)" "$output"
+trigger s1 ops "And finn again?"
+check "trigger: once per session" exits "" "$output"
+trigger s1 ops "Is the VPN up for the desk?"
+check "trigger: an alias of a note" contains "- vpn: acme's note, ~/notes/acme/notebooks/tailnet.md" "$output"
+check "trigger: an alias of a project, its index first" contains \
+  "(start with ~/notes/acme/notebooks/library/index.md)" "$output"
+trigger s1 ops "finnish the deskwork, librarian"
+check "trigger: whole words only" exits "" "$output"
+trigger s2 src/GitHub/acme/library "The library and the desk, then client-x and secret-project."
+check "trigger: never the session's own project" lacks "library" "$output"
+check "trigger: another owner's names left out" lacks "client" "$output"
+trigger s3 src/GitHub/acme/library "Check the machine."
+check "trigger: the agent's own notes in every session" contains "- machine: agent's note" "$output"
+trigger s4 src/GitHub/other/tool "About client-x and finn."
+check "trigger: a clone of an owner with no store matches its own only" \
+  exits "" "$output"
+trigger s5 ops "finn, library, tailnet, client-x and machine."
+check "trigger: at most three pointers" exits 3 "$(jq -r .hookSpecificOutput.additionalContext <<<"$output" | grep -c '^- ')"
+check "trigger: the JSON Claude Code reads" contains '"hookEventName": "UserPromptSubmit"' "$output"
+trigger 'bad/id' ops "finn"
+check "trigger: a session id unfit for a file name adds nothing" exits "" "$output"
+status=0
+output=$(echo 'not json' | HOME=$trigger_home "$TRIGGER" 2>&1) || status=$?
+check "trigger: a broken event adds nothing and never fails" exits 0 "$status"
+
 ((failures == 0)) || { echo "$failures check(s) failed"; exit 1; }
 echo "all checks passed"
