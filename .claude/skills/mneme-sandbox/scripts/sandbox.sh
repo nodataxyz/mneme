@@ -9,9 +9,11 @@
 # The sandbox HOME (~/tmp/mneme-sandbox/home) links every entry of the real HOME, except
 # the data mneme's plugins write (copied_paths): copies whose git remotes still fetch but
 # refuse pushes, so nothing syncs back. A folder's local notes/ notebook (unsynced) is
-# not copied: it stays real, inside its linked folder. Only the data is isolated: ~/src, ~/.claude and
-# ~/.config are the real ones, so the sandbox's transcripts land in the real
-# ~/.claude/projects, where the real memex sweep logs them like any other session.
+# not copied: it stays real, inside its linked folder. Only the data is isolated: ~/src,
+# ~/.claude and the rest of ~/.config are the real ones, so the sandbox's transcripts
+# land in the real ~/.claude/projects, where the real memex sweep logs them like any
+# other session. mneme's state (~/.cache/mneme: the name trigger's records, the
+# overview's last look) and its focus list (~/.config/mneme) are copies.
 # Claude loads plugins/ from the working tree with settings.json: the installed mneme
 # plugins off, memex's backup unset (its sweep would push the sandbox's log).
 set -euo pipefail
@@ -26,7 +28,7 @@ readonly SANDBOX_MARKER=.mneme-sandbox
 # Paths under HOME always copied, not linked: the data mneme's plugins write, besides
 # the notebook stores (copied_paths). A nested one's parent becomes a folder linking
 # its other entries.
-readonly DATA_PATHS=(notes memex .cache/memex)
+readonly DATA_PATHS=(notes memex .cache/memex .cache/mneme .config/mneme)
 # A notebook store beside the clones, in folio's layout by host: <host>/<owner>/notebooks.
 readonly STORE_MARKERS_GLOB='*/*/notebooks/.folio'
 # Touched in the copy: memex's daily sweep then waits a day, instead of re-logging the
