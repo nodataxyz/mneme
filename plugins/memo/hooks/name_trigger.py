@@ -15,6 +15,7 @@ MIN_PREFIX letters), after the names it matches whole.
   it), only that owner's store is matched, plus the agent's own (MNEME_AGENT_OWNER,
   Claude Code's `env` settings); elsewhere (~/ops, home, ~/scratch, ~/tmp) every
   store is.
+- A word inside a path (plugins/memo/hooks) is no name.
 - A name two owners share points to the session's owner's, then the agent's (in
   ~/ops too), then the first store's; an owner's name beats another's alias.
 - Each notebook, clone or note is pointed to once per session (its record in
@@ -172,9 +173,10 @@ def locate_session(
 
 def find_word(word: str, prompt: str) -> int | None:
     """Where <word> stands in the message as a whole word, or None."""
-    # A dot-named word followed by a slash is a path's folder (.github/workflows).
-    after = r"(?![\w/-])" if word.startswith(".") else r"(?![\w-])"
-    match = re.search(rf"(?<![\w.-]){re.escape(word)}{after}", prompt, re.IGNORECASE)
+    # Not a part of a path either (plugins/memo/hooks, .github/workflows).
+    match = re.search(
+        rf"(?<![\w./-]){re.escape(word)}(?![\w/-])", prompt, re.IGNORECASE
+    )
     return match.start() if match else None
 
 

@@ -388,6 +388,8 @@ mkdir -p "$trigger_home/scratch/acme/data"
 trigger s17 scratch/acme/data "About client-x."
 check "trigger: a scratch topic named like an owner is no owner's: every store" \
   contains "- client-x: client's note" "$output"
+trigger s18 ops "Edit plugins/finn/hooks and finn-tools/x."
+check "trigger: a word inside a path is no name" exits "" "$output"
 trigger s10 notes/client/notebooks/work "Back to secret-project."
 check "trigger: the session's owner wins a name over the agent's" contains \
   "- secret-project: client's project" "$output"

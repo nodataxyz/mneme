@@ -474,8 +474,8 @@ knowledge is derived. `folio check` flags only folders there.
   the user's message against the names of the owners' projects and notes (notebook
   folders, clones, root notes, the `aliases:` they declare; a word of three letters or
   more also matches the names it starts before a hyphen, after the whole ones; a name
-  two owners share goes to the session's owner, then the agent's) and
-  adds one pointer line per name, never content; Claude reads the
+  two owners share goes to the session's owner, then the agent's; a word inside a
+  path is none) and adds one pointer line per name, never content; Claude reads the
   notebook, the clone's README or the note when the request concerns it. In an
   owner's folder (a notebook of its store, or `~/[src/]<host>/<owner>/` where it has
   a clone: knowledge's `scope_of` rule), only its store and the agent's own
