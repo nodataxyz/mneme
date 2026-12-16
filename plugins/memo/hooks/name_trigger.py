@@ -72,21 +72,16 @@ def find_stores() -> dict[str, list[Path]]:
     return stores
 
 
-def is_repository(folder: Path) -> bool:
-    """A checkout (a worktree too), outside hidden folders, and not a notebook store."""
-    # debrief's repositories.is_clone rules, without git. Its folders, not its own name:
-    # a .github repository is one.
+def is_clone(folder: Path) -> bool:
+    """A repository's main checkout, outside hidden folders, and not a notebook store."""
+    # debrief's repositories.is_clone rules, without git: a worktree's .git is a file;
+    # its folders count, not its own name (a .github repository is a clone).
     folders = folder.relative_to(Path.home()).parts[:-1]
     return (
-        (folder / ".git").exists()
+        (folder / ".git").is_dir()
         and not (folder / STORE_MARKER).exists()
         and not any(part.startswith(".") for part in folders)
     )
-
-
-def is_clone(folder: Path) -> bool:
-    """A repository's main checkout: its .git a folder (a worktree's is a file)."""
-    return is_repository(folder) and (folder / ".git").is_dir()
 
 
 def find_clones(owner: str) -> list[Path]:
@@ -145,8 +140,9 @@ def locate_session(
     cwd: Path, stores: dict[str, list[Path]]
 ) -> tuple[str | None, str | None]:
     """The owner and project of a session's folder, (None, None) outside them."""
-    # An owner's folder: a store's notebook, or a clone, store or not: anything under
-    # ~/src/<host>/<owner>/<repo>, a clone at ~/<host>/<owner>/<repo>.
+    # An owner's folder, store or not: a store's notebook, anything under
+    # ~/src/<host>/<owner>/<repo> or ~/<host>/<owner>/<repo>, a host being a folder
+    # ~/src has too (~/GitHub; not ~/tmp nor ~/ops).
     home = Path.home()
     try:
         parts = cwd.resolve().relative_to(home.resolve()).parts
@@ -156,7 +152,7 @@ def locate_session(
     if is_owned:
         parts = parts[1:]
     else:
-        is_owned = len(parts) >= 3 and is_repository(home.joinpath(*parts[:3]))
+        is_owned = bool(parts) and (home / "src" / parts[0]).is_dir()
     if len(parts) >= 3 and (is_owned or parts[1] in stores):
         owner, project = parts[1], parts[2]
         if project == STORE_FOLDER:
@@ -167,7 +163,9 @@ def locate_session(
 
 def find_word(word: str, prompt: str) -> int | None:
     """Where <word> stands in the message as a whole word, or None."""
-    match = re.search(rf"(?<![\w.-]){re.escape(word)}(?![\w-])", prompt, re.IGNORECASE)
+    # A dot-named word followed by a slash is a path's folder (.github/workflows).
+    after = r"(?![\w/-])" if word.startswith(".") else r"(?![\w-])"
+    match = re.search(rf"(?<![\w.-]){re.escape(word)}{after}", prompt, re.IGNORECASE)
     return match.start() if match else None
 
 

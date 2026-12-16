@@ -372,6 +372,12 @@ mkdir -p "$trigger_home/.local/share/tool/.git" "$trigger_home/src/GitHub/acme/.
 echo "gitdir: $trigger_home/GitHub/other/app/.git/worktrees/app-fix" >"$trigger_home/GitHub/other/app-fix/.git"
 trigger s13 ops "Update .github, please."
 check "trigger: a repository named with a dot" contains "- .github: acme's project" "$output"
+trigger s15 ops "Fix the job in .github/workflows/ci.yml."
+check "trigger: a dot-named folder in a path is no name" exits "" "$output"
+mkdir -p "$trigger_home/tmp/review/app/.git"
+trigger s16 tmp/review/app "About client-x."
+check "trigger: a repository outside the host folders is no owner's: every store" \
+  contains "- client-x: client's note" "$output"
 trigger s14 GitHub/other/app-fix "About client-x and finn."
 check "trigger: a worktree beside the stores, owner with no store, matches its own only" \
   exits "" "$output"
