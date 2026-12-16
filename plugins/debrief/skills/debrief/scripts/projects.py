@@ -226,7 +226,8 @@ def read_items(store: Path, projects: dict[str, Project], today: date) -> list[s
         except (OSError, UnicodeDecodeError):
             continue  # the Waiting on you section reports it
         project = projects.get(todo_file.parent.name)
-        is_old = not OLD_TODO_SECTIONS.isdisjoint(headings)
+        # Former format: every heading one of its sections (a goal may be named so).
+        is_old = bool(headings) and set(headings) <= OLD_TODO_SECTIONS
         goals = {
             heading: Goal(*parse_due(GOAL_NOTE.sub("", heading)))
             for heading in headings
@@ -392,6 +393,21 @@ def assess_risks(project: Project, now: datetime) -> list[str]:
     return risks
 
 
+def todo_command(home: Path) -> str:
+    """The /todo command that gives a project goals: ": `/todo <op>`", or nothing for a
+    #project note alone (no TODO.md)."""
+    if not home.is_dir():
+        return ""
+    todo_file = home / "TODO.md"
+    try:
+        first_line = todo_file.read_text(encoding="utf-8").partition("\n")[0]
+    except FileNotFoundError:
+        return ": `/todo init`"
+    except (OSError, UnicodeDecodeError):
+        return ""  # the Waiting on you section reports it
+    return ": `/todo goals`" if first_line == TODO_MARKER else ": `/todo convert`"
+
+
 def describe(project: Project, today: date) -> str:
     """A listed project's line: its goals (open tasks, those on the user, a due date),
     or why it has none."""
@@ -399,7 +415,7 @@ def describe(project: Project, today: date) -> str:
     if project.due:
         name += f" ({format_due(project.due, today)})"
     # A goal is a heading of a notebook's TODO.md: a #project note alone has none.
-    convert = ": `/todo goals`" if project.home.is_dir() else ""
+    convert = todo_command(project.home)
     if project.goals is None:
         return f"- {name} · TODO.md in the former format{convert}"
     if not project.goals:

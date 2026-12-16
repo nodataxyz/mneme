@@ -45,13 +45,13 @@ made of tasks. Several are open at once, in no order between them.
 # TODO
 
 ## A dixie session can query the library through the desk · [[desk]] due 2027-01-15
-- [ ] The desk for dixie and framework13.
+- [ ] The desk for dixie and `<hostname>`.
 - [ ] ? Which model for the cards? Recommended: the small one.
 - [ ] `lib export` by citation neighbourhood.
       Detail goes indented under its item, a few lines at most.
 
 ## The harvester feeds the library
-- [ ] ! A Storage Box sub-account restricted to `harvest/`.
+- [ ] ! A storage sub-account restricted to `harvest/`.
 - [ ] Build the harvester, academic first.
 
 ## Upkeep

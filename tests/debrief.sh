@@ -111,9 +111,9 @@ check "one screen: exit 0" test "$code" -eq 0
 check "one screen: its sections, in order" \
   test "$(sections)" = $'# Debrief\n# Projects\n# Needs you\n# At risk\n# Running'
 check "one screen: dated title" contains "# Debrief, $(hostname), now ($(date +%F) "
-# Signed out: the pull requests are not read; the proposals, then the You items,
+# Signed out: the pull requests are not read; the proposals, then the questions and actions,
 # questions first, answered and ticked ones left out.
-check "needs you: proposals as one item, then the You items, questions first" contains \
+check "needs you: proposals as one item, then the questions and actions, questions first" contains \
   $'# Needs you\n1. Knowledge proposals: 2 open (global 1, nodataxyz 1) · `/knowledge dream [owner]`\n2. ? A question for the user, folded onto one line. Recommended: yes. · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n3. ! An action'
 check "needs you: groups not read, one line" contains $'\n- not read: '
 output=$(signed_out "$COLLECT" needs-you 2>&1) && code=0 || code=$?

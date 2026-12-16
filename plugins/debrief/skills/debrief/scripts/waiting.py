@@ -106,7 +106,7 @@ def describe_pull_request(pull_request: dict) -> str:
 
 @dataclass
 class Item:
-    """One thing waiting: a pull request, or a TODO.md's You item."""
+    """One thing waiting: a pull request, or a TODO.md's question or action."""
 
     text: str  # a pull request's "<repository>#<number> <title>", or the item's
     link: str  # its URL, or its TODO.md's path

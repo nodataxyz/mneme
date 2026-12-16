@@ -249,7 +249,8 @@ check_todo() {
           report_error "$line_number" "goal already on line ${goals[$goal]}"
         fi
         goals[$goal]=$line_number
-        ! is_past_due "$line_number" "$goal" || past_due_goals+=("$line_number: $goal")
+        # Its date, as debrief reads it: wherever its note link stands.
+        ! is_past_due "$line_number" "${goal/ · \[\[*\]\]/}" || past_due_goals+=("$line_number: $goal")
         ;;
       "- [ ] "* | "- [x] "*)
         end_asked_item
@@ -302,7 +303,7 @@ check_projects() {
     case $line in
       "") ;;
       [[:space:]]*)
-        report_error "$line_number" 'expected "## <Section>", a project or a blank line'
+        report_error "$line_number" "an indented line (a deliverable, former format): move it to a goal in the project's TODO.md"
         ;;
       "## "*) enter_section "$line_number" "${line#"## "}" "${PROJECTS_SECTIONS[@]}" ;;
       "- "*)

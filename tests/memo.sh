@@ -63,6 +63,10 @@ check "todo: future due not listed" lacks "Later work" "$output"
 check "todo: due inside the line is text" lacks "was late" "$output"
 check "todo: ticked item not past due" lacks "12: Done" "${output#*Past due:}"
 check "todo: a month counts from its first day" contains "15: A month counts" "$output"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Ship due 2020-01-01 · [[ship]]' '## Later' \
+  '- [ ] A goal named as a former section.' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "todo: a goal's date before its note link" contains $'Goals past due:\n  4: Ship' "$output"
 
 cat >"$work/TODO.md" <<'TODO'
 <!-- managed by /todo -->
@@ -217,7 +221,7 @@ check "projects: section order" contains ':8: section "Active" out of order' "$o
 check "projects: a numbered line is no project" contains ':9: expected "## <Section>", a project' "$output"
 check "projects: malformed bullet" contains ':13: expected "- <name>" or "- <name>: <purpose>"' "$output"
 check "projects: duplicate name" contains ":14: alpha already listed on line 6" "$output"
-check "projects: no indented lines" contains ':15: expected "## <Section>", a project' "$output"
+check "projects: no indented lines" contains ":15: an indented line (a deliverable, former format)" "$output"
 check "projects: item before any section" contains ":3: project before any section" "$output"
 
 # A paused project's date is checked, not listed; a done project needs no home. In a
