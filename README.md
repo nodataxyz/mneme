@@ -86,7 +86,7 @@ claude --plugin-dir ./plugins/<plugin>
 
 Check the manifests with `claude plugin validate .`.
 
-To try a change on today's real data without touching it, run `/sandbox` from a
+To try a change on today's real data without touching it, run `/mneme-sandbox` from a
 session in the clone. It starts Claude with this working tree's plugins on fresh copies
 of the notebooks and memex. What it copies, links and turns off is described in the
-header of `.claude/skills/sandbox/scripts/sandbox.sh`.
+header of `.claude/skills/mneme-sandbox/scripts/sandbox.sh`.
