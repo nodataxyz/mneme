@@ -6,6 +6,7 @@ set -euo pipefail
 
 REPO_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
 readonly SANDBOX_SCRIPT="$REPO_DIR/.claude/skills/sandbox/scripts/sandbox.sh"
+readonly SETTINGS_FILE="$REPO_DIR/.claude/skills/sandbox/settings.json"
 
 # Run as a git hook (pre-commit), git exports the outer repository's GIT_DIR.
 # shellcheck disable=SC2046 # one variable name per word
@@ -30,7 +31,8 @@ git -C "$store" add -A
 git -C "$store" commit -qm store
 git init -q --bare "$HOME/origin.git"
 git -C "$store" remote add origin "$HOME/origin.git"
-touch "$HOME/memex/log/entries.jsonl" "$HOME/.cache/memex/log/last-backup" "$HOME/.bashrc"
+touch "$HOME/memex/log/entries.jsonl" "$HOME/.bashrc"
+touch -d '2 days ago' "$HOME/.cache/memex/log/last-backup" "$HOME/.cache/memex/log/last-sweep"
 
 failures=0
 check() {  # check <description> <command...>: passes when the command succeeds
@@ -62,18 +64,17 @@ check "the real store pushes as before" \
 status=0
 git -C "$copy" push -q origin HEAD 2>/dev/null || status=$?
 check "a push from the copy fails" test "$status" -ne 0 -a -z "$(git -C "$HOME/origin.git" rev-parse --all)"
-check "the settings turn the installed plugins off" \
-  grep -q '"memo@mneme": false' "$HOME/tmp/mneme-sandbox/settings.json"
-check "the settings unset memex's backup" \
-  grep -q '"MEMEX_BACKUP_DIR": ""' "$HOME/tmp/mneme-sandbox/settings.json"
+check "memex's sweep waits a day in the copy" \
+  test "$SANDBOX_HOME/.cache/memex/log/last-sweep" -nt "$HOME/.cache/memex/log/last-backup"
+check "the sandbox's settings are valid JSON" python3 -m json.tool "$SETTINGS_FILE" /dev/null
 
-printf -- '- [ ] A sandbox task.\n' >>"$SANDBOX_HOME/notes/owner/notebooks/project/TODO.md"
+printf -- '- [ ] A sandbox task.\n' >>"$copy/project/TODO.md"
 check "a write in the sandbox leaves the real file alone" \
   test "$(cat "$store/project/TODO.md")" = "- [ ] A task."
 printf -- '- [ ] A newer task.\n' >>"$store/project/TODO.md"
 "$SANDBOX_SCRIPT" build >/dev/null
 check "a rebuild copies today's data, dropping the sandbox's writes" \
-  test "$(cat "$SANDBOX_HOME/notes/owner/notebooks/project/TODO.md")" = "$(cat "$store/project/TODO.md")"
+  test "$(cat "$copy/project/TODO.md")" = "$(cat "$store/project/TODO.md")"
 check "a rebuild leaves the real HOME's entries" test -f "$HOME/.bashrc" -a -d "$HOME/src"
 
 status=0

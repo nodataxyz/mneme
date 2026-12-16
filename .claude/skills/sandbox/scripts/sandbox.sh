@@ -6,73 +6,55 @@
 #                      detached tmux session; print its pane.
 #   sandbox.sh stop    Stop the sandbox's tmux session (its data stays until the next start).
 #
-# The sandbox HOME (~/tmp/mneme-sandbox/home) links every entry of the real HOME,
-# except the data mneme's plugins write: ~/notes, ~/memex and ~/.cache/memex (the log
-# writer's state) are copies whose git remotes cannot be pushed to, so nothing syncs
-# back (fetching still works, and folio check still sees a remote). Only the data is isolated: ~/src, ~/.claude and ~/.config are the real
-# ones. Claude loads plugins/ from the working tree, the installed mneme plugins
-# turned off, and memex's backup unset (it would push the sandbox's log).
+# The sandbox HOME (~/tmp/mneme-sandbox/home) links every entry of the real HOME, except
+# the data mneme's plugins write (COPIED_PATHS): copies whose git remotes still fetch but
+# refuse pushes, so nothing syncs back. Only the data is isolated: ~/src, ~/.claude and
+# ~/.config are the real ones, so the sandbox's transcripts land in the real
+# ~/.claude/projects, where the real memex sweep logs them like any other session.
+# Claude loads plugins/ from the working tree with settings.json: the installed mneme
+# plugins off, memex's backup unset (its sweep would push the sandbox's log).
 set -euo pipefail
+shopt -s dotglob nullglob
 
-REPO_DIR=$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)
-readonly REPO_DIR
-readonly SANDBOX_DIR="$HOME/tmp/mneme-sandbox"
-readonly SANDBOX_HOME="$SANDBOX_DIR/home"
-readonly SETTINGS_FILE="$SANDBOX_DIR/settings.json"
+SKILL_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
+REPO_DIR=$(git -C "$SKILL_DIR" rev-parse --show-toplevel)
+readonly SKILL_DIR REPO_DIR
+readonly SANDBOX_HOME="$HOME/tmp/mneme-sandbox/home"
 # Marks a sandbox HOME: the only folder build deletes, and where the script refuses to run.
 readonly SANDBOX_MARKER=.mneme-sandbox
-# Entries of HOME copied, not linked: the data mneme's plugins write.
-readonly COPIED_ENTRIES=(notes memex)
-# Linked entry by entry, so that its COPIED_CACHE_ENTRY is a copy.
-readonly SHADOWED_ENTRY=.cache
-readonly COPIED_CACHE_ENTRY=memex
+# Paths under HOME copied, not linked: the data mneme's plugins write. A nested one's
+# parent becomes a folder linking its other entries.
+readonly COPIED_PATHS=(notes memex .cache/memex)
+# Touched in the copy: memex's daily sweep then waits a day, instead of re-logging the
+# real transcripts and paying for knowledge runs on the copies at the first start.
+readonly LAST_SWEEP_PATH=.cache/memex/log/last-sweep
+# Left out of the sandbox HOME: ~/tmp holds the sandbox itself.
+readonly LEFT_OUT_PATH=tmp
 # Push URL given to every remote of the copies: no git helper reads it, so a push fails.
 readonly NO_PUSH_URL=no-push://mneme-sandbox
-# Left out: ~/tmp holds the sandbox itself.
-readonly LEFT_OUT_ENTRIES=(tmp)
-readonly INSTALLED_PLUGINS=(memex@mneme memo@mneme debrief@mneme)
 readonly SESSION_NAME=mneme-sandbox
-# Seconds to wait for each expected screen, and between two reads of the pane.
+# Seconds to wait for Remote Control, and between two reads of the pane.
 readonly SCREEN_TIMEOUT_SECONDS=30
 readonly SCREEN_POLL_SECONDS=0.5
-# Screen text Claude Code shows once Remote Control runs, and on the trust prompt.
+# Screen text Claude Code shows once Remote Control runs.
 readonly REMOTE_CONTROL_ACTIVE_TEXT='remote-control is active'
-readonly TRUST_PROMPT_YES_TEXT='Yes, I trust this folder'
-readonly SANDBOX_PROMPT="This is mneme's sandbox. HOME is $SANDBOX_HOME: ~/notes and \
-~/memex are copies whose git remotes refuse pushes, rebuilt at each start, so write to them freely. \
-Every other entry of HOME links to the real one (~/src, ~/.claude, ~/.config): change \
-nothing there. mneme's plugins load from $REPO_DIR/plugins."
 
 die() {
   echo "sandbox: $*" >&2
   exit 1
 }
 
-# Succeeds when <name> is one of the remaining arguments.
-is_listed() {
-  local name=$1 listed
-  shift
-  for listed in "$@"; do
-    [[ $name == "$listed" ]] && return 0
+# Succeeds when <path> is a copied path; with --parent, when it holds one.
+is_copied() {
+  local copied
+  for copied in "${COPIED_PATHS[@]}"; do
+    if [[ $1 == --parent ]]; then
+      [[ $copied == "$2"/* ]] && return 0
+    else
+      [[ $copied == "$1" ]] && return 0
+    fi
   done
   return 1
-}
-
-# Link every entry of folder <source> into <target>, except the names given after them.
-link_entries() {
-  local source=$1 target=$2 entry
-  shift 2
-  for entry in "$source"/* "$source"/.*; do
-    [[ -e $entry || -L $entry ]] || continue
-    is_listed "${entry##*/}" . .. "$@" && continue
-    ln -s -- "$entry" "$target/${entry##*/}"
-  done
-}
-
-# Copy <source> to <target> when it exists.
-copy_if_present() {
-  [[ -e $1 ]] && cp -a -- "$1" "$2"
-  return 0
 }
 
 # Make every git remote of the repositories under <folder> refuse pushes.
@@ -84,6 +66,30 @@ block_git_pushes() {
       git -C "$repository" remote set-url --push "$remote" "$NO_PUSH_URL"
     done
   done < <(find "$1" -name .git -prune -print0)
+}
+
+# Mirror the real HOME's folder <path> ("" for HOME itself) into the sandbox HOME:
+# copy the copied paths, descend into their parents, link everything else.
+mirror() {
+  local folder=$1 entry path
+  for entry in "$HOME${folder:+/$folder}"/*; do
+    path=${folder:+$folder/}${entry##*/}
+    if [[ $path == "$LEFT_OUT_PATH" ]]; then
+      continue
+    elif is_copied "$path"; then
+      cp -a -- "$entry" "$SANDBOX_HOME/$path"
+      block_git_pushes "$SANDBOX_HOME/$path"
+    elif is_copied --parent "$path" && [[ -d $entry && ! -L $entry ]]; then
+      mkdir "$SANDBOX_HOME/$path"
+      mirror "$path"
+    else
+      ln -s -- "$entry" "$SANDBOX_HOME/$path"
+    fi
+  done
+}
+
+has_session() {
+  tmux has-session -t "=$SESSION_NAME" 2>/dev/null
 }
 
 command_build() {
@@ -98,85 +104,66 @@ command_build() {
   fi
   mkdir -p "$SANDBOX_HOME"
   touch "$SANDBOX_HOME/$SANDBOX_MARKER"
-
-  local name
-  link_entries "$HOME" "$SANDBOX_HOME" "${COPIED_ENTRIES[@]}" "$SHADOWED_ENTRY" "${LEFT_OUT_ENTRIES[@]}"
-  for name in "${COPIED_ENTRIES[@]}"; do
-    copy_if_present "$HOME/$name" "$SANDBOX_HOME/$name"
-  done
-  mkdir "$SANDBOX_HOME/$SHADOWED_ENTRY"
-  if [[ -d $HOME/$SHADOWED_ENTRY ]]; then
-    link_entries "$HOME/$SHADOWED_ENTRY" "$SANDBOX_HOME/$SHADOWED_ENTRY" "$COPIED_CACHE_ENTRY"
-    copy_if_present "$HOME/$SHADOWED_ENTRY/$COPIED_CACHE_ENTRY" "$SANDBOX_HOME/$SHADOWED_ENTRY/$COPIED_CACHE_ENTRY"
+  mirror ""
+  if [[ -d $SANDBOX_HOME/${LAST_SWEEP_PATH%/*} ]]; then
+    touch "$SANDBOX_HOME/$LAST_SWEEP_PATH"
   fi
-  block_git_pushes "$SANDBOX_HOME/notes"
-  block_git_pushes "$SANDBOX_HOME/memex"
-  block_git_pushes "$SANDBOX_HOME/$SHADOWED_ENTRY/$COPIED_CACHE_ENTRY"
-  write_settings
   echo "$SANDBOX_HOME"
 }
 
-# Claude's settings for the sandbox: the installed mneme plugins off, no memex backup.
-write_settings() {
-  local plugin entries=()
-  for plugin in "${INSTALLED_PLUGINS[@]}"; do
-    entries+=("\"$plugin\": false")
-  done
-  local IFS=,
-  cat >"$SETTINGS_FILE" <<SETTINGS
-{
-  "enabledPlugins": {${entries[*]}},
-  "env": {"MEMEX_BACKUP_DIR": "", "MEMEX_BACKUP_RECIPIENTS": ""}
-}
-SETTINGS
+send_keys() {
+  tmux send-keys -t "=$SESSION_NAME:" "$@"
 }
 
 pane_text() {
   tmux capture-pane -p -t "=$SESSION_NAME:"
 }
 
-# Wait until the pane shows one of the given texts; print it, or nothing on timeout.
-wait_for_screen() {
-  local deadline=$((SECONDS + SCREEN_TIMEOUT_SECONDS)) pane text
+# Succeeds once the pane shows Remote Control active; fails after SCREEN_TIMEOUT_SECONDS.
+wait_for_remote_control() {
+  local deadline=$((SECONDS + SCREEN_TIMEOUT_SECONDS))
   while ((SECONDS < deadline)); do
-    pane=$(pane_text)
-    for text in "$@"; do
-      if [[ $pane == *"$text"* ]]; then
-        echo "$text"
-        return
-      fi
-    done
+    [[ $(pane_text) == *"$REMOTE_CONTROL_ACTIVE_TEXT"* ]] && return 0
     sleep "$SCREEN_POLL_SECONDS"
   done
+  return 1
 }
 
-has_session() {
-  tmux has-session -t "=$SESSION_NAME" 2>/dev/null
+# Create the detached tmux session, with the sandbox HOME, in a new tmux server in its
+# own systemd scope: started from the Remote Control service, a server would otherwise
+# join its unit and die with it on a restart (as relay's spawn.sh does).
+new_tmux_session() {
+  local session=(new-session -d -s "$SESSION_NAME" -c "$SANDBOX_HOME" -e "HOME=$SANDBOX_HOME")
+  if ! tmux display-message -p '#{pid}' &>/dev/null && systemctl --user show-environment &>/dev/null; then
+    systemd-run --user --scope --quiet --collect --description="tmux server (mneme sandbox)" \
+      -- tmux "${session[@]}" && return
+    echo "sandbox: could not start tmux in a systemd scope (above): it runs in the caller's unit." >&2
+  fi
+  tmux "${session[@]}"
 }
 
 command_start() {
   command_build >/dev/null
-  local claude_command screen
+  local copied listed=() prompt claude_command
+  for copied in "${COPIED_PATHS[@]}"; do
+    # shellcheck disable=SC2088 # a literal ~ for the prompt's text
+    listed+=("~/$copied")
+  done
+  prompt="This is mneme's sandbox. HOME is $SANDBOX_HOME: ${listed[*]} are copies whose \
+git remotes refuse pushes, rebuilt at each start, so write to them freely. Every other \
+entry of HOME links to the real one (~/src, ~/.claude, ~/.config): change nothing there. \
+mneme's plugins load from $REPO_DIR/plugins; memex's backup is off."
   claude_command=$(printf 'claude --remote-control %q --plugin-dir %q --settings %q --append-system-prompt %q' \
-    "$SESSION_NAME" "$REPO_DIR/plugins" "$SETTINGS_FILE" "$SANDBOX_PROMPT")
+    "$SESSION_NAME" "$REPO_DIR/plugins" "$SKILL_DIR/settings.json" "$prompt")
   # An interactive shell first, so the bashrc (mise, direnv) loads, with the sandbox HOME.
-  tmux new-session -d -s "$SESSION_NAME" -c "$SANDBOX_HOME" -e "HOME=$SANDBOX_HOME"
-  tmux send-keys -t "=$SESSION_NAME:" -l "$claude_command"
-  tmux send-keys -t "=$SESSION_NAME:" Enter
-
-  screen=$(wait_for_screen "$REMOTE_CONTROL_ACTIVE_TEXT" "$TRUST_PROMPT_YES_TEXT")
-  if [[ $screen == "$TRUST_PROMPT_YES_TEXT" ]]; then
-    # The folder is the one build just made: trust it. The default is "No, exit".
-    tmux send-keys -t "=$SESSION_NAME:" Down
-    [[ -n $(wait_for_screen "❯ $TRUST_PROMPT_YES_TEXT") ]] ||
-      die "could not select '$TRUST_PROMPT_YES_TEXT' on the trust prompt (tmux attach -t $SESSION_NAME)"
-    tmux send-keys -t "=$SESSION_NAME:" Enter
-    screen=$(wait_for_screen "$REMOTE_CONTROL_ACTIVE_TEXT")
-  fi
-  if [[ $screen == "$REMOTE_CONTROL_ACTIVE_TEXT" ]]; then
+  new_tmux_session
+  send_keys -l "$claude_command"
+  send_keys Enter
+  if wait_for_remote_control; then
     echo "Sandbox started in $SANDBOX_HOME, plugins from $REPO_DIR/plugins. Pane:"
   else
-    echo "Sandbox created in $SANDBOX_HOME, but Remote Control did not show as active within ${SCREEN_TIMEOUT_SECONDS}s. Pane:"
+    echo "Sandbox created in $SANDBOX_HOME, but Remote Control did not show as active within" \
+      "${SCREEN_TIMEOUT_SECONDS}s (a trust prompt: attach and answer it once). Pane:"
   fi
   echo "----"
   pane_text | grep -v '^[[:space:]]*$' | tail -n 25

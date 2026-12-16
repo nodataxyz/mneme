@@ -11,18 +11,15 @@ allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/sandbox.sh *)
 ${CLAUDE_SKILL_DIR}/scripts/sandbox.sh start|stop|build
 ```
 
-No argument: `start`.
+No argument: `start`. What the sandbox copies, links and turns off: the script's header.
 
 - `start` rebuilds the sandbox and starts Claude in it: tmux session and Remote Control
   both named `mneme-sandbox`. Report the session URL from the pane and the attach
-  command. It refuses while the sandbox runs, since a start replaces its data: offer
-  to attach, or to `stop` then `start`, never decide it for the user.
+  command. A plugin change shows only in a new sandbox session: plugins load when
+  Claude starts.
 - `stop` stops the tmux session; the data stays until the next start.
-- `build` only rebuilds the data (for running a script by hand:
-  `HOME=<printed path> <script>`); it refuses while the sandbox runs too.
+- `build` only rebuilds the data, for running a script by hand
+  (`HOME=<printed path> <script>`).
 
-What it isolates, to tell the user when it matters: `~/notes`, `~/memex` and
-`~/.cache/memex` are copies whose git remotes refuse pushes; every other entry of the sandbox
-HOME links to the real one (`~/src`, `~/.claude`, `~/.config`). Its sessions are
-saved in the real `~/.claude`. A plugin change shows in a new sandbox session
-(`stop`, `start`): plugins load when Claude starts.
+`start` and `build` refuse while the sandbox runs, since a rebuild replaces its data:
+offer to attach, or to `stop` then `start`; never decide it for the user.
