@@ -52,3 +52,9 @@ repos:
         language: system
         pass_filenames: false
         files: ^(plugins/memo/skills/(todo|note)/.*|plugins/memo/hooks/.*|tests/memo\.sh)$
+      - id: sandbox
+        name: tests/sandbox.sh
+        entry: tests/sandbox.sh
+        language: system
+        pass_filenames: false
+        files: ^(\.claude/skills/sandbox/.*|tests/sandbox\.sh)$

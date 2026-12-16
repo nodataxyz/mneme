@@ -62,8 +62,8 @@ section needs, in the `env` of your Claude Code settings:
 Its Health section reads what is there (memex's state, `folio`, systemd user
 units) and says what is not set up.
 
-Tests: `tests/home-layouts.sh`, `tests/debrief.sh`, `tests/retro.sh` and `tests/memo.sh`
-(also run by `pre-commit`).
+Tests: `tests/home-layouts.sh`, `tests/debrief.sh`, `tests/retro.sh`, `tests/memo.sh`
+and `tests/sandbox.sh` (also run by `pre-commit`).
 
 ## Migrate
 
@@ -85,3 +85,8 @@ claude --plugin-dir ./plugins/<plugin>
 ```
 
 Check the manifests with `claude plugin validate .`.
+
+To try a change on today's real data without touching it, run `/sandbox` from a
+session in the clone. It starts Claude with this working tree's plugins on fresh copies
+of the notebooks and memex. What it copies, links and turns off is described in the
+header of `.claude/skills/sandbox/scripts/sandbox.sh`.
