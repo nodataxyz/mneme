@@ -467,7 +467,7 @@ check "projects: the PROJECTS.md checks clean" \
 check "projects: PROJECTS.md's Active in its order, a line per deliverable, then the others worked on this week, then the paused" \
   contains $'\n- project › soon: Due soon · due '"$soon"$' (3 d) · 5 open tasks (1 on you) · 4 done this week\n- project › late: Past due · due 2020-01-01 ('
 check "projects: a listed project without a deliverable" \
-  contains $' · no open task: `/milestone project` · 0 done this week\n- client-x · no milestone: `/milestone client-x`\n- ancient · no milestone: `/milestone ancient`\n- No milestone: '
+  contains $' · no open task: `/milestone project` · 0 done this week\n- client-x · no milestone\n- ancient · no milestone: `/milestone ancient`\n- No milestone: '
 check "projects: the paused on one line" contains $'\n- Paused: held (waiting for a release)\n'
 check "projects: the quiet not listed left out" projects_lack "calm"
 # calm's sibling and short sessions and shared store commit, recent's commit shared

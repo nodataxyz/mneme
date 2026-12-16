@@ -399,7 +399,8 @@ def pull_request_items(group: Group) -> list[str]:
 def needs_you_items(
     waiting: Waiting, order: list[str], hidden: frozenset[str]
 ) -> list[str]:
-    """Every item, "<text> · <link>", in the one screen's order: pull requests by group,
+    """Every item, "<text> · <link>" (a pull request's "<text> · your <what it waits
+    for> · <link>"), in the one screen's order: pull requests by group,
     the open proposals, then the You items, questions first, the projects' in order
     (<owner>/<name>), then the others', then the paused and done projects'
     (<hidden>)."""

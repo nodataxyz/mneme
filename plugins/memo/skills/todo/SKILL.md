@@ -1,6 +1,6 @@
 ---
 name: todo
-description: Track the current project's open items in its TODO.md, kept in the folder's folio notebook, outside the repo - init, convert, add, answer, finish, reorder, check and fix - and what no data shows about an owner's projects (deliverables, deadlines, pauses, Done) in its notebook store's PROJECTS.md (record, projects init, pause, resume, finish, check; deliverable finish). Use whenever work leaves something open (a todo, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends, when the user asks "what's next", or when they state a deliverable or a deadline, or pause or finish a project. Acts only on files managed by /todo. Argument, if any, is an optional `@path/TODO.md` (or `@path/PROJECTS.md`) then what to do (e.g. "init", "convert", "add ...", "check", "projects check").
+description: Track the current project's open items in its TODO.md, kept in the folder's folio notebook, outside the repo - init, convert, add, answer, finish, reorder, check and fix - and what no data shows about an owner's projects (deliverables, deadlines, pauses, Done) in its notebook store's PROJECTS.md (record, projects init, pause, resume, finish, reopen, check; deliverable finish). Use whenever work leaves something open (a todo, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends, when the user asks "what's next", or when they state a deliverable or a deadline, or pause or finish a project. Acts only on files managed by /todo. Argument, if any, is an optional `@path/TODO.md` (or `@path/PROJECTS.md`) then what to do (e.g. "init", "convert", "add ...", "check", "projects check").
 argument-hint: "[@path/TODO.md] [init|convert|check|fix|add ...|projects ...]"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/todo.sh *), Bash(folio --dir), Read(~/*/*/notebooks/**), Edit(~/*/*/notebooks/**), Write(~/*/*/notebooks/**), Read(~/**/notes/**), Edit(~/**/notes/**), Write(~/**/notes/**)
 ---
@@ -141,7 +141,8 @@ Operations:
   session: add the project's line under `Active` if it has none (`- <name>`, no goal
   copied from its README), then the deliverable or the date (`- <name>: due …` for
   the project's own). Say what you recorded; a new deliverable has no task yet: offer
-  `/milestone <project>` to scope it. Outside a notebook (`~/ops`), name the
+  `/milestone <project>` to scope it, when the project has a notebook folder (a
+  `#project` note alone has no `TODO.md` for its tasks). Outside a notebook (`~/ops`), name the
   store's file: `@~/notes/<owner>/notebooks/PROJECTS.md`. A project needs its home
   first: a client's, a `#project` note the user writes with `/note reference`.
 - **projects init**: `todo.sh projects init [file]`. Refuses an existing file.

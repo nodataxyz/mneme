@@ -38,7 +38,8 @@ Print it as it is, the title in bold (`**Debrief**, <machine>, now (<time>)`) an
 each other `# ` heading as `## `, changing only:
 
 - each Needs you item: its text shortened to what the user has to answer or do,
-  keeping its recommendation, its number and its link;
+  keeping its recommendation, what a pull request waits for (`your review|merge|go`),
+  its number and its link;
 - each Running session's recap line: replaced by its next step, appended to the
   session's line (` · <next step>`).
 

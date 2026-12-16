@@ -465,16 +465,18 @@ def describe(project: Project, today: date) -> list[str]:
     name = project.name
     if project.due:
         name += f" ({format_due(project.due, today)})"
+    # /milestone needs a notebook folder: a #project note alone has no TODO.md.
+    milestone = f": `/milestone {project.name}`" if project.home.is_dir() else ""
     if not project.deliverables:
         goal = f": {project.goal}" if project.goal else ""
-        return [f"- {name}{goal} · no milestone: `/milestone {project.name}`"]
+        return [f"- {name}{goal} · no milestone{milestone}"]
     lines = []
     for deliverable in project.deliverables:
         on_user = f" ({deliverable.on_user} on you)" if deliverable.on_user else ""
         tasks = (
             f"{count(deliverable.open_tasks, 'open task')}{on_user}"
             if deliverable.open_tasks
-            else f"no open task: `/milestone {project.name}`"  # finished, or not scoped
+            else f"no open task{milestone}"  # finished, or not scoped
         )
         lines.append(
             f"- {name} › {deliverable.tag}: {deliverable.outcome}"
