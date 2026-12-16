@@ -5,16 +5,16 @@
 #
 # Usage: todo.sh init  [--local|file]     create a TODO.md from the template
 #        todo.sh check [file]             check its format, list what needs acting on
-#        todo.sh focus check [file]       check the focus list, list the lines naming
-#                                         no project (both lists: the skill's SKILL.md)
+#        todo.sh focus check [file]       check the focus list's format
+#                                         (the lists: the skill's SKILL.md)
 #
 # A TODO.md [file] defaults to TODO.md in the current folder's folio notebook. init
 # creates the notebook when the folder has none: in the owner's notebooks/ store
 # (folio init), or with --local as a notes/ folder in the folder (folio init --local).
 # Without --local and without a store, folio refuses and says so.
 # The focus list [file] defaults to ~/.config/mneme/focus.
-# Dates and lines naming no project are listed, never errors: the hook runs the
-# check after every edit, and a date going by is no format error.
+# Dates are listed, never errors: the hook runs the check after every edit, and a
+# date going by is no format error.
 # Exit codes: 0 ok, 1 format errors, 2 file missing / not managed / already exists
 # / no store, 64 usage error.
 set -euo pipefail
@@ -25,15 +25,13 @@ readonly TODO_TITLE="# TODO"
 readonly UPKEEP=Upkeep
 # A goal's heading: "## <name>" (its note link and due date, if any, part of it).
 readonly GOAL_PATTERN='^## ([^[:space:]].*[^[:space:]]|[^[:space:]])$'
-readonly NOTEBOOK_MARKER=.notebook  # folio's marker of a notebook
-readonly LOCAL_NOTEBOOK=notes       # a folder's own notebook (folio init --local)
-# A deadline ends a goal's heading, an item's or a project's line: "due YYYY-MM-DD",
+# A deadline ends a goal's heading or an item's line: "due YYYY-MM-DD",
 # or "due YYYY-MM" (day not set yet: counted from the month's first day), then an
 # optional period, and on a question or action the user's answer (" → <answer>").
 # Checked with GNU date.
 readonly DUE_PATTERN='(^|[[:space:]])due[[:space:]]+([0-9]{4}-[0-9]{2})(-[0-9]{2})?\.?[[:space:]]*(→.*)?$'
-# The machine's focus list: one "<owner>/<name>" per line (a project: an owner's
-# notebook, in its store or a clone's own), in the user's order; "#" comments.
+# The machine's focus list: one "<owner>/<name>" per line (a project), in the user's
+# order; "#" comments and blank lines.
 readonly FOCUS_FILE="$HOME/.config/mneme/focus"
 readonly FOCUS_LINE='^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$'
 # An answer: " → <answer>" that the user writes on a question's or action's last line
@@ -67,11 +65,10 @@ is_managed() {
   [[ $first_line == "$MANAGED_MARKER" ]]
 }
 
-# Creates <file> from the template: the marker, <title>, then each <section>.
+# Creates TODO.md <file> from the template: the marker, the title, then Upkeep.
 # Refuses to overwrite.
 init_file() {
-  local managed_file="$1" title="$2" section
-  shift 2
+  local managed_file="$1"
   if [[ -e $managed_file ]]; then
     if is_managed "$managed_file"; then
       echo "$managed_file: already exists and is managed by /todo" >&2
@@ -80,13 +77,7 @@ init_file() {
     fi
     exit 2
   fi
-  {
-    echo "$MANAGED_MARKER"
-    echo "$title"
-    for section in "$@"; do
-      printf '\n## %s\n' "$section"
-    done
-  } >"$managed_file"
+  printf '%s\n%s\n\n## %s\n' "$MANAGED_MARKER" "$TODO_TITLE" "$UPKEEP" >"$managed_file"
   echo "$managed_file: created"
 }
 
@@ -227,19 +218,8 @@ check_todo() {
   finish_check
 }
 
-# True when owner $1 has a project named $2: a notebook in one of its stores
-# (~/<host or notes>/<owner>/notebooks), or a clone's own (<clone>/notes, either layout).
-is_project() {
-  local marker
-  for marker in "$HOME"/*/"$1"/notebooks/"$2"/"$NOTEBOOK_MARKER" \
-    "$HOME"/{src/*,*}/"$1"/"$2"/"$LOCAL_NOTEBOOK"/"$NOTEBOOK_MARKER"; do
-    [[ -e $marker ]] && return 0
-  done
-  return 1
-}
-
-# Checks the focus list; prints each error with its line number, then the lines naming
-# no project.
+# Checks the focus list's format; prints each error with its line number. Whether a
+# line names a project is /debrief now's to say: it finds the projects.
 check_focus() {
   checked_file="$1"
   if [[ ! -f $checked_file ]]; then
@@ -248,7 +228,6 @@ check_focus() {
   fi
   local line_number=0 line
   local -A listed=()
-  local no_project=()
   while IFS= read -r line || [[ -n $line ]]; do
     line_number=$((line_number + 1))
     line=${line%"${line##*[![:space:]]}"}  # trailing spaces
@@ -259,10 +238,8 @@ check_focus() {
       report_error "$line_number" "$line already listed on line ${listed[$line]}"
     else
       listed[$line]=$line_number
-      is_project "${line%%/*}" "${line#*/}" || no_project+=("$line_number: $line")
     fi
   done <"$checked_file"
-  print_list "No such project (no notebook):" "${no_project[@]}"
   finish_check
 }
 
@@ -279,7 +256,7 @@ main() {
         managed_file="$(current_notebook "$command" "$managed_file")/TODO.md"
       fi
       if [[ $command == init ]]; then
-        init_file "$managed_file" "$TODO_TITLE" "$UPKEEP"
+        init_file "$managed_file"
       else
         check_todo "$managed_file"
       fi

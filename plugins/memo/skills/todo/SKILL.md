@@ -109,8 +109,8 @@ acme/website
   dates and no states: a paused or finished project is left out of it, which drops
   nothing.
 - `todo.sh focus check` fails on format errors (a line not `<owner>/<name>`, a
-  project twice) and lists, without failing, the lines naming no project. Report
-  those; never create a notebook to clear them.
+  project twice). `/debrief now` names the lines naming no project: report those;
+  never create a notebook to clear them.
 
 ## Operations
 

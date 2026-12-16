@@ -62,7 +62,12 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from changes import collect_changes, read_last_looked, record_last_looked
+from changes import (
+    collect_changes,
+    merged_pull_requests,
+    read_last_looked,
+    record_last_looked,
+)
 from health import collect_health, health_problems, read_health
 from projects import ProjectsReport, collect_projects
 from repositories import (
@@ -100,6 +105,9 @@ NOW = "now"  # /debrief now: the focus list's projects
 # The machine's own screens: outside clones only, no period nor detail.
 MACHINE_SCREENS = {NEEDS_YOU: "/triage", NOW: "/debrief now"}
 RUNNING_SHOWN = 5  # the overview's sessions; the rest are counted
+# The overview's order of sessions by status: waiting on a prompt to allow a tool,
+# then any other (idle: done with its turn), the busy last.
+STATUS_RANKS = {"waiting": 0, "busy": 2}
 TEST_FOLDERS = (Path("/tmp"), Path.home() / "tmp")
 # The scopes before repositories: a usage error that names the new form.
 OLD_SCOPES = ("repo", "session")
@@ -567,7 +575,7 @@ def render_live_session(
     is_compact: bool,
 ) -> list[str]:
     """One line for the session, plus its latest recap when it has one; compact, for
-    the overview: its folder, name, status and last activity only."""
+    the overview: its line holds its folder, name, status and last activity only."""
     transcript = find_transcript(session.id)
     try:
         written = read_session(transcript, None) if transcript else None
@@ -610,8 +618,7 @@ def render_live_sessions(
     ]
     more = 0
     if is_compact:
-        rank = {"waiting": 0, "busy": 2}  # any other (idle): done with its turn
-        sessions.sort(key=lambda session: rank.get(session.status, 1))  # stable
+        sessions.sort(key=lambda session: STATUS_RANKS.get(session.status, 1))
         more = max(0, len(sessions) - RUNNING_SHOWN)
         sessions = sessions[:RUNNING_SHOWN]
     panes = list_tmux_panes()
@@ -748,11 +755,14 @@ def collect_overview(session_id: str | None) -> list[str]:
     since = read_last_looked(now)
     lines = [f"# Debrief, {socket.gethostname()}, now ({format_time(now)})"]
     # Independent and mostly waiting on gh and git: read at once, rendered in order.
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=5) as pool:
         projects = pool.submit(collect_projects)
         waiting = pool.submit(read_waiting, None, set())
         health = pool.submit(read_health)
         running = pool.submit(render_live_sessions, session_id, None, True)
+        merged = pool.submit(
+            merged_pull_requests, read_setting("DEBRIEF_OWNERS"), since
+        )
         try:
             lines += running.result()
         except Exception as error:  # noqa: BLE001 - any failure stays in its section
@@ -769,8 +779,15 @@ def collect_overview(session_id: str | None) -> list[str]:
             lines += not_read("# Waits on you", error)
         lines.append(f"# Changed since you last looked ({format_time(since)})")
         try:
-            owners = read_setting("DEBRIEF_OWNERS")
-            lines += collect_changes(report.projects, owners, since)
+            merged_lines = merged.result()
+        except Exception as error:  # noqa: BLE001
+            merged_lines = [
+                f"- pull requests merged: not read: {describe_failure(error)}"
+            ]
+        rank = {label: index for index, label in enumerate(report.order)}
+        in_order = sorted(report.projects, key=lambda p: rank.get(p.label, len(rank)))
+        try:
+            lines += collect_changes(in_order, since, merged_lines)
         except Exception as error:  # noqa: BLE001
             lines.append(f"- not read: {describe_failure(error)}")
         risks = report.risks

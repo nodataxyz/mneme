@@ -11,11 +11,9 @@ readonly HOOK="$REPO_DIR/plugins/memo/hooks/check-todo-after-edit.sh"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 store=$work/store
-mkdir -p "$store"/{alpha,beta,gamma,unlisted}
-touch "$store/.folio" "$store"/{alpha,beta,gamma,unlisted}/.notebook
-printf '# Client X\n\n#project #client\n' >"$store/client-x.md"  # a project, no folder
-printf '# A method\n\n#method\n\nIt may become a #project later.\n' >"$store/a-method.md"
-printf '# Client Y\n\n#client\n' >"$store/client-y.md"  # reference, not a project
+mkdir -p "$store"/{alpha,beta}
+touch "$store/.folio" "$store"/{alpha,beta}/.notebook
+printf '# Client X\n\n#client\n' >"$store/client-x.md"  # a reference note
 
 failures=0
 check() {  # check <description> contains|lacks|exits <expected> <actual>
@@ -159,9 +157,7 @@ check "todo: wrong title" contains ':2: second line must be "# TODO"' "$output"
 
 # The focus list: <owner>/<name> lines, the user's order, in a private HOME.
 focus_home=$work/focus-home
-mkdir -p "$focus_home/notes/acme/notebooks/alpha" "$focus_home/src/GitHub/acme/docs/notes" \
-  "$focus_home/.config/mneme"
-touch "$focus_home/notes/acme/notebooks/alpha/.notebook" "$focus_home/src/GitHub/acme/docs/notes/.notebook"
+mkdir -p "$focus_home/.config/mneme"
 focus() { status=0; output=$(HOME=$focus_home "$TODO_SCRIPT" focus "$@" 2>&1) || status=$?; }
 focus check
 check "focus: no list yet exits 2" exits 2 "$status"
@@ -169,10 +165,8 @@ check "focus: no list yet says how to make one" contains "Create it: /todo focus
 printf '%s\n' '# My order' 'acme/alpha' 'acme/docs  ' '' 'acme/ghost' >"$focus_home/.config/mneme/focus"
 focus check
 check "focus: a valid list passes" exits 0 "$status"
-check "focus: a line naming no project listed, not an error" \
-  contains $'No such project (no notebook):\n  5: acme/ghost' "$output"
-check "focus: a store's notebook is a project" lacks "2: acme/alpha" "$output"
-check "focus: a clone's own notebook is a project" lacks "3: acme/docs" "$output"
+check "focus: a line naming no project is no format error: /debrief now says it" \
+  lacks "ghost" "$output"
 printf '%s\n' 'acme/alpha' 'alpha' 'acme/alpha' >"$work/focus-bad"
 focus check "$work/focus-bad"
 check "focus: errors exit 1" exits 1 "$status"

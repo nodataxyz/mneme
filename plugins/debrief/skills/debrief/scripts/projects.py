@@ -39,22 +39,22 @@ from health import run_command
 from repositories import (
     COMMIT_REFS,
     GITHUB_REMOTE,
-    NOTEBOOK_MARKER,
+    STORE_MARKER,
     clones_named,
-    local_notebooks,
     shorten_home,
 )
 from transcripts import latest_work
 from waiting import (
-    GOAL_NOTE,
     TODO_FILE,
     TODO_MARKER,
     find_stores,
     goal_names,
     no_store,
+    owner_notebooks,
     parse_due,
+    parse_goal,
+    parse_todo,
     read_setting,
-    read_todo,
 )
 
 ACTIVE_DAYS = 7  # how recent a project not in focus must be to be shown
@@ -83,6 +83,7 @@ class Project:
     home: Path  # its notebook folder
     clone: Path | None
     goals: list[Goal] | None = field(default_factory=list)  # None: former format
+    todo_command: str = ""  # the /todo command that gives it goals, if it has none
     past_due: list[str] = field(default_factory=list)  # its items past due
     last_activity: datetime | None = None
     failed_run: str = ""
@@ -122,30 +123,33 @@ def find_clone(owner: str, name: str) -> Path | None:
 
 
 def find_projects(owner: str, stores: list[Path]) -> list[Project]:
-    """The owner's notebooks: its stores' (mid-move, a name in two, the first's), then
-    its clones' own (a store's of the same name wins)."""
-    projects: dict[str, Project] = {}
-    for store in stores:
-        for marker in sorted(store.glob(f"*/{NOTEBOOK_MARKER}")):
-            name = marker.parent.name
-            if name not in projects:
-                projects[name] = Project(
-                    owner, name, marker.parent, find_clone(owner, name)
-                )
-    for name, notebook in local_notebooks(owner, stores).items():
-        projects[name] = Project(owner, name, notebook, notebook.parent)
-    return list(projects.values())
+    """The owner's projects: its notebooks (owner_notebooks), each with its clone."""
+    return [
+        Project(owner, name, notebook, find_clone(owner, name))
+        if (notebook.parent / STORE_MARKER).exists()
+        else Project(owner, name, notebook, notebook.parent)  # a clone's own notebook
+        for name, notebook in owner_notebooks(owner, stores).items()
+    ]
 
 
 def read_goals(project: Project, today: date) -> None:
-    """Set its goals, with their open tasks, and its past-due items, from its TODO.md."""
+    """Set its goals, with their open tasks, its past-due items, and the /todo command
+    that gives it goals, from its TODO.md."""
     todo_file = project.home / TODO_FILE
     try:
-        headings, items = read_todo(todo_file)
+        text = todo_file.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        project.todo_command = "/todo init"
+        return
     except (OSError, UnicodeDecodeError):
-        return  # no TODO.md; an unreadable one: Waits on you reports it
+        return  # Waits on you reports it
+    if not text.startswith(TODO_MARKER):
+        project.todo_command = "/todo convert"
+        return
+    project.todo_command = "/todo goals"
+    headings, items = parse_todo(text)
     names = goal_names(headings)
-    goals = {name: Goal(*parse_due(GOAL_NOTE.sub("", name))) for name in names or []}
+    goals = {name: Goal(*parse_goal(name)) for name in names or []}
     for item in items:
         if goal := goals.get(item.section):
             goal.open_tasks += 1
@@ -174,7 +178,7 @@ def read_notebook_work(
 ) -> dict[str, datetime]:
     """Per project name, the store's latest commit since, touching its notebook and no
     other's."""
-    # A home by the first part of a path in the store: a notebook folder, or <name>.md.
+    # A notebook by the first part of a path in the store, its folder.
     names = {project.home.name: name for name, project in projects.items()}
     log = git(
         store,
@@ -289,22 +293,10 @@ def assess_risks(project: Project, today: date) -> list[str]:
     return risks
 
 
-def todo_command(home: Path) -> str:
-    """The /todo command that gives a project goals: ": `/todo <op>`"."""
-    todo_file = home / TODO_FILE
-    try:
-        first_line = todo_file.read_text(encoding="utf-8").partition("\n")[0]
-    except FileNotFoundError:
-        return ": `/todo init`"
-    except (OSError, UnicodeDecodeError):
-        return ""  # Waits on you reports it
-    return ": `/todo goals`" if first_line == TODO_MARKER else ": `/todo convert`"
-
-
 def describe(project: Project, today: date) -> str:
     """A project's line: its goals (open tasks, those on the user, a due date), or why
     it has none."""
-    convert = todo_command(project.home)
+    convert = f": `{project.todo_command}`" if project.todo_command else ""
     if project.goals is None:
         return f"- {project.label} · TODO.md in the former format{convert}"
     if not project.goals:
@@ -326,7 +318,8 @@ def read_focus() -> list[str] | None:
         lines = (Path.home() / FOCUS_FILE).read_text(encoding="utf-8").splitlines()
     except FileNotFoundError:
         return None
-    return [line.strip() for line in lines if line.strip() and not line.startswith("#")]
+    stripped = (line.strip() for line in lines)
+    return [line for line in stripped if line and not line.startswith("#")]
 
 
 @dataclass

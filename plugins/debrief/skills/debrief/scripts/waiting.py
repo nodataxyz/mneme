@@ -22,11 +22,11 @@ Sources, read-only:
         agents merge their own there, so the rest wait for the user's merge;
       - every open pull request of each go repository.
     A pull request is listed once, in the first of these groups it falls in.
-  - The questions and actions (`? `, `! `) of each TODO.md managed by memo's `todo`, in the owners'
-    notebook stores (~/*/<owner>/notebooks/<notebook>/TODO.md, a store being
-    marked by folio's .folio), or the repository's own notebook (`folio
-    --dir` in its clone); questions first; ticked and answered items are left
-    out: they wait on Claude.
+  - The questions and actions (`? `, `! `) of each TODO.md managed by memo's `todo`,
+    in the owners' notebooks (owner_notebooks: each notebook of their stores,
+    ~/*/<owner>/notebooks, marked by folio's .folio and .notebook, and their clones'
+    own), or the repository's own notebook (`folio --dir` in its clone); questions
+    first; ticked and answered items are left out: they wait on Claude.
   - On the machine, open dream proposals in dixie's knowledge store
     (health.describe_open_proposals): they need no DEBRIEF_OWNERS.
 
@@ -45,7 +45,13 @@ from datetime import date
 from pathlib import Path
 
 from health import DREAM_COMMAND, describe_open_proposals, run_command
-from repositories import LOCAL_NOTEBOOK, STORE_MARKER, local_notebooks, shorten_home
+from repositories import (
+    LOCAL_NOTEBOOK,
+    NOTEBOOK_MARKER,
+    STORE_MARKER,
+    local_notebooks,
+    shorten_home,
+)
 
 # An owner's notebook stores, as folio finds them: ~/<host>/<owner>/notebooks beside
 # the clones, ~/notes/<owner>/notebooks in its layout by role; folio marks each one.
@@ -66,7 +72,6 @@ UPKEEP = "Upkeep"
 # The sections of the former TODO.md format, which has no goals, shown as such until
 # converted (/todo goals); to delete once every TODO.md is.
 OLD_TODO_SECTIONS = {"You", "Now", "Next", "Later"}
-STORE_TODO_FILES = f"*/{TODO_FILE}"  # a store's notebooks' TODO.md files
 # Items shown on the overview; the rest are counted, for /triage.
 WAITS_ON_YOU_SHOWN = 5
 DEPENDABOT = "dependabot"  # in its login: dependabot[bot], app/dependabot
@@ -105,10 +110,12 @@ def flag_each(flag: str, values: list[str]) -> list[str]:
     return [argument for value in values for argument in (flag, value)]
 
 
-def search_pull_requests(*qualifiers: str) -> list[dict]:
-    """Open pull requests matching gh search <qualifiers>; raise RuntimeError on failure."""
+def search_pull_requests(*qualifiers: str, is_merged: bool = False) -> list[dict]:
+    """Open (or merged) pull requests matching gh search <qualifiers>; raise
+    RuntimeError on failure."""
+    state = ["--merged"] if is_merged else ["--state", "open"]
     result = subprocess.run(
-        ["gh", "search", "prs", "--state", "open", "--limit", str(SEARCH_LIMIT)]
+        ["gh", "search", "prs", *state, "--limit", str(SEARCH_LIMIT)]
         + ["--json", "number,title,url,isDraft,author,repository"]
         + list(qualifiers),  # last: they may end with "--" and a query
         check=False,
@@ -271,9 +278,20 @@ def goal_names(headings: list[str]) -> list[str] | None:
     return [heading for heading in headings if heading != UPKEEP]
 
 
+def parse_goal(heading: str) -> tuple[str, date | None]:
+    """A goal's (name, due date): its heading without its note link and date."""
+    return parse_due(GOAL_NOTE.sub("", heading))
+
+
 def goal_title(heading: str) -> str:
     """A goal's name: its heading without its note link and due date."""
-    return parse_due(GOAL_NOTE.sub("", heading))[0]
+    return parse_goal(heading)[0]
+
+
+def without_answer(title: str) -> str:
+    """An item's line without the user's answer after its text, if any."""
+    match = TODO_ANSWER.search(title)
+    return title[: match.end(1)] if match else title
 
 
 def read_user_group(label: str, todo_file: Path) -> Group | None:
@@ -320,25 +338,25 @@ def no_store(owner: str) -> str:
     return f"not set up: no notebook store at ~/{STORE_PATTERN.format(owner=owner)}"
 
 
+def owner_notebooks(owner: str, stores: list[Path]) -> dict[str, Path]:
+    """The owner's projects' notebooks, by name: its stores' (mid-move, a name in two,
+    the first's), then its clones' own (local_notebooks leaves out a store's name)."""
+    notebooks: dict[str, Path] = {}
+    for store in stores:
+        for marker in sorted(store.glob(f"*/{NOTEBOOK_MARKER}")):
+            notebooks.setdefault(marker.parent.name, marker.parent)
+    return notebooks | local_notebooks(owner, stores)
+
+
 def read_store_groups(owners: list[str]) -> list[Group]:
-    """The questions and actions of every managed TODO.md in the owners' notebook stores
-    and in their clones' local notebooks."""
+    """The questions and actions of the TODO.md of every notebook of the owners."""
     groups = []
     for owner in owners:
         stores = find_stores(owner)
         if not stores:
             groups.append(Group("", note=no_store(owner)))
-        todo_files = [
-            (todo_file.parent.name, todo_file)
-            for store in stores
-            for todo_file in sorted(store.glob(STORE_TODO_FILES))
-        ]
-        todo_files += [
-            (name, notebook / TODO_FILE)
-            for name, notebook in local_notebooks(owner, stores).items()
-        ]
-        for name, todo_file in todo_files:
-            if group := read_user_group(f"{owner}/{name}", todo_file):
+        for name, notebook in owner_notebooks(owner, stores).items():
+            if group := read_user_group(f"{owner}/{name}", notebook / TODO_FILE):
                 groups.append(group)
     return groups
 

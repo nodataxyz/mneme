@@ -27,8 +27,8 @@ export DEBRIEF_OWNERS="nodataxyz dixie6502" DEBRIEF_USER_LOGIN=dixie6502
 export DEBRIEF_GO_REPOSITORIES=nodataxyz/mneme MEMEX_BACKUP_DIR=$HOME/backup
 
 store=$HOME/GitHub/nodataxyz/notebooks
-mkdir -p "$store/project" "$store/unmanaged" "$store/binary"
-touch "$store/.folio" "$store/project/.notebook"
+mkdir -p "$store/project" "$store/unmanaged" "$store/binary" "$store/broken"
+touch "$store/.folio" "$store/project/.notebook" "$store/broken/.notebook"
 cat >"$store/project/TODO.md" <<'TODO'
 <!-- managed by /todo -->
 # TODO
@@ -45,7 +45,7 @@ cat >"$store/project/TODO.md" <<'TODO'
 ## Now
 - [ ] The agent's own item.
 TODO
-printf '\377\376 not UTF-8\n' >"$store/binary/TODO.md"
+printf '\377\376 not UTF-8\n' | tee "$store/binary/TODO.md" >"$store/broken/TODO.md"
 # A notebook with goals: what blocks one waits on the user first.
 mkdir -p "$store/goals" && touch "$store/goals/.notebook"
 cat >"$store/goals/TODO.md" <<'TODO'
@@ -200,6 +200,14 @@ assert render_waits_on_you(Waiting(), [])[1:] == ["Nothing waits on you."]
 assert render_needs_you(Waiting(), [])[1:] == ["Nothing waits on you."]
 ' "$(dirname "$COLLECT")"
 
+check "an item's answer left out, an arrow inside its text kept" python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from waiting import without_answer
+assert without_answer("? Keep it? Recommended: yes. → yes") == "? Keep it? Recommended: yes."
+assert without_answer("! Open Settings → Users.") == "! Open Settings → Users."
+' "$(dirname "$COLLECT")"
+
 output=$("$COLLECT" detail 2>&1) && code=0 || code=$?
 check "detail: exit 0" test "$code" -eq 0
 check "detail: Done, Running, Waiting on you, Health" \
@@ -218,7 +226,8 @@ check "answered item left out" lacks "A question the user answered"
 check "an arrow inside an item's text is no answer" contains "- ! Open Settings → Users"
 check "other TODO sections left out" lacks "agent's own item"
 check "unmanaged TODO.md left out" lacks "An item of an unmanaged file"
-check "unreadable TODO.md reported, the rest still read" contains "- not read: $store/binary/TODO.md: "
+check "unreadable TODO.md reported, the rest still read" contains "- not read: $store/broken/TODO.md: "
+check "a folder that is no notebook left out" lacks "$store/binary/TODO.md"
 check "missing store: not set up" contains "- not set up: no notebook store at ~/*/dixie6502/notebooks"
 check "the fixture passes memo's own check" \
   "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" check "$store/project/TODO.md"
@@ -317,13 +326,20 @@ for group in "Review requested from dixie6502" "Approved, waiting for your merge
 done
 check "no gh login: notebooks still read" contains "- ! An action only the user can do."
 
-# Mid-move, a store in each layout: both are read; a notebooks/ folio did not mark is not.
+# Mid-move, a store in each layout: both are read, a notebook in both once (the
+# first's); a notebooks/ folio did not mark is not.
 mkdir -p "$HOME/notes/nodataxyz" "$HOME/Other/nodataxyz/notebooks/unmarked"
 cp -r "$store" "$HOME/notes/nodataxyz/notebooks"
+mkdir -p "$HOME/notes/nodataxyz/notebooks/moved"
+touch "$HOME/notes/nodataxyz/notebooks/moved/.notebook"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Upkeep' '- [ ] ? Moved already?' \
+  >"$HOME/notes/nodataxyz/notebooks/moved/TODO.md"
 cp "$store/project/TODO.md" "$HOME/Other/nodataxyz/notebooks/unmarked/TODO.md"
 output=$(signed_out "$COLLECT" detail 2>&1) || true
-check "store by role read" contains "### nodataxyz/project · $HOME/notes/nodataxyz/notebooks/project/TODO.md"
+check "store by role read" contains "### nodataxyz/moved · $HOME/notes/nodataxyz/notebooks/moved/TODO.md"
 check "store beside the clones still read" contains "### nodataxyz/project · $store/project/TODO.md"
+check "a notebook in both stores read once, the first store's" \
+  lacks "$HOME/notes/nodataxyz/notebooks/project/TODO.md"
 check "unmarked notebooks/ left out" lacks "unmarked"
 printf '%s\n' '- [ ] Late task due 2020-01-01' >>"$docs_repo/notes/TODO.md"
 output=$(signed_out "$COLLECT" 2>&1) || true
@@ -397,6 +413,10 @@ cat >"$store/project/TODO.md" <<TODO
 ## Spike
 - [ ] Try it.
 
+## Polish
+- [ ] Keep it.
+- [ ] Drop it.
+
 ## Upkeep
 - [ ] ! An action only the user can do.
 TODO
@@ -413,6 +433,9 @@ cat >"$store/project/TODO.md" <<TODO
 
 ## Past due due 2020-01
 - [x] Ticked: its goal has no open task.
+
+## Polish due 2099-01-01
+- [ ] Keep it.
 
 ## Upkeep
 - [ ] ! An action only the user can do.
@@ -497,6 +520,7 @@ output=$(signed_out "$COLLECT" 2>&1) || true
 check "changed: a goal's tasks done since the last look" \
   contains "- nodataxyz/project › Due soon: 1 done: A task for the goal."
 check "changed: a goal gone, closed" contains "- nodataxyz/project › Spike (goal closed): 1 done: Try it."
+check "changed: a goal given a date is not closed" contains "- nodataxyz/project › Polish: 1 done: Drop it."
 check "changed: an answered task is not done" screen_lacks "Answered? Recommended: yes. → yes"
 check "at risk: past-due goal" contains "- nodataxyz/project › Past due: past due since 2020-01-01"
 check "at risk: past-due item" contains "- item due 2020-01-01: Overdue work · ~/GitHub/nodataxyz/notebooks/project/TODO.md:"
@@ -514,7 +538,7 @@ check "now: a project in the former format" \
   contains $'\n- nodataxyz/ancient · TODO.md in the former format: `/todo goals`\n'
 check "now: a project in the other layout's store, without goals" contains $'\n- nodataxyz/onlythere · no goals: `/todo init`\n'
 check "now: the focus list's lines naming no project" contains $'\n- no such project: nodataxyz/ghost: `/todo focus`\n'
-check "now: the focus list passes memo's own check, but its line naming no project" \
+check "now: the focus list passes memo's own check" \
   "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" focus check
 # calm's sibling and short sessions and shared store commit, recent's commit shared
 # with another project, a removed worktree's session (pruned: work), a relayed
