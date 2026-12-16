@@ -18,8 +18,8 @@ Claude transcripts   raw, append-only, the source until deleted (Retention)
         └─► knowledge  semantic: linked facts inferred from the log  (derived)
 
 notes                fleeting: what is being worked out → docs      (authored, memo)
-TODO.md              open items: what is left to do                 (authored, memo)
-PROJECTS.md          what no data shows: deliverables, deadlines      (authored, memo)
+TODO.md              a project's goals and their tasks              (authored, memo)
+PROJECTS.md          what no data shows: order, deadlines, pauses   (authored, memo)
 
 debrief              reads transcripts, TODO.md and PROJECTS.md, and git,
                      GitHub, live sessions, the stores' health; writes
@@ -49,7 +49,7 @@ retro                reads transcripts (scripts: redacted friction records, cost
 | Plugin | Job | Skills | Stores | Installed where |
 |---|---|---|---|---|
 | `memex` | derived from transcripts | log, knowledge, retro; hooks, sweep, backup | `~/memex/{log,knowledge,retro}`, per host | the agent's host |
-| `memo` | authored | todo, milestone, note; hook | folio notebooks, synced | every user who keeps notebooks |
+| `memo` | authored | todo, note; hook | folio notebooks, synced | every user who keeps notebooks |
 | `debrief` | report | debrief, triage | none: reads; triage records answers through `todo` | the agent's host |
 
 `memex` (Vannevar Bush's device holding all of a person's records) holds what is
@@ -64,8 +64,7 @@ notebooks and no memory enables `memo` only.
 |---|---|---|---|---|
 | `log` | what happened | `~/memex/log` (automatic) | transcripts | `/log <question>`; hooks |
 | `knowledge` | what is known | `~/memex/knowledge` (sweep only) | log | user only: `find`, `remember`, `check`, `dream`, `apply`, `reject`, `retire` |
-| `todo` | what is left to do, and in which order | `TODO.md` in the folder's notebook; `PROJECTS.md` in the owner's store | them | `/todo`; when work leaves something open |
-| `milestone` | what a project aims at next | a deliverable in `PROJECTS.md`, its tags in `TODO.md` (once the user approves) | them, the project's notes, commits, pull requests | `/milestone [<project>]` |
+| `todo` | a project's goals and what is left to do for each | `TODO.md` in the folder's notebook; `PROJECTS.md` in the owner's store | them | `/todo`; when work leaves something open |
 | `note` | what is being worked out | notes in the folder's notebook | them | user only: `/note` |
 | `debrief` | where things stand | nothing | transcripts, `TODO.md`, `PROJECTS.md`, the stores' health, git, GitHub, live sessions | `/debrief [machine\|<repository>] [period] [detail]` |
 | `triage` | what the user decides on what waits | answers on `TODO.md` lines, through `todo` | debrief's Needs you | `/triage [item]` |
@@ -367,7 +366,7 @@ them on purpose, never through a search of the project.
   <repo>/                     a clone: no notes inside
   notebooks/                  the owner's store: a git clone with a private remote
     .folio                    store marker
-    PROJECTS.md               deliverables, deadlines, pauses of its projects
+    PROJECTS.md               order, deadlines, pauses of its projects
     <name>.md                 a reference note: a client, a research project, a tool…
     <repo>/                   the clone's notebook
       .notebook               notebook marker
@@ -405,9 +404,11 @@ history keeps it. A local `notes/` has neither sync nor history.
 
 ### todo
 
-Open items per notebook in `<notebook>/TODO.md`: questions and actions for the
-user (`You`), then `Now`, `Next`, `Later`. Done items are deleted; the store's
-history records them.
+A project's work per notebook in `<notebook>/TODO.md`, grouped into **goals**: a
+functionality for the project's user, made of tasks, several open at once in no
+order; `Upkeep` last for the rest; `?` and `!` mark what waits on the user. The
+syntax: `todo`'s `SKILL.md`. Done tasks are deleted; the store's history records
+them.
 
 - **The `TODO.md` format is an interface**, owned by `todo` with its check
   script (`skills/todo/scripts/todo.sh check`). Other tools reference it, never
@@ -415,27 +416,22 @@ history records them.
   `TODO.md`.
 - Long item detail goes in a detail file under `<notebook>/todo/`, linked from
   the item, and deleted with it.
-- **Answers**: the user answers a `You` item on its line (` → yes` after its
-  final punctuation or due date, on its last line). Answered, it waits for Claude: `check` lists it, debrief no longer shows
-  it, and the session that acts on it deletes it.
-- **Deadlines**: an optional `due YYYY-MM-DD` (or `YYYY-MM`) on an item's line. A
-  date going by is listed by `check`, never a format error.
-- **Projects and deliverables**: one `PROJECTS.md` per owner, at the root of its
-  store (owners stay separate), also owned by `todo` (format in its `SKILL.md`).
-  Three levels: a project (a notebook, or a reference note tagged `#project` for a
-  project with no folder, such as a client's), its deliverables (dated outcomes, each
-  with a tag), and tasks (`TODO.md` items: tagged with a deliverable, or the project's
-  ongoing work). A task may work for another project's deliverable in the same store.
-  Projects are computed, not listed: debrief finds them in the store, with their
-  activity; `PROJECTS.md` holds only what no data shows: deliverables and deadlines,
-  recorded by the session that hears them or set with `milestone`, the order of the
-  `Active` projects (the user's), and pauses and Done, on the user's word.
-- **Milestones**: a project's deliverables, set by `milestone` in a discussion with
-  the user: it reads the project's `TODO.md`, notes, recent commits and pull
-  requests, says where the project stands, asks one question at a time (the next
-  outcome and for whom, done checks, scope, an optional date), then writes the
-  deliverable and tags its tasks once the user approves the wording. Progress is its
-  open tasks, not a share of a total: tasks get added as the work shows them.
+- **Goals are proposed, not asked for**: `todo goals` reads the project's `TODO.md`
+  and notes and proposes, in one go, how its tasks group into goals; the user
+  corrects it, then it is written. "What's next" is answered only when asked: one
+  line per goal, then the next task of the goal the user picks.
+- **Answers**: the user answers a question or action on its line (` → yes` after its
+  final punctuation or due date, on its last line). Answered, it waits for Claude:
+  `check` lists it, debrief no longer shows it, and the session that acts on it
+  deletes it.
+- **Deadlines**: an optional `due YYYY-MM-DD` (or `YYYY-MM`) on a goal's heading or
+  a task's line. A date going by is listed by `check`, never a format error.
+- **Projects**: one `PROJECTS.md` per owner, at the root of its store (owners stay
+  separate), also owned by `todo` (format in its `SKILL.md`). Projects are computed,
+  not listed: debrief finds them in the store (a notebook, or a reference note tagged
+  `#project` for a project with no folder, such as a client's), with their activity;
+  `PROJECTS.md` holds only what no data shows: deadlines, the order of the `Active`
+  projects (the user's), pauses and Done, on the user's word.
 - **Answers recorded elsewhere**: outside the project's session (`triage`, `~/ops`),
   `todo` writes the user's answer on the item's line and acts on nothing; the
   project's session acts on it.
@@ -498,12 +494,12 @@ skills/triage/
 
 | Section | What | Sources |
 |---|---|---|
-| Projects | per owner: its projects (notebooks, `#project` notes) listed Active, in `PROJECTS.md`'s order, one line per deliverable (its milestone, due date, open tasks, those under `You` and unanswered as on the user, and its tasks done this week: items whose last change this week deleted them under its tag, open nowhere in the store now; a deletion does not say why, so a dropped task counts; none open: a `/milestone` nudge), or one saying it has none; then on one line those not listed worked on in 7 days (activity in calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its home and no other project's), latest first; the paused on one line | the notebook stores, `PROJECTS.md`, `TODO.md`, git (branches; bots and the stash left out; the stores' history), transcripts |
-| Needs you | the one screen's first 5 of Waiting on you, the rest counted: pull requests by group, each saying what it waits for (your review, merge or go; a repository's Dependabot ones as one item), the open proposals as one, then the `You` items, questions first, the shown projects' in the Projects order, then the others', the paused and done projects' last (the user's choice: they wait with their project, still shown) | Waiting on you's |
-| At risk | deliverables due within 7 days with open tasks, past-due projects, deliverables and items, projects listed Active quiet for 7 days, a workflow's failed latest run on a shown project's default branch, `PROJECTS.md` lines naming no home; Health's problems | the same, `gh run list`, Health's |
+| Projects | per owner: its projects (notebooks, `#project` notes) listed Active, in `PROJECTS.md`'s order, one line each with its goals (open tasks, those on the user, due dates), or saying it has none or that its `TODO.md` is in the former format; then on one line those not listed worked on in 7 days (activity in calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its home and no other project's), latest first; the paused on one line | the notebook stores, `PROJECTS.md`, `TODO.md`, git (branches; bots and the stash left out; the stores' history), transcripts |
+| Needs you | the one screen's first 5 of Waiting on you, the rest counted: pull requests by group, each saying what it waits for (your review, merge or go; a repository's Dependabot ones as one item), the open proposals as one, then the questions and actions, questions first, the shown projects' in the Projects order, then the others', the paused and done projects' last (the user's choice: they wait with their project, still shown) | Waiting on you's |
+| At risk | goals due within 7 days with open tasks, past-due projects, goals and items, projects listed Active quiet for 7 days, a workflow's failed latest run on a shown project's default branch, `PROJECTS.md` lines naming no home; Health's problems | the same, `gh run list`, Health's |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
 | Running | live sessions: folder, kind, status, tmux pane, ages, latest recap | `claude agents --json`, the process tree, transcripts |
-| Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the `You` items of the owners' `TODO.md` files, answered ones left out; on the machine, open dream proposals | `gh search prs`, the notebook stores, `~/memex/knowledge` |
+| Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the questions and actions (`?`, `!`) of the owners' `TODO.md` files, answered ones left out; on the machine, open dream proposals | `gh search prs`, the notebook stores, `~/memex/knowledge` |
 | Health | memex's stores in an older layout (then the checks of a store not moved yet are left out), backup age, stashed knowledge writes, failed dream proposals, approved ones an apply left, `folio check`, `folio-sync`, failed user units | memex's state, `~/memex/knowledge`, folio, `systemctl --user` |
 
 - **Two scopes: the machine or one repository.** A repository is named

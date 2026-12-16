@@ -1,6 +1,6 @@
 {
   "name": "debrief",
-  "description": "One read-only report: the projects' milestones and what is at risk on one screen, what runs now, what waits on the user, the health of dixie's own stores, and in detail what was done; /triage goes through what waits on the user, one item at a time.",
+  "description": "One read-only report: the projects' goals and what is at risk on one screen, what runs now, what waits on the user, the health of dixie's own stores, and in detail what was done; /triage goes through what waits on the user, one item at a time.",
   "author": {
     "name": "dixie6502"
   },

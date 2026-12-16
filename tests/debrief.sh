@@ -97,7 +97,7 @@ signed_out() { GH_CONFIG_DIR=$HOME/no-gh GH_TOKEN='' GITHUB_TOKEN='' "$@"; }
 # The report's section headings, without what follows their comma.
 sections() { grep -E '^# ' <<<"$output" | cut -d, -f1; }
 # No pull request group of the output says "not read".
-pull_requests_read() { ! sed -n '/^## Review requested/,/^## You items/p' <<<"$output" | grep -q -- '^- not read'; }
+pull_requests_read() { ! sed -n '/^## Review requested/,/^## Questions and actions/p' <<<"$output" | grep -q -- '^- not read'; }
 # Check that <command...> exits with <code>, its output dropped.
 exits() {
   local description=$1 expected=$2 code=0
@@ -111,9 +111,9 @@ check "one screen: exit 0" test "$code" -eq 0
 check "one screen: its sections, in order" \
   test "$(sections)" = $'# Debrief\n# Projects\n# Needs you\n# At risk\n# Running'
 check "one screen: dated title" contains "# Debrief, $(hostname), now ($(date +%F) "
-# Signed out: the pull requests are not read; the proposals, then the You items,
+# Signed out: the pull requests are not read; the proposals, then the questions and actions,
 # questions first, answered and ticked ones left out.
-check "needs you: proposals as one item, then the You items, questions first" contains \
+check "needs you: proposals as one item, then the questions and actions, questions first" contains \
   $'# Needs you\n1. Knowledge proposals: 2 open (global 1, nodataxyz 1) · `/knowledge dream [owner]`\n2. ? A question for the user, folded onto one line. Recommended: yes. · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n3. ! An action'
 check "needs you: groups not read, one line" contains $'\n- not read: '
 output=$(signed_out "$COLLECT" needs-you 2>&1) && code=0 || code=$?
@@ -239,7 +239,7 @@ output=$(signed_out "$COLLECT" "$clone" 2>&1) || true
 check "repository by path" contains "# Done, $clone, "
 output=$(signed_out "$COLLECT" local 2>&1) || true
 check "repository without a GitHub remote: said, notebook still looked up" contains \
-  $'# Waiting on you\n- not set up: no GitHub remote of DEBRIEF_OWNERS\n## You items in the notebooks\n- not set up: folio: '
+  $'# Waiting on you\n- not set up: no GitHub remote of DEBRIEF_OWNERS\n## Questions and actions in the notebooks\n- not set up: folio: '
 output=$(cd "$clone" && signed_out "$COLLECT" week 2>&1) || true
 check "inside a clone: that repository by default" contains "# Done, $clone, "
 for target in machine local needs-you; do
@@ -329,7 +329,8 @@ check "folio absent: exit 0, not set up" test "$code" -eq 0 -a \
 
 exits "a bad period is a usage error" 64 "$COLLECT" machine bad-period
 
-# Projects: computed from the store, PROJECTS.md adding deliverables, dates, pauses.
+# Projects: computed from the store, PROJECTS.md adding order, dates, pauses; goals
+# read from each notebook's TODO.md.
 soon=$(date -d '+3 days' +%F)
 cat >"$store/PROJECTS.md" <<PROJECTS
 <!-- managed by /todo -->
@@ -337,8 +338,6 @@ cat >"$store/PROJECTS.md" <<PROJECTS
 
 ## Active
 - project: The project's goal.
-  - soon: Due soon. due $soon
-  - late: Past due. due 2020-01
 - client-x
 - ghost: listed, but its notebook is gone.
 - ancient
@@ -357,45 +356,31 @@ commit_notes() {
 }
 commit_notes 10 client-x.md
 touch "$store/client-x.md"  # a pull's or a move's file time: no work
-cat >>"$store/project/TODO.md" <<'TODO'
+cat >"$store/project/TODO.md" <<TODO
+<!-- managed by /todo -->
+# TODO
 
-## Next
-- [ ] [soon] A task for the deliverable.
+## Due soon · [[due-soon]] due $soon
+- [ ] A task for the goal.
+- [ ] ! An action for the goal.
+- [ ] ? Answered? Recommended: yes. → yes
 - [ ] Overdue work. due 2020-01-01
   A detail line after the date.
+
+## Past due due 2020-01
+- [x] Ticked: its goal has no open task.
+
+## Upkeep
+- [ ] ! An action only the user can do.
 TODO
 mkdir -p "$store/old" "$store/tool" "$store/held"
 touch "$store/held/.notebook"
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Held back. due 2020-01-01' \
-  '- [ ] [soon] A paused project'"'"'s task for another'"'"'s deliverable.' >"$store/held/TODO.md"
+  >"$store/held/TODO.md"
 touch -d '60 days ago' "$store/old/.notebook"
 touch "$store/tool/.notebook"
-# A deliverable's tasks done this week: deleted since the week began and open nowhere
-# in the store now; a task moved, answered, or deleted before the week is not.
-cat >>"$store/project/TODO.md" <<'TODO'
-- [ ] [soon] Finished this week.
-- [ ] [soon] Moved to another notebook.
-- [ ] [soon] Finished, not committed yet.
-- [ ] [late] Finished before the week.
-- [ ] [late] Retagged, then finished.
-TODO
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## You' \
-  '- [ ] ! [soon] An action for the deliverable.' \
-  '- [ ] ? [soon] Answered this week? Recommended: yes.' >"$store/tool/TODO.md"
-commit_notes 10 project/TODO.md tool/TODO.md
-sed -i '/Finished before the week/d' "$store/project/TODO.md"
-commit_notes 8 project/TODO.md
-# Made, retagged and finished within the week: done for its last tag only.
-echo '- [ ] [late] Made this week, retagged, finished.' >>"$store/project/TODO.md"
-commit_notes 5 project/TODO.md
-sed -i 's/\[late\] Made this week/[soon] Made this week/' "$store/project/TODO.md"
-commit_notes 4 project/TODO.md
-sed -i '/Finished this week\.$/d; /Moved to another notebook/d' "$store/project/TODO.md"
-echo '- [ ] [soon] Moved to another notebook.' >>"$store/held/TODO.md"
-sed -i 's/Recommended: yes\.$/& → yes/' "$store/tool/TODO.md"
-sed -i 's/\[late\] Retagged/[soon] Retagged/' "$store/project/TODO.md"
-commit_notes 2 project/TODO.md held/TODO.md tool/TODO.md
-sed -i '/Finished, not committed yet/d; /Retagged, then finished/d; /Made this week/d' "$store/project/TODO.md"
+  '- [ ] ! An action in the former format.' >"$store/tool/TODO.md"
 tool=$HOME/src/GitHub/nodataxyz/tool
 git init -q "$tool"
 printf '# Tool\n' >"$tool/README.md"
@@ -459,15 +444,16 @@ git init -q "$HOME/src/GitHub/nodataxyz/planned"
 GIT_COMMITTER_DATE=$(date -d '40 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/planned" commit -q --allow-empty -m old
 # A clone committed to, last committed 120 days ago: past the first lookback.
 mkdir -p "$store/ancient" && touch "$store/ancient/.notebook"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Old work.' >"$store/ancient/TODO.md"  # the former format
 git init -q "$HOME/src/GitHub/nodataxyz/ancient"
 GIT_COMMITTER_DATE=$(date -d '120 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/ancient" commit -q --allow-empty -m old
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "projects: the PROJECTS.md checks clean" \
   "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" projects check "$store/PROJECTS.md"
-check "projects: PROJECTS.md's Active in its order, a line per deliverable, then the others worked on this week, then the paused" \
-  contains $'\n- project › soon: Due soon · due '"$soon"$' (3 d) · 5 open tasks (1 on you) · 4 done this week\n- project › late: Past due · due 2020-01-01 ('
-check "projects: a listed project without a deliverable" \
-  contains $' · no open task: `/milestone project` · 0 done this week\n- client-x · no milestone\n- ancient · no milestone: `/milestone ancient`\n- No milestone: '
+check "projects: PROJECTS.md's Active in its order, a line per project with its goals, then the others worked on this week, then the paused" \
+  contains $'\n- project: Due soon (4 open, 1 on you, due '"$soon"$' (3 d)) · Past due (done?, due 2020-01-01 ('
+check "projects: a listed project without goals" \
+  contains $'\n- client-x · no goals\n- ancient · TODO.md in the former format: `/todo goals`\n- Not listed, worked on: '
 check "projects: the paused on one line" contains $'\n- Paused: held (waiting for a release)\n'
 check "projects: the quiet not listed left out" projects_lack "calm"
 # calm's sibling and short sessions and shared store commit, recent's commit shared
@@ -475,7 +461,7 @@ check "projects: the quiet not listed left out" projects_lack "calm"
 # session (branched: work), tool's bot commit and
 # stash, client-x's file time: all today.
 check "projects: today's work only; a sibling's or short session, a commit shared with another notebook, file times, bots and the stash are no work" \
-  contains $'\n- No milestone: pruned, branched, fresh, planned, recent\n'
+  contains $'\n- Not listed, worked on: pruned, branched, fresh, planned, recent\n'
 check "projects: ages count calendar days" python3 -I -c '
 import sys
 from datetime import datetime
@@ -488,11 +474,11 @@ assert days_since(datetime(2026, 1, 3, 9, 0).astimezone(), now) == 0, "a clock a
 ' "$(dirname "$COLLECT")"
 check "at risk: a paused project's items wait with it" screen_lacks "Held back"
 check "projects: a notebook of another store's layout shown too" contains "**nodataxyz** · ~/notes/nodataxyz/notebooks"
-check "at risk: due soon with open tasks, a paused project's among them" \
-  contains "- nodataxyz/project/soon: due in 3 d, 5 open tasks"
+check "at risk: a goal due soon with open tasks" \
+  contains "- nodataxyz/project › Due soon: due in 3 d, 4 open tasks"
 check "at risk: a PROJECTS.md line naming no home" \
   contains "- $store/PROJECTS.md: ghost has neither a notebook nor a #project note"
-check "at risk: past-due deliverable" contains "- nodataxyz/project/late: past due since 2020-01-01"
+check "at risk: past-due goal" contains "- nodataxyz/project › Past due: past due since 2020-01-01"
 check "at risk: past-due item" contains "- item due 2020-01-01: Overdue work · $store/project/TODO.md:"
 check "at risk: a committed project gone quiet" contains "- nodataxyz/client-x: no activity for 10 d"
 check "at risk: quiet past the first lookback, its age still read" contains "- nodataxyz/ancient: no activity for 120 d"

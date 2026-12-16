@@ -16,8 +16,7 @@ TYPED, RELAYED = "human", "peer"
 TYPED_MARKER, RELAYED_MARKER = '"human"', '"peer"'
 
 
-# A week, as Done's `week` and Projects' "done this week" count it: today and the
-# days before.
+# A week, as Done's `week` counts it: today and the days before.
 WEEK_DAYS = 7
 
 
