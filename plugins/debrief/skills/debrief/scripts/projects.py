@@ -26,7 +26,7 @@ its goals (open tasks, those on the user, a due date), or saying it has none; th
 focus list's lines naming no project; then, on one line, the projects not in it
 worked on in the last ACTIVE_DAYS days (latest first): Others active this week.
 
-At risk, only what is wrong: past-due goals and items, a shown project's failed CI.
+At risk, only what is wrong, of the shown projects: past-due goals and items, failed CI.
 """
 
 import json
@@ -47,10 +47,10 @@ from transcripts import latest_work
 from waiting import (
     TODO_FILE,
     TODO_MARKER,
+    find_notebooks,
     find_stores,
-    goal_names,
+    list_goals,
     no_store,
-    owner_notebooks,
     parse_due,
     parse_goal,
     parse_todo,
@@ -123,12 +123,12 @@ def find_clone(owner: str, name: str) -> Path | None:
 
 
 def find_projects(owner: str, stores: list[Path]) -> list[Project]:
-    """The owner's projects: its notebooks (owner_notebooks), each with its clone."""
+    """The owner's projects: its notebooks (find_notebooks), each with its clone."""
     return [
         Project(owner, name, notebook, find_clone(owner, name))
         if (notebook.parent / STORE_MARKER).exists()
         else Project(owner, name, notebook, notebook.parent)  # a clone's own notebook
-        for name, notebook in owner_notebooks(owner, stores).items()
+        for name, notebook in find_notebooks(owner, stores).items()
     ]
 
 
@@ -143,12 +143,12 @@ def read_goals(project: Project, today: date) -> None:
         return
     except (OSError, UnicodeDecodeError):
         return  # Waits on you reports it
-    if not text.startswith(TODO_MARKER):
+    if text.partition("\n")[0] != TODO_MARKER:  # as memo's todo.sh reads it
         project.todo_command = "/todo convert"
         return
     project.todo_command = "/todo goals"
     headings, items = parse_todo(text)
-    names = goal_names(headings)
+    names = list_goals(headings)
     goals = {name: Goal(*parse_goal(name)) for name in names or []}
     for item in items:
         if goal := goals.get(item.section):
@@ -376,10 +376,11 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
     lines += [describe(project, now.date()) for project in in_focus]
     if unknown:
         lines.append(f"- no such project: {', '.join(unknown)}: `/todo focus`")
+    lines += not_set_up
     lines.append("# Others active this week")
     lines.append("- " + ", ".join(p.label for p in active) if active else "- none")
-    lines += not_set_up
-    risks = [risk for project in every for risk in assess_risks(project, now.date())]
+    # The shown projects' only: one left out of focus and quiet stays out of sight.
+    risks = [risk for project in shown for risk in assess_risks(project, now.date())]
     reasons: dict[str, list[str]] = {}
     for project in shown:  # one line per reason, not per project
         if project.ci_not_read:

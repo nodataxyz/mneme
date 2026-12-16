@@ -113,6 +113,10 @@ lacks() { [[ ${output#*$'\n# Running'} != *"$1"* ]]; }
 # Not in the overview or now, which hold no GitHub text when signed out.
 screen_lacks() { [[ $output != *"$1"* ]]; }
 signed_out() { GH_CONFIG_DIR=$HOME/no-gh GH_TOKEN='' GITHUB_TOKEN='' "$@"; }
+# A gh that answers every call with nothing: GitHub read in full, no search spent.
+mkdir -p "$HOME/quiet-gh"
+printf '#!/bin/sh\necho "[]"\n' >"$HOME/quiet-gh/gh" && chmod +x "$HOME/quiet-gh/gh"
+quiet_gh() { PATH=$HOME/quiet-gh:$PATH "$@"; }
 # The report's section headings, without what follows their comma or parenthesis.
 sections() { grep -E '^# ' <<<"$output" | cut -d, -f1 | sed 's/ (.*//'; }
 # No pull request group of the output says "not read".
@@ -139,7 +143,11 @@ check "waits on you: groups not read, one line" contains $'\n- not read: '
 check "changed: the first look reads a day back" \
   contains "# Changed since you last looked ($(date -d '1 day ago' +%F) "
 check "changed: pull requests not read, said" contains "- pull requests merged: not read: "
-check "overview: the look recorded" test -s "$HOME/.cache/mneme/last-looked"
+check "overview: a look with pull requests not read is not recorded" \
+  test ! -e "$HOME/.cache/mneme/last-looked"
+quiet_gh "$COLLECT" >/dev/null 2>&1 || true  # GitHub read in full
+check "overview: a look read in full is recorded, with the notebooks' commits" \
+  grep -q '"commits"' "$HOME/.cache/mneme/last-looked"
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "changed: since the last look" contains "# Changed since you last looked ($(date +%F) "
 output=$(signed_out "$COLLECT" needs-you 2>&1) && code=0 || code=$?
@@ -203,9 +211,9 @@ assert render_needs_you(Waiting(), [])[1:] == ["Nothing waits on you."]
 check "an item's answer left out, an arrow inside its text kept" python3 -I -c '
 import sys
 sys.path.insert(0, sys.argv[1])
-from waiting import without_answer
-assert without_answer("? Keep it? Recommended: yes. → yes") == "? Keep it? Recommended: yes."
-assert without_answer("! Open Settings → Users.") == "! Open Settings → Users."
+from waiting import strip_answer
+assert strip_answer("? Keep it? Recommended: yes. → yes") == "? Keep it? Recommended: yes."
+assert strip_answer("! Open Settings → Users.") == "! Open Settings → Users."
 ' "$(dirname "$COLLECT")"
 
 output=$("$COLLECT" detail 2>&1) && code=0 || code=$?
@@ -342,8 +350,6 @@ check "a notebook in both stores read once, the first store's" \
   lacks "$HOME/notes/nodataxyz/notebooks/project/TODO.md"
 check "unmarked notebooks/ left out" lacks "unmarked"
 printf '%s\n' '- [ ] Late task due 2020-01-01' >>"$docs_repo/notes/TODO.md"
-output=$(signed_out "$COLLECT" 2>&1) || true
-check "a local notebook's past-due item at risk" contains "item due 2020-01-01: Late task"
 
 # Settings missing
 output=$(DEBRIEF_USER_LOGIN='' signed_out "$COLLECT" detail 2>&1) || true
@@ -386,7 +392,7 @@ soon=$(date -d '+3 days' +%F)
 mkdir -p "$HOME/.config/mneme" "$HOME/notes/nodataxyz/notebooks/onlythere"
 touch "$HOME/notes/nodataxyz/notebooks/onlythere/.notebook"  # in the other layout's store only
 printf '%s\n' '# My order' nodataxyz/project nodataxyz/ancient nodataxyz/ghost nodataxyz/onlythere \
-  >"$HOME/.config/mneme/focus"
+  nodataxyz/docsrepo >"$HOME/.config/mneme/focus"
 printf -- '---\ncreated: 2026-12-01\n---\n# Client X\n\n#client\n\nWhat we know.\n' >"$store/client-x.md"
 # Commit <paths...> to the store <days> ago: its notebook work.
 commit_notes() {
@@ -515,8 +521,9 @@ printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Old work.
 git init -q "$HOME/src/GitHub/nodataxyz/ancient"
 GIT_COMMITTER_DATE=$(date -d '120 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/ancient" commit -q --allow-empty -m old
 commit_notes 0 project/TODO.md  # folio-sync's commit of the edits
-date -d '1 day ago' -Iseconds >"$HOME/.cache/mneme/last-looked"
-output=$(signed_out "$COLLECT" 2>&1) || true
+printf '{"time": "%s", "commits": {}}\n' "$(date -d '1 day ago' -Iseconds)" \
+  >"$HOME/.cache/mneme/last-looked"
+output=$(quiet_gh "$COLLECT" 2>&1) || true  # GitHub read in full: the look recorded
 check "changed: a goal's tasks done since the last look" \
   contains "- nodataxyz/project › Due soon: 1 done: A task for the goal."
 check "changed: a goal gone, closed" contains "- nodataxyz/project › Spike (goal closed): 1 done: Try it."
@@ -524,9 +531,10 @@ check "changed: a goal given a date is not closed" contains "- nodataxyz/project
 check "changed: an answered task is not done" screen_lacks "Answered? Recommended: yes. → yes"
 check "at risk: past-due goal" contains "- nodataxyz/project › Past due: past due since 2020-01-01"
 check "at risk: past-due item" contains "- item due 2020-01-01: Overdue work · ~/GitHub/nodataxyz/notebooks/project/TODO.md:"
-check "at risk: any project's past-due item" contains "- item due 2020-01-01: Held back · ~/GitHub/nodataxyz/notebooks/held/TODO.md:"
+check "at risk: a clone's own notebook's past-due item" contains "- item due 2020-01-01: Late task"
+check "at risk: a project neither in focus nor active stays out of sight" screen_lacks "Held back"
 check "at risk: a goal due soon is not yet wrong" screen_lacks "Due soon: past due"
-output=$(signed_out "$COLLECT" 2>&1) || true
+output=$(quiet_gh "$COLLECT" 2>&1) || true
 check "changed: nothing done twice" screen_lacks "done: A task for the goal"
 output=$(signed_out "$COLLECT" now 2>&1) && code=0 || code=$?
 check "now: exit 0, its sections" test "$code" -eq 0 -a \
@@ -538,6 +546,8 @@ check "now: a project in the former format" \
   contains $'\n- nodataxyz/ancient · TODO.md in the former format: `/todo goals`\n'
 check "now: a project in the other layout's store, without goals" contains $'\n- nodataxyz/onlythere · no goals: `/todo init`\n'
 check "now: the focus list's lines naming no project" contains $'\n- no such project: nodataxyz/ghost: `/todo focus`\n'
+check "now: an owner without a store said under Focus, before the others active" \
+  contains $'\n- dixie6502: not set up: no notebook store at ~/*/dixie6502/notebooks\n# Others active this week'
 check "now: the focus list passes memo's own check" \
   "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" focus check
 # calm's sibling and short sessions and shared store commit, recent's commit shared
@@ -545,7 +555,7 @@ check "now: the focus list passes memo's own check" \
 # session (branched: work), tool's bot commit and stash, client-x's file time: all
 # today; planned's notebook 2 days ago, recent's clone 3 days ago.
 check "now: the others worked on this week, latest first; a sibling's or short session, a commit shared with another notebook, file times, bots and the stash are no work" \
-  contains $'# Others active this week\n- nodataxyz/pruned, nodataxyz/branched, nodataxyz/fresh, nodataxyz/planned, nodataxyz/recent\n'
+  contains $'# Others active this week\n- nodataxyz/pruned, nodataxyz/branched, nodataxyz/fresh, nodataxyz/planned, nodataxyz/recent'
 check "now: a project in focus is not listed twice" \
   test "$(grep -c 'nodataxyz/project' <<<"$output")" -eq 1
 check "projects: ages count calendar days" python3 -I -c '

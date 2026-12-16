@@ -63,10 +63,11 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from changes import (
+    LastLook,
     collect_changes,
-    merged_pull_requests,
-    read_last_looked,
-    record_last_looked,
+    read_last_look,
+    read_merged_pull_requests,
+    record_last_look,
 )
 from health import collect_health, health_problems, read_health
 from projects import ProjectsReport, collect_projects
@@ -105,6 +106,7 @@ NOW = "now"  # /debrief now: the focus list's projects
 # The machine's own screens: outside clones only, no period nor detail.
 MACHINE_SCREENS = {NEEDS_YOU: "/triage", NOW: "/debrief now"}
 RUNNING_SHOWN = 5  # the overview's sessions; the rest are counted
+AT_RISK_SHOWN = 5  # the overview's risks; the rest are counted
 # The overview's order of sessions by status: waiting on a prompt to allow a tool,
 # then any other (idle: done with its turn), the busy last.
 STATUS_RANKS = {"waiting": 0, "busy": 2}
@@ -750,9 +752,10 @@ def collect_detail(
 
 def collect_overview(session_id: str | None) -> list[str]:
     """The machine's overview, rendered: Running, Waits on you, Changed since you last
-    looked, and At risk when something is wrong; then now is when the user looked."""
+    looked, and At risk when something is wrong; then, when Changed was read in full,
+    now is the user's last look."""
     now = datetime.now().astimezone()
-    since = read_last_looked(now)
+    look = read_last_look(now)
     lines = [f"# Debrief, {socket.gethostname()}, now ({format_time(now)})"]
     # Independent and mostly waiting on gh and git: read at once, rendered in order.
     with ThreadPoolExecutor(max_workers=5) as pool:
@@ -760,44 +763,55 @@ def collect_overview(session_id: str | None) -> list[str]:
         waiting = pool.submit(read_waiting, None, set())
         health = pool.submit(read_health)
         running = pool.submit(render_live_sessions, session_id, None, True)
-        merged = pool.submit(
-            merged_pull_requests, read_setting("DEBRIEF_OWNERS"), since
-        )
+        owners = read_setting("DEBRIEF_OWNERS")
+        merged = pool.submit(read_merged_pull_requests, owners, look.time)
         try:
             lines += running.result()
         except Exception as error:  # noqa: BLE001 - any failure stays in its section
             lines += not_read("# Running", error)
+        is_read_in_full = True  # else the next look reads again from the last
         try:
             report = projects.result()
         except Exception as error:  # noqa: BLE001
             report = ProjectsReport(
                 [], [f"- projects: not read: {describe_failure(error)}"]
             )
+            is_read_in_full = False
         try:
             lines += render_waits_on_you(waiting.result(), report.order)
         except Exception as error:  # noqa: BLE001
             lines += not_read("# Waits on you", error)
-        lines.append(f"# Changed since you last looked ({format_time(since)})")
+        lines.append(f"# Changed since you last looked ({format_time(look.time)})")
         try:
             merged_lines = merged.result()
         except Exception as error:  # noqa: BLE001
             merged_lines = [
                 f"- pull requests merged: not read: {describe_failure(error)}"
             ]
+            is_read_in_full = False
         rank = {label: index for index, label in enumerate(report.order)}
         in_order = sorted(report.projects, key=lambda p: rank.get(p.label, len(rank)))
+        commits: dict[str, str] = {}
         try:
-            lines += collect_changes(in_order, since, merged_lines)
+            changes, commits = collect_changes(in_order, look, merged_lines)
+            lines += changes
         except Exception as error:  # noqa: BLE001
             lines.append(f"- not read: {describe_failure(error)}")
+            is_read_in_full = False
         risks = report.risks
         try:
             risks += health_problems(health.result())
         except Exception as error:  # noqa: BLE001
             risks.append(f"- health: not read: {describe_failure(error)}")
         if risks:  # only when something is wrong
-            lines += ["# At risk", *risks]
-    record_last_looked(now)
+            more = len(risks) - AT_RISK_SHOWN
+            lines += ["# At risk", *risks[:AT_RISK_SHOWN]]
+            lines += [f"… and {more} more"] if more > 0 else []
+    if is_read_in_full:
+        try:
+            record_last_look(LastLook(now, commits))
+        except OSError as error:
+            lines.append(f"- last look not recorded: {describe_failure(error)}")
     return lines
 
 

@@ -23,7 +23,7 @@ Sources, read-only:
       - every open pull request of each go repository.
     A pull request is listed once, in the first of these groups it falls in.
   - The questions and actions (`? `, `! `) of each TODO.md managed by memo's `todo`,
-    in the owners' notebooks (owner_notebooks: each notebook of their stores,
+    in the owners' notebooks (find_notebooks: each notebook of their stores,
     ~/*/<owner>/notebooks, marked by folio's .folio and .notebook, and their clones'
     own), or the repository's own notebook (`folio --dir` in its clone); questions
     first; ticked and answered items are left out: they wait on Claude.
@@ -270,7 +270,7 @@ def parse_todo(text: str) -> tuple[list[str], list[OpenItem]]:
     return headings, items
 
 
-def goal_names(headings: list[str]) -> list[str] | None:
+def list_goals(headings: list[str]) -> list[str] | None:
     """A TODO.md's goals: its headings but Upkeep; None in the former format (every
     heading one of its sections: a goal may be named so)."""
     if headings and set(headings) <= OLD_TODO_SECTIONS:
@@ -283,12 +283,12 @@ def parse_goal(heading: str) -> tuple[str, date | None]:
     return parse_due(GOAL_NOTE.sub("", heading))
 
 
-def goal_title(heading: str) -> str:
+def strip_goal_title(heading: str) -> str:
     """A goal's name: its heading without its note link and due date."""
     return parse_goal(heading)[0]
 
 
-def without_answer(title: str) -> str:
+def strip_answer(title: str) -> str:
     """An item's line without the user's answer after its text, if any."""
     match = TODO_ANSWER.search(title)
     return title[: match.end(1)] if match else title
@@ -303,7 +303,7 @@ def read_user_group(label: str, todo_file: Path) -> Group | None:
         return None  # a notebook without a TODO.md
     except (OSError, UnicodeDecodeError) as error:
         return Group("", note=f"not read: {todo_file}: {error}")
-    goals = set(goal_names(headings) or [])
+    goals = set(list_goals(headings) or [])
     on_user = sorted(
         (item for item in items if item.is_on_user()),
         key=lambda item: not item.title.startswith("?"),
@@ -316,7 +316,7 @@ def read_user_group(label: str, todo_file: Path) -> Group | None:
             Item(
                 item.text,
                 str(todo_file),
-                goal=goal_title(item.section) if item.section in goals else "",
+                goal=strip_goal_title(item.section) if item.section in goals else "",
             )
             for item in on_user
         ],
@@ -338,7 +338,7 @@ def no_store(owner: str) -> str:
     return f"not set up: no notebook store at ~/{STORE_PATTERN.format(owner=owner)}"
 
 
-def owner_notebooks(owner: str, stores: list[Path]) -> dict[str, Path]:
+def find_notebooks(owner: str, stores: list[Path]) -> dict[str, Path]:
     """The owner's projects' notebooks, by name: its stores' (mid-move, a name in two,
     the first's), then its clones' own (local_notebooks leaves out a store's name)."""
     notebooks: dict[str, Path] = {}
@@ -355,7 +355,7 @@ def read_store_groups(owners: list[str]) -> list[Group]:
         stores = find_stores(owner)
         if not stores:
             groups.append(Group("", note=no_store(owner)))
-        for name, notebook in owner_notebooks(owner, stores).items():
+        for name, notebook in find_notebooks(owner, stores).items():
             if group := read_user_group(f"{owner}/{name}", notebook / TODO_FILE):
                 groups.append(group)
     return groups
@@ -481,7 +481,7 @@ def pull_request_items(group: Group) -> list[str]:
     ]
 
 
-def ordered_items(waiting: Waiting, order: list[str]) -> tuple[list[str], int]:
+def order_items(waiting: Waiting, order: list[str]) -> tuple[list[str], int]:
     """Every item, "<text> · <link>", in /triage's order, and how many block a goal:
     those first (questions first, the projects' in <order> (<owner>/<name>), then the
     others'), then the pull requests by group ("<text> · your <what it waits for> ·
@@ -491,7 +491,10 @@ def ordered_items(waiting: Waiting, order: list[str]) -> tuple[list[str], int]:
         (group for group in waiting.todo_files if group.items),
         key=lambda group: (rank.get(group.project, len(rank)), group.project),
     )
-    todo_items = [(group, item) for group in files for item in group.items]
+    todo_items = sorted(  # stable: the projects' order within questions, then actions
+        ((group, item) for group in files for item in group.items),
+        key=lambda pair: not pair[1].text.startswith("?"),
+    )
     blocking = [
         f"{item.text} · {group.project} › {item.goal} · {shorten_home(item.link)}"
         for group, item in todo_items
@@ -510,7 +513,7 @@ def ordered_items(waiting: Waiting, order: list[str]) -> tuple[list[str], int]:
     return blocking + others, len(blocking)
 
 
-def unread_notes(waiting: Waiting) -> list[str]:
+def list_unread_notes(waiting: Waiting) -> list[str]:
     """The groups not set up, not read or incomplete, each said once."""
     notes = [group.note for group in waiting.pull_requests + waiting.todo_files]
     notes += [waiting.note, waiting.pull_request_note]
@@ -520,11 +523,11 @@ def unread_notes(waiting: Waiting) -> list[str]:
 def render_needs_you(waiting: Waiting, order: list[str]) -> list[str]:
     """/triage's list: every item, numbered, then one line naming the groups not set
     up, not read or incomplete."""
-    items, _ = ordered_items(waiting, order)
+    items, _ = order_items(waiting, order)
     lines = ["# Needs you"]
     lines += [f"{number}. {item}" for number, item in enumerate(items, 1)]
     lines += [] if items else ["Nothing waits on you."]
-    if unread := unread_notes(waiting):
+    if unread := list_unread_notes(waiting):
         lines.append(f"- {'; '.join(unread)}: `/debrief detail`")
     return lines
 
@@ -532,7 +535,7 @@ def render_needs_you(waiting: Waiting, order: list[str]) -> list[str]:
 def render_waits_on_you(waiting: Waiting, order: list[str]) -> list[str]:
     """The overview's: the first items blocking a goal, numbered as /triage numbers
     them, the rest counted, then the groups not set up, not read or incomplete."""
-    items, blocking = ordered_items(waiting, order)
+    items, blocking = order_items(waiting, order)
     shown = min(blocking, WAITS_ON_YOU_SHOWN)
     lines = ["# Waits on you"]
     lines += [f"{number}. {item}" for number, item in enumerate(items[:shown], 1)]
@@ -542,6 +545,6 @@ def render_waits_on_you(waiting: Waiting, order: list[str]) -> list[str]:
         lines.append("Nothing blocks a goal.")
     if len(items) > shown:
         lines.append(f"… and {len(items) - shown} more: `/triage`")
-    if unread := unread_notes(waiting):
+    if unread := list_unread_notes(waiting):
         lines.append(f"- {'; '.join(unread)}: `/debrief detail`")
     return lines
