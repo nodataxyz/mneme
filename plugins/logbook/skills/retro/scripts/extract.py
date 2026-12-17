@@ -29,7 +29,7 @@ from pathlib import Path
 
 HOME = str(Path.home())
 TRANSCRIPTS = Path.home() / ".claude" / "projects"
-CLONE_ROOTS = [Path.home() / "src", Path.home()]  # both layouts, as memex's log
+CLONE_ROOTS = [Path.home() / "src", Path.home()]  # both layouts, as logbook's log
 HOSTS = ("GitHub", "Forgejo", "Codeberg")
 # dixie's clones moved from ~/<Host>/ to ~/src/<Host>/ on this day. A path in the
 # old layout is stale after it, and only in a home with no ~/<Host>/ left.
@@ -359,7 +359,7 @@ def ms_between(a: str | None, b: str | None) -> int | None:
 
 def repo_key(cwd: str | None) -> str | None:
     """Where a session ran: `<Host>/<owner>/<repo>` for a clone by role (any host under
-    ~/src, as memex's home_key) or beside the code (HOSTS only), `scratch/<topic>`,
+    ~/src, as logbook's home_key) or beside the code (HOSTS only), `scratch/<topic>`,
     else home's first folder (coarser than home_key: retro groups by place), `~`,
     `/tmp`; None elsewhere."""
     if not cwd:

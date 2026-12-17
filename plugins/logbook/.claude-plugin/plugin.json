@@ -1,0 +1,9 @@
+{
+  "name": "logbook",
+  "description": "The record of dixie's sessions, written by itself from transcripts: a session log, log search, a weekly retro report, and an encrypted backup.",
+  "author": {
+    "name": "dixie6502"
+  },
+  "repository": "https://github.com/nodataxyz/mneme",
+  "license": "MIT"
+}

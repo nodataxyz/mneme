@@ -2,10 +2,10 @@
 
 mneme is the information system of a Claude Code agent (dixie): what happened,
 what is authored, and one report over all of it. It ships as a
-Claude Code marketplace with three plugins: `memex` (derived memory), `memo`
-(authored notes) and `debrief` (the report). `memo` and `debrief` came back from
-the toolshed marketplace on 2026-12-12, once dixie ran on one host (see
-Migration).
+Claude Code marketplace with three plugins: `logbook` (the record, derived from
+transcripts), `memo` (authored notes) and `debrief` (the report). `memo` and
+`debrief` came back from the toolshed marketplace on 2026-12-12, once dixie ran on
+one host (see Migration).
 
 Status: everything is built. See `README.md`.
 
@@ -24,7 +24,7 @@ debrief              reads transcripts, TODO.md and the focus list, and git,
                      nothing                                           (report)
 retro                reads transcripts (scripts: redacted friction records, cost)
                      and the log; writes a report per run to
-                     ~/memex/retro/<YYYY-Www>.md; every fix is a proposal (report)
+                     ~/logbook/retro/<YYYY-Www>.md; every fix is a proposal (report)
 ```
 
 - **Derived flows one way**: transcripts → log. Nothing derived is
@@ -46,26 +46,26 @@ retro                reads transcripts (scripts: redacted friction records, cost
 
 | Plugin | Job | Skills | Stores | Installed where |
 |---|---|---|---|---|
-| `memex` | derived from transcripts | log, retro; hooks, sweep, backup | `~/memex/{log,retro}`, per host | the agent's host |
+| `logbook` | derived from transcripts | log, retro; hooks, sweep, backup | `~/logbook/{log,retro}`, per host | the agent's host |
 | `memo` | authored | todo, note; hook | folio notebooks, synced | every user who keeps notebooks |
 | `debrief` | report | debrief, triage | none: reads; triage records answers through `todo` | the agent's host |
 
-`memex` (Vannevar Bush's device holding all of a person's records) holds what is
-derived, on the host that derived it. `memo` (Latin *memorandum*, "to be
-remembered") holds what is written by the user or Claude, the only data that
-follows the user from host to host. Each plugin works alone: a user with
-notebooks and no memory enables `memo` only.
+`logbook` (a dated record kept as things happen) holds what is derived, on the
+host that derived it; it was `memex` until 2026-12-17 (see Migration). `memo`
+(Latin *memorandum*, "to be remembered") holds what is written by the user or
+Claude, the only data that follows the user from host to host. Each plugin works
+alone: a user with notebooks and no logbook enables `memo` only.
 
 ## The family
 
 | Skill | Answers | Writes | Reads | Invoked |
 |---|---|---|---|---|
-| `log` | what happened | `~/memex/log` (automatic) | transcripts | `/log <question>`; hooks |
+| `log` | what happened | `~/logbook/log` (automatic) | transcripts | `/log <question>`; hooks |
 | `todo` | a project's goals and what is left to do for each; the user's focus | `TODO.md` in the folder's notebook; the focus list (`~/.config/mneme/focus`) | them | `/todo`; when work leaves something open |
 | `note` | what is being worked out | notes in the folder's notebook | them | user only: `/note` |
 | `debrief` | where things stand, what now | when the user last looked | transcripts, `TODO.md` and its history, the focus list, the stores' health, git, GitHub, live sessions | `/debrief [machine\|now\|<repository>] [period] [detail]` |
 | `triage` | what the user decides on what waits | answers on `TODO.md` lines, through `todo` | what waits on the user, as debrief orders it | `/triage [item]` |
-| `retro` | what slowed the week down | `~/memex/retro` (its reports) | transcripts, log | user only: `/retro [YYYY-Www] [--subagents]` |
+| `retro` | what slowed the week down | `~/logbook/retro` (its reports) | transcripts, log | user only: `/retro [YYYY-Www] [--subagents]` |
 
 ### Interactions
 
@@ -115,7 +115,7 @@ missed.
   facts), `decided` (decision and reason), `repos` (the session's directory and
   its commits' clones, each `<Host>/<owner>/<repo>` in either layout). No next
   steps.
-- Stored in `~/memex/log`: `entries.jsonl` plus one markdown file per day. Local to the
+- Stored in `~/logbook/log`: `entries.jsonl` plus one markdown file per day. Local to the
   host, not versioned; backed up encrypted (see Backup).
 - `log` answers "when did we…", "why did we…" from the entries, falling back to
   raw transcripts for detail.
@@ -142,8 +142,8 @@ skills/log/
   day old or more, for crashed or never-closed sessions. No cron: the plugin
   carries all its triggers.
 - **Idempotent**: each run starts where the last stopped (`to_line` in the
-  entries, skipped parts in `~/.cache/memex/log/skipped/`), under a lock on
-  `~/memex/log/.lock`. Re-running is harmless.
+  entries, skipped parts in `~/.cache/logbook/log/skipped/`), under a lock on
+  `~/logbook/log/.lock`. Re-running is harmless.
 - **Writer**: `extract.sh` builds the digest (prompts: typed ones and a `claude -p`
   run's, since it logs those sessions; relayed ones, so the log says what a session
   another drove was asked; replies, commits in the
@@ -153,9 +153,9 @@ skills/log/
   (fewer than 2 prompts, no commit, no relayed message) are skipped without a model call. A headless
   Sonnet run with no tools fills `schema.json`; links absent from the digest are
   dropped; the script renders the markdown and appends the JSON.
-- **No recursion**: the writer's own run sets `MEMEX_LOG_WRITER`, and the hook
+- **No recursion**: the writer's own run sets `LOGBOOK_WRITER`, and the hook
   ignores sessions that carry it.
-- State (`~/.cache/memex/log/`: skipped parts, run log, last sweep) is never read
+- State (`~/.cache/logbook/log/`: skipped parts, run log, last sweep) is never read
   by people.
 - **Why it writes itself**: a rule asking the agent to log fails silently when
   forgotten or when a session crashes; transcripts are written by Claude Code and
@@ -351,7 +351,7 @@ skills/triage/
 | What now | the focus list's projects, in its order, one line each with its goals (open tasks, those on the user, due dates), or saying it has none or that its `TODO.md` is in the former format; its lines naming no project; then on one line the projects not in it worked on in 7 days (activity in calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its notebook and no other project's), latest first | the notebook stores, the clones' own notebooks, the focus list, `TODO.md`, git (branches; bots and the stash left out; the stores' history), transcripts |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
 | Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the questions and actions (`?`, `!`) of the owners' `TODO.md` files, answered ones left out | `gh search prs`, the notebook stores |
-| Health | memex's stores in an older layout (then the backup check is left out while the log is missing), backup age, `folio check`, `folio-sync`, failed user units | memex's state, folio, `systemctl --user` |
+| Health | the log still in memex's folder (then the backup check is left out while the log is missing), backup age, `folio check`, `folio-sync`, failed user units | logbook's state, folio, `systemctl --user` |
 
 - **Two scopes: the machine or one repository.** A repository is named
   (`<name>`, `<owner>/<name>` or a path, looked up in both home layouts) or is
@@ -395,7 +395,7 @@ skills/triage/
 
 ## retro
 
-A weekly retrospective (`memex:retro`): blockers, what works, and repeated work
+A weekly retrospective (`logbook:retro`): blockers, what works, and repeated work
 worth a script, skill, rule, hook or allowlist. Run on demand; every fix it finds
 is a proposal for the user.
 
@@ -411,7 +411,7 @@ is a proposal for the user.
   group sessions.
 - **Scope.** Main transcripts by default; `--subagents` adds the subagents of the
   week's sessions (most of the bytes, little of the friction). A clone is keyed
-  `<Host>/<owner>/<repo>` as memex's `home_key` keys it (any host by role); other
+  `<Host>/<owner>/<repo>` as logbook's `home_key` keys it (any host by role); other
   folders by their first folder under home, coarser than `home_key`. Files last modified before the week are not
   opened, so a run stays flat as transcripts accumulate. Sessions started under
   `~/tmp` or `/tmp`, or (the older rule) in any `tmp/` folder, are tests and left
@@ -426,8 +426,8 @@ is a proposal for the user.
   ends with its counts per kind and signature and its cost by model, and the trend
   is read across reports. Finding ids (`B-`, `W-`, `C-` plus a slug) carry from one report to the
   next.
-- **Paths.** Records in `~/.cache/memex/retro/<YYYY-Www>/`, rewritten by each run;
-  the reports in `~/memex/retro/`, beside the log, scanned by
+- **Paths.** Records in `~/.cache/logbook/retro/<YYYY-Www>/`, rewritten by each run;
+  the reports in `~/logbook/retro/`, beside the log, scanned by
   `gitleaks` before the run ends and backed up with them.
 
 ## Backup
@@ -436,11 +436,11 @@ Transcripts live on one host and expire (Retention). The log can be rebuilt from
 them only while they last, through model runs, and not identically. The sweep
 backs up the stores, encrypted, after logging what was missed.
 
-- **What**: `~/memex/log`, `~/memex/retro` (the reports outlive the transcripts
-  they count), the retired `~/memex/knowledge` while it is there, and Claude
+- **What**: `~/logbook/log`, `~/logbook/retro` (the reports outlive the transcripts
+  they count), and Claude
   Code's auto memory (`~/.claude/projects/*/memory`). Not the transcripts: one
   host's grew the backup by 98 MB in 15 days. folio's stores are not in it: their
-  remotes are their backup, and `memo` works without `memex`.
+  remotes are their backup, and `memo` works without `logbook`.
 - **How**: `log/scripts/backup.sh` packs, in full, the files changed since the
   last success (by ctime), compresses them with `zstd` and encrypts them with
   `age`, on the host. The archive is committed to a git clone as `<host>/<UTC time>.tar.zst.age`
@@ -450,11 +450,11 @@ backs up the stores, encrypted, after logging what was missed.
   host, and a compromised host then cannot read past archives. Keeping it on the
   host (one key for everything) is simpler and gives that up. Either way a copy
   must live off the host: losing the secret key loses the backup.
-- **Configuration**: `MEMEX_BACKUP_DIR` (the clone) and
-  `MEMEX_BACKUP_RECIPIENTS` (an age recipients file: `age1…` or `ssh-ed25519`
+- **Configuration**: `LOGBOOK_BACKUP_DIR` (the clone) and
+  `LOGBOOK_BACKUP_RECIPIENTS` (an age recipients file: `age1…` or `ssh-ed25519`
   lines), set in Claude Code's `env` settings so hooks see them. Unset: no backup,
   and the run log says so.
-- **Failures**: the marker `~/.cache/memex/log/last-backup` advances only after a
+- **Failures**: the marker `~/.cache/logbook/log/last-backup` advances only after a
   push, so a failed run is retried whole the next day. A run cut short (a
   shutdown) is finished by the next one: it deletes a half-written `.partial`,
   commits a finished archive left uncommitted, and pushes unpushed commits.
@@ -471,25 +471,37 @@ backs up the stores, encrypted, after logging what was missed.
   done
   ```
 
-  Archives from before the move to `~/memex` (see Migration) hold older layouts:
-  `log/` and `knowledge/` at the home's root, or the knowledge store itself at
-  `memex/`. The archives after the move hold every store again under
-  `memex/{log,knowledge,retro}`: once all are restored, delete `~/log`,
-  `~/knowledge` and everything else in `~/memex`. Archives from before 2026-12-14
-  also hold transcripts, restored into `~/.claude/projects`.
+  Each layout's archives restore to its own paths (see Migration): `log/` and
+  `knowledge/` at the home's root, then `memex/` (first the knowledge store itself,
+  then `memex/{log,knowledge,retro}`), then `logbook/{log,retro}` from 2026-12-17.
+  The first backup after each move packs every moved file again, so the newest
+  layout's folders are complete: keep them and delete the older ones (`~/log`,
+  `~/knowledge`, `~/memex`, but `~/memex/knowledge` only once its entries are
+  sorted). Archives from before 2026-12-14 also hold transcripts, restored into
+  `~/.claude/projects`.
 
 ## Migration
 
 From the previous layout, once per host, with the scripts in `migrate/`.
 
-- memex's knowledge store, retired on 2026-12-17: nothing writes or reads
-  `~/memex/knowledge` any more; its entries are sorted once into the owners' notes,
-  and the folder stays in the backups.
-
-- `memex-dir.sh`: `~/log` → `~/memex/log`, `~/knowledge` → `~/memex/knowledge`, so
-  memex's stores share one folder with `retro`'s reports (`~/memex/retro`). A
-  rename leaves the files' ctime as it was, so it touches their ctime (`chmod`)
-  and the next backup packs them again under their new paths. Order, once the
+- `logbook-dir.sh`, memex renamed `logbook` and its knowledge store retired
+  (2026-12-17): `~/memex/{log,retro}` → `~/logbook/{log,retro}`, `~/.cache/memex` →
+  `~/.cache/logbook`, the files' ctime touched so the next backup packs them under
+  their new paths. Nothing writes or reads `~/memex/knowledge` any more: it stays
+  in `~/memex`, no longer backed up (the archives keep it as it was), until its
+  entries are sorted into the owners' notes, then is deleted. A host still on a
+  layout older than `~/memex` runs `memex-dir.sh` from the history first. Order, once the release is on main (the script checks
+  that main holds logbook): stop every session, migrate, swap `memex@mneme` for
+  `logbook@mneme` and `MEMEX_BACKUP_*` for `LOGBOOK_BACKUP_*` in the settings,
+  update the plugins, restart every Claude process. logbook refuses to write while
+  `~/memex/log` exists, and `/debrief`'s Health says so; should an
+  old memex write it after the move, restart what still runs it, then move it to
+  `~/tmp` (the log rebuilds it from the transcripts).
+- `memex-dir.sh` (removed, in the history before 2026-12-17): `~/log` →
+  `~/memex/log`, `~/knowledge` → `~/memex/knowledge`, so memex's stores share one
+  folder with `retro`'s reports (`~/memex/retro`). A rename leaves the files'
+  ctime as it was, so it touches their ctime (`chmod`) and the next backup packs
+  them again under their new paths. Order, once the
   release is on main (the script checks main and refuses before): stop the
   sessions, migrate, update the plugin, restart every Claude process, Remote
   Control servers included (a server hands the plugins it started with to each

@@ -1,6 +1,6 @@
 ---
 name: mneme-sandbox
-description: Start, rebuild or stop mneme's sandbox - a Claude session with Remote Control, in a detached tmux session, that loads this working tree's plugins (no reinstall) on fresh copies of the notebooks and memex, so /todo, /debrief, /triage and memex can be tried on today's real data without touching it. Use when the user asks for the sandbox, a dev or test environment for mneme, or to try a plugin change before release.
+description: Start, rebuild or stop mneme's sandbox - a Claude session with Remote Control, in a detached tmux session, that loads this working tree's plugins (no reinstall) on fresh copies of the notebooks and logbook's data, so /todo, /debrief, /triage and logbook can be tried on today's real data without touching it. Use when the user asks for the sandbox, a dev or test environment for mneme, or to try a plugin change before release.
 argument-hint: start | stop | build
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/sandbox.sh *)
 ---

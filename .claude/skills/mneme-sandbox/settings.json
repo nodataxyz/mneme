@@ -1,11 +1,12 @@
 {
   "enabledPlugins": {
     "memex@mneme": false,
+    "logbook@mneme": false,
     "memo@mneme": false,
     "debrief@mneme": false
   },
   "env": {
-    "MEMEX_BACKUP_DIR": "",
-    "MEMEX_BACKUP_RECIPIENTS": ""
+    "LOGBOOK_BACKUP_DIR": "",
+    "LOGBOOK_BACKUP_RECIPIENTS": ""
   }
 }

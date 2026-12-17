@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Write one session log entry for the not-yet-logged part of a Claude Code
 # transcript: extract a digest, let Sonnet fill schema.json following
-# write-prompt.md, check its links, render it into ~/memex/log/YYYY-MM-DD.md and
-# ~/memex/log/entries.jsonl. The log is bound to this machine: never committed, never
-# pushed. Safe to re-run: a transcript is only ever logged from where it was left.
+# write-prompt.md, check its links, render it into ~/logbook/log/YYYY-MM-DD.md and
+# ~/logbook/log/entries.jsonl. The log is bound to this machine: never committed,
+# never pushed. Safe to re-run: a transcript is only ever logged from where it was left.
 # Usage: write.sh <transcript.jsonl>
 set -euo pipefail
 

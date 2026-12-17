@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks that memex reads both home layouts alike: clones in ~/<Host>/<owner>/<repo>
+# Checks that logbook reads both home layouts alike: clones in ~/<Host>/<owner>/<repo>
 # and, by role, in ~/src/<Host>/<owner>/<repo>. Runs against a temporary $HOME with
 # local git repositories; never touches the real home.
 # Usage: tests/home-layouts.sh
@@ -7,7 +7,7 @@ set -euo pipefail
 
 REPO_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
 readonly REPO_DIR
-readonly SCRIPTS="$REPO_DIR/plugins/memex/skills"
+readonly SCRIPTS="$REPO_DIR/plugins/logbook/skills"
 readonly COMMITTER=test@example.invalid
 failures=0
 
@@ -42,7 +42,7 @@ make_clone() {
   git -C "$1" commit -q --allow-empty -m init
 }
 
-# shellcheck source=../plugins/memex/skills/log/scripts/common.sh
+# shellcheck source=../plugins/logbook/skills/log/scripts/common.sh
 home_key() { (source "$SCRIPTS/log/scripts/common.sh" && home_key "$1"); }
 
 make_clone "$HOME/GitHub/beside/repo"

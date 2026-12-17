@@ -24,7 +24,7 @@ cd "$HOME"  # outside any repository: the machine scope
 
 # Settings: one owner with a store, one without; names the public repo may hold.
 export DEBRIEF_OWNERS="nodataxyz dixie6502" DEBRIEF_USER_LOGIN=dixie6502
-export DEBRIEF_GO_REPOSITORIES=nodataxyz/mneme MEMEX_BACKUP_DIR=$HOME/backup
+export DEBRIEF_GO_REPOSITORIES=nodataxyz/mneme LOGBOOK_BACKUP_DIR=$HOME/backup
 
 store=$HOME/GitHub/nodataxyz/notebooks
 mkdir -p "$store/project" "$store/unmanaged" "$store/binary" "$store/broken"
@@ -74,10 +74,10 @@ cat >"$store/unmanaged/TODO.md" <<'TODO'
 - [ ] ! An item of an unmanaged file.
 TODO
 
-# Health fixtures: a memex log with a 3-day-old backup.
-mkdir -p "$HOME/memex/log" "$HOME/.cache/memex/log"
-touch "$HOME/memex/log/entries.jsonl"
-touch -d '3 days ago' "$HOME/.cache/memex/log/last-backup"
+# Health fixtures: a logbook log with a 3-day-old backup.
+mkdir -p "$HOME/logbook/log" "$HOME/.cache/logbook/log"
+touch "$HOME/logbook/log/entries.jsonl"
+touch -d '3 days ago' "$HOME/.cache/logbook/log/last-backup"
 
 failures=0
 # Check <condition-command...> holds; print ok or FAIL with <description>.
@@ -144,7 +144,7 @@ check "at risk: health's problems, a sentence each, where to look left to the de
   contains "- backup: last success 3 d ago."
 check "at risk: folio check's findings by kind" \
   contains "- nodataxyz/binary, nodataxyz/unmanaged: stray folder, says \`folio check\`."
-check "at risk: health's ok lines left out" screen_lacks "- memex layout: ok"
+check "at risk: health's ok lines left out" screen_lacks "- logbook layout: ok"
 check "at risk: a failed unit named ok… is a problem" python3 -I -c '
 import sys
 sys.path.insert(0, sys.argv[1])
@@ -235,7 +235,7 @@ check "go repository group" contains "## nodataxyz/mneme, waiting for your go"
 check "signed in: every pull request group read" pull_requests_read
 
 # Health
-check "stale backup" contains "- backup: last success 3 d ago, see ~/.cache/memex/log/run.log"
+check "stale backup" contains "- backup: last success 3 d ago, see ~/.cache/logbook/log/run.log"
 for name in notebooks folio-sync "user services"; do
   check "$name checked and read" grep -q "^- $name: " <<<"$output"
   check "$name neither not set up nor not read" lacks "- $name: not "
@@ -341,28 +341,23 @@ check "no user login: said in its group" \
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
 check "no owners: the section says so" \
   contains $'# Waiting on you\n- not set up: DEBRIEF_OWNERS is not set\n# Health'
-output=$(DEBRIEF_OWNERS='' MEMEX_BACKUP_DIR='' signed_out "$COLLECT" detail 2>&1) || true
+output=$(DEBRIEF_OWNERS='' LOGBOOK_BACKUP_DIR='' signed_out "$COLLECT" detail 2>&1) || true
 check "no backup setting: not set up" \
-  contains "- backup: not set up: no MEMEX_BACKUP_DIR, memex's stores and auto memory exist only on this host"
-rm -r "$HOME/memex/log"
+  contains "- backup: not set up: no LOGBOOK_BACKUP_DIR, logbook's stores and auto memory exist only on this host"
+rm -r "$HOME/logbook/log"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
-check "memex absent: not set up, not a failure" contains "- backup: not set up: no memex log on this host"
-check "memex layout ok" contains "- memex layout: ok"
-mkdir -p "$HOME/log" && touch "$HOME/log/entries.jsonl"
+check "logbook absent: not set up, not a failure" contains "- backup: not set up: no logbook log on this host"
+check "logbook layout ok" contains "- logbook layout: ok"
+mkdir -p "$HOME/memex/log"  # no entry yet: still not moved
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
-check "memex in an older layout: a problem, not not set up" \
-  contains "- memex layout: ~/log/entries.jsonl in an older layout: memex writes nothing"
-check "memex in an older layout: its other checks left out" lacks "- backup:"
-mkdir -p "$HOME/memex/log" && touch "$HOME/memex/log/entries.jsonl"
+check "the log still in memex's folder: a problem, not not set up" \
+  contains "- logbook layout: ~/memex/log still there: logbook writes nothing until mneme's migrate/logbook-dir.sh runs"
+check "the log still in memex's folder: the backup check left out" lacks "- backup:"
+mkdir -p "$HOME/logbook/log" && touch "$HOME/logbook/log/entries.jsonl"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
 check "old log written after the move: restart the Claude processes, not migrate" \
-  contains "- memex layout: ~/log/entries.jsonl in an older layout: an old memex wrote it after the move"
-rm -r "$HOME/log" "$HOME/memex/log"
-mkdir -p "$HOME/memex/.git"
-output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
-check "memex as a git repository (recall layout): a problem" \
-  contains "- memex layout: ~/memex/.git in an older layout"
-rm -r "$HOME/memex/.git"
+  contains "- logbook layout: ~/memex/log still there: an old memex wrote it after the move: restart every Claude process"
+rm -r "$HOME/memex" "$HOME/logbook/log"
 output=$(PATH=/usr/bin:/bin signed_out python3 "$COLLECT" detail 2>&1) && code=0 || code=$?
 check "folio absent: exit 0, not set up" test "$code" -eq 0 -a \
   "$(grep -c '^- \(notebooks\|folio-sync\): not set up: folio is not installed' <<<"$output")" -eq 2

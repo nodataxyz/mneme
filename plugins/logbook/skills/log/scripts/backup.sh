@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Encrypted backup of memex's folder (~/memex, all of it) and Claude Code's auto
+# Encrypted backup of logbook's folder (~/logbook, all of it) and Claude Code's auto
 # memory; what and why: ARCHITECTURE.md > Backup. Packs the files changed since
 # the last backup into one archive, compresses it and encrypts it to the configured age
 # recipients on this machine, then commits and pushes it to the backup clone as
@@ -40,14 +40,14 @@ recover_interrupted_run() {
 }
 
 [[ -n $BACKUP_DIR && -n $BACKUP_RECIPIENTS ]] ||
-  fail "not configured: set MEMEX_BACKUP_DIR and MEMEX_BACKUP_RECIPIENTS"
+  fail "not configured: set LOGBOOK_BACKUP_DIR and LOGBOOK_BACKUP_RECIPIENTS"
 [[ -d $BACKUP_DIR/.git ]] || fail "$BACKUP_DIR is not a git clone"
 [[ -s $BACKUP_RECIPIENTS ]] || fail "no age recipients file at $BACKUP_RECIPIENTS"
 
 # Archive paths are relative to $HOME, so a restore works under any home.
 sources=()
 # Auto memory lives beside the transcripts, one folder per project.
-for dir in "$MEMEX_DIR" "$TRANSCRIPTS_DIR"/*/memory; do
+for dir in "$LOGBOOK_DIR" "$TRANSCRIPTS_DIR"/*/memory; do
   [[ -d $dir ]] || continue
   [[ $dir == "$HOME"/* ]] || fail "$dir is outside $HOME"
   sources+=("${dir#"$HOME"/}")

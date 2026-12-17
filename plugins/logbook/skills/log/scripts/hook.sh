@@ -11,8 +11,9 @@ SCRIPT_DIR=$(dirname "$(readlink -f "$0")")
 source "$SCRIPT_DIR/common.sh"
 readonly SWEEP_INTERVAL_MINUTES=1440
 
-# The writer's summarising `claude -p` run is a session too: do not recurse.
-[[ -n ${!WRITER_GUARD:-} ]] && exit 0
+# The writer's summarising `claude -p` run is a session too: do not recurse. An old
+# memex's writer sets MEMEX_LOG_WRITER (removed with migrate/logbook-dir.sh).
+[[ -n ${!WRITER_GUARD:-} || -n ${MEMEX_LOG_WRITER:-} ]] && exit 0
 
 input=$(cat)
 mkdir -p "$STATE_DIR"

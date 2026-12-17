@@ -24,15 +24,16 @@ git config --global user.email test@example.invalid
 readonly SANDBOX_HOME=$HOME/tmp/mneme-sandbox/home
 
 store=$HOME/notes/owner/notebooks
-mkdir -p "$store/project" "$HOME/data/memex/log" "$HOME/.cache/memex/log" "$HOME/.cache/other" "$HOME/src"
-ln -s "$HOME/data/memex" "$HOME/memex"  # a linked data folder
+mkdir -p "$store/project" "$HOME/data/logbook/log" "$HOME/.cache/logbook/log" "$HOME/.cache/other" "$HOME/src" \
+  "$HOME/memex/log" "$HOME/.cache/memex/log"  # memex's: removed with migrate/logbook-dir.sh
+ln -s "$HOME/data/logbook" "$HOME/logbook"  # a linked data folder
 printf -- '- [ ] A task.\n' >"$store/project/TODO.md"
 git -C "$store" init -q
 git -C "$store" add -A
 git -C "$store" commit -qm store
 git init -q --bare "$HOME/origin.git"
 git -C "$store" remote add origin "$HOME/origin.git"
-touch "$HOME/memex/log/entries.jsonl" "$HOME/.bashrc"
+touch "$HOME/logbook/log/entries.jsonl" "$HOME/memex/log/entries.jsonl" "$HOME/.bashrc"
 # A store in folio's layout by host, beside a clone, its remote pushing to two URLs.
 host_store=$HOME/GitHub/other/notebooks
 mkdir -p "$host_store" "$HOME/GitHub/other/repo"
@@ -41,7 +42,8 @@ git -C "$host_store" init -q
 git -C "$host_store" remote add origin "$HOME/origin.git"
 git -C "$host_store" config --add remote.origin.pushurl "$HOME/first.git"
 git -C "$host_store" config --add remote.origin.pushurl "$HOME/second.git"
-touch -d '2 days ago' "$HOME/.cache/memex/log/last-backup" "$HOME/.cache/memex/log/last-sweep"
+touch -d '2 days ago' "$HOME/.cache/logbook/log/last-backup" "$HOME/.cache/logbook/log/last-sweep" \
+  "$HOME/.cache/memex/log/last-sweep"
 
 failures=0
 check() {  # check <description> <command...>: passes when the command succeeds
@@ -58,8 +60,9 @@ check() {  # check <description> <command...>: passes when the command succeeds
 output=$("$SANDBOX_SCRIPT" build)
 check "build prints the sandbox HOME" test "$output" = "$SANDBOX_HOME"
 check "notes copied, not linked" test -d "$SANDBOX_HOME/notes" -a ! -L "$SANDBOX_HOME/notes"
-check "memex copied" test -f "$SANDBOX_HOME/memex/log/entries.jsonl" -a ! -L "$SANDBOX_HOME/memex"
-check "the log writer's state copied" test -f "$SANDBOX_HOME/.cache/memex/log/last-backup" -a ! -L "$SANDBOX_HOME/.cache/memex"
+check "logbook copied" test -f "$SANDBOX_HOME/logbook/log/entries.jsonl" -a ! -L "$SANDBOX_HOME/logbook"
+check "memex, not migrated yet, copied" test -f "$SANDBOX_HOME/memex/log/entries.jsonl" -a ! -L "$SANDBOX_HOME/memex"
+check "the log writer's state copied" test -f "$SANDBOX_HOME/.cache/logbook/log/last-backup" -a ! -L "$SANDBOX_HOME/.cache/logbook"
 check "the rest of the cache linked" test -L "$SANDBOX_HOME/.cache/other"
 check "dotfiles linked" test "$(readlink "$SANDBOX_HOME/.bashrc")" = "$HOME/.bashrc"
 check "src linked" test -L "$SANDBOX_HOME/src"
@@ -73,8 +76,9 @@ check "the real store pushes as before" \
 status=0
 git -C "$copy" push -q origin HEAD 2>/dev/null || status=$?
 check "a push from the copy fails" test "$status" -ne 0 -a -z "$(git -C "$HOME/origin.git" rev-parse --all)"
-check "memex's sweep waits a day in the copy" \
-  test "$SANDBOX_HOME/.cache/memex/log/last-sweep" -nt "$HOME/.cache/memex/log/last-backup"
+check "logbook's sweep waits a day in the copy, memex's too" \
+  test "$SANDBOX_HOME/.cache/logbook/log/last-sweep" -nt "$HOME/.cache/logbook/log/last-backup" \
+  -a "$SANDBOX_HOME/.cache/memex/log/last-sweep" -nt "$HOME/.cache/logbook/log/last-backup"
 check "the sandbox's settings are valid JSON" python3 -m json.tool "$SETTINGS_FILE" /dev/null
 
 printf -- '- [ ] A sandbox task.\n' >>"$copy/project/TODO.md"
@@ -89,7 +93,7 @@ check "a store by host copied" test -d "$host_copy" -a ! -L "$host_copy" -a ! -L
 check "the clone beside it linked" test -L "$SANDBOX_HOME/GitHub/other/repo"
 check "every push URL of the copy replaced" \
   test "$(git -C "$host_copy" config --get-all remote.origin.pushurl)" = no-push://mneme-sandbox
-check "a linked data folder copied, not linked" test -d "$SANDBOX_HOME/memex" -a ! -L "$SANDBOX_HOME/memex"
+check "a linked data folder copied, not linked" test -d "$SANDBOX_HOME/logbook" -a ! -L "$SANDBOX_HOME/logbook"
 check "a rebuild leaves the real HOME's entries" test -f "$HOME/.bashrc" -a -d "$HOME/src"
 
 status=0
