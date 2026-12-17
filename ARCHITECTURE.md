@@ -3,9 +3,8 @@
 mneme is the information system of a Claude Code agent (dixie): what happened,
 what is authored, and one report over all of it. It ships as a Claude Code
 marketplace with two plugins: `logbook` (the record, derived from transcripts) and
-`memo` (the work: what is authored, and `debrief`, the report over it). `memo` and
-`debrief` came back from the toolshed marketplace on 2026-12-12, once dixie ran on
-one host, and became one plugin on 2026-12-17 (see Migration).
+`memo` (the work: what is authored, and the report over it). Their history:
+Migration.
 
 Status: everything is built. See `README.md`.
 
@@ -47,7 +46,7 @@ retro                reads transcripts (scripts: redacted friction records, cost
 | Plugin | Job | Skills | Stores | Installed where |
 |---|---|---|---|---|
 | `logbook` | derived from transcripts | log, retro; hooks, sweep, backup | `~/logbook/{log,retro}`, per host | the agent's host |
-| `memo` | the work: authored, and the report over it | todo, note, debrief, triage; hook | folio notebooks, synced; the report writes only when the user last looked, triage only answers through `todo` | every user who keeps notebooks |
+| `memo` | the work: authored, and the report over it | todo, note, debrief, triage; hook | folio notebooks, synced; when the user last looked | every user who keeps notebooks; `debrief` and `triage` assume the agent's host |
 
 `logbook` (a dated record kept as things happen) holds what is derived, on the
 host that derived it; it was `memex` until 2026-12-17 (see Migration). `memo`
@@ -73,8 +72,8 @@ alone: a user with notebooks and no logbook enables `memo` only.
   stores up (see Backup).
 - **One search backend**: `log` searches the log, then raw transcripts.
 - **log → todo**: log entries never hold next steps; open items go to `TODO.md`.
-- **The `TODO.md` format is an interface** owned by memo's `todo` (see todo);
-  `debrief` reads it, never copies it.
+- **The `TODO.md` format is an interface** owned by `todo` (see todo); `debrief`
+  reads it with its own Python reader (`waiting.py`), kept in step by its tests.
 
 ## Shared conventions
 
@@ -174,8 +173,8 @@ skills/log/
 
 ## memo
 
-Authored information: open items (`todo`) and working notes (`note`), written
-by the user or Claude.
+The work: what is authored by the user or Claude, goals and tasks (`todo`) and
+notes (`note`), and the report over it (`debrief`, `triage`; see debrief).
 
 ### Notebooks
 
@@ -239,8 +238,8 @@ syntax: `todo`'s `SKILL.md`. Done tasks are deleted; the store's history records
 them.
 
 - **The `TODO.md` format is an interface**, owned by `todo` with its check
-  script (`skills/todo/scripts/todo.sh check`). Other tools reference it, never
-  copy it. A `PostToolUse` hook runs the check after every edit of a managed
+  script (`skills/todo/scripts/todo.sh check`). `debrief` reads it in Python,
+  restating its rules (see Interactions). A `PostToolUse` hook runs the check after every edit of a managed
   `TODO.md`.
 - Long item detail goes in a detail file under `<notebook>/todo/`, linked from
   the item, and deleted with it.
@@ -312,7 +311,7 @@ flags only folders there.
 
 ## debrief
 
-memo's report (its own plugin until 2026-12-17). One read-only report on where dixie stands, and `triage`, which goes through what
+One read-only report on where dixie stands, and `triage`, which goes through what
 waits on the user with them. On the machine, two short screens:
 
 - **the overview** (`/debrief`, "Where am I?"): Running, Waits on you, Changed since
@@ -524,8 +523,8 @@ From the previous layout, once per host, with the scripts in `migrate/`.
   3d7dd9f), when memo ran on every host, and came back on 2026-12-12 (from toolshed
   a401292), with dixie on one host: one information system in one marketplace.
   Same data, same formats. Per user, in one change of their settings:
-  `memo@toolshed` → `memo@mneme`, and where used `debrief@toolshed` →
-  `debrief@mneme` with the `DEBRIEF_*` variables (Waiting on you). Never both
+  `memo@toolshed` and, where used, `debrief@toolshed` → `memo@mneme`, with the
+  `DEBRIEF_*` variables (Waiting on you). Never both
   copies of a plugin at once: same names, so the skills collide and memo's hook
   runs twice. toolshed drops its copies once every user has switched.
 - `/waiting` is now the Waiting on you section of `/debrief`. The alerts of

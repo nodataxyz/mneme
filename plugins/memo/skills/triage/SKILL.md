@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Go through what waits on the user - every item, those blocking a goal first, numbered as /debrief's overview numbers them - one item at a time, and record their answers to TODO questions and actions with memo's /todo (` → <answer>` on the item's line), for the project's session to act on. Pull requests are summarized with their link and left to the user on GitHub. Never merges, approves, comments or acts on an answer. Use when the user asks to triage, to go through what waits on them, or to answer their open questions one by one. Outside clones only (~/ops, home, scratch). Argument, optional - the item number to start from.
+description: Go through what waits on the user - every item, those blocking a goal first, numbered as /debrief's overview numbers them - one item at a time, and record their answers to TODO questions and actions with /todo (` → <answer>` on the item's line), for the project's session to act on. Pull requests are summarized with their link and left to the user on GitHub. Never merges, approves, comments or acts on an answer. Use when the user asks to triage, to go through what waits on them, or to answer their open questions one by one. Outside clones only (~/ops, home, scratch). Argument, optional - the item number to start from.
 argument-hint: "[item number]"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/../debrief/scripts/collect.py needs-you), Bash(gh pr view *)
 ---

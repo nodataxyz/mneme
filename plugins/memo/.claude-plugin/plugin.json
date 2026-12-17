@@ -1,6 +1,6 @@
 {
   "name": "memo",
-  "description": "The work: each project's goals and their tasks in a managed TODO.md, the user's focus list (their order of projects, across owners), and notes, kept in folio notebooks outside every repo; /debrief, the read-only overview (what runs, what waits on the user, what changed since they last looked, what is wrong), what now, and in detail what was done; /triage, what waits on the user, one item at a time; and a hook that points a session to the notebook or note a prompt names.",
+  "description": "The work: each project's goals and tasks in a managed TODO.md, the focus list and notes, in folio notebooks outside every repo; /debrief, a read-only report over them; /triage, what waits on the user, one item at a time; a hook that points a session to the notebook or note a prompt names.",
   "author": {
     "name": "dixie6502"
   },
