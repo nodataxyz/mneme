@@ -39,6 +39,8 @@ STORE_FOLDER = "notebooks"  # folio's: a store is ~/<host or notes>/<owner>/note
 # detail's, not the overview's.
 POINTER = re.compile(r",\s+(?:see|in)\s+.*$")
 SECONDS_PER_DAY = 24 * 60 * 60
+# Notebooks named per kind of `folio check` finding on the overview; the rest counted.
+FOLIO_NAMES_SHOWN = 5
 
 
 def run_command(command: list[str], cwd: Path | None = None) -> tuple[bool, str, str]:
@@ -168,10 +170,18 @@ def name_folio_path(path: str) -> str:
     return shorten_home(path)
 
 
+def name_some(names: list[str]) -> str:
+    """The first FOLIO_NAMES_SHOWN names, then how many more."""
+    shown = ", ".join(names[:FOLIO_NAMES_SHOWN])
+    more = len(names) - FOLIO_NAMES_SHOWN
+    return f"{shown} and {more} more" if more > 0 else shown
+
+
 def health_problems(findings: list[tuple[str, str]]) -> list[str]:
     """The overview's At risk lines for Health, "<what>: <sentence>": each problem
-    without its pointer to where to look (the detail keeps it), `folio check`'s by
-    kind; then one line naming the checks not set up, one those not read."""
+    without its pointer to where to look (the detail keeps it), `folio check`'s in
+    one line, by kind; then one line naming the checks not set up, one those not
+    read."""
     lines: list[str] = []
     notebooks: dict[str, list[str]] = {}  # folio check's findings by kind
     for name, state in findings:
@@ -184,10 +194,11 @@ def health_problems(findings: list[tuple[str, str]]) -> list[str]:
             notebooks.setdefault(kind, []).append(name_folio_path(path))
         else:
             lines.append(f"- {name}: {POINTER.sub('', state).rstrip('.')}.")
-    lines += [
-        f"- {', '.join(names)}: {kind}, says `folio check`."
-        for kind, names in notebooks.items()
-    ]
+    if notebooks:
+        kinds = "; ".join(
+            f"{kind} ({name_some(names)})" for kind, names in notebooks.items()
+        )
+        lines.append(f"- notebooks (`folio check`): {kinds}.")
     for word in ("not set up", "not read"):
         names = list(dict.fromkeys(n for n, s in findings if s.startswith(word + ":")))
         if names:

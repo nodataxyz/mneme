@@ -47,8 +47,17 @@ readonly SCREEN_POLL_SECONDS=0.5
 # Screen text Claude Code shows once Remote Control runs.
 readonly REMOTE_CONTROL_ACTIVE_TEXT='remote-control is active'
 
+# Prints a message, its paths under HOME written from ~ (a path starts the message
+# or follows a space).
+shorten() {
+  # shellcheck disable=SC2088 # a literal ~ for display
+  local tilde='~/' message=$1
+  message=${message/#"$HOME/"/$tilde}
+  echo "${message//" $HOME/"/" $tilde"}"
+}
+
 die() {
-  echo "sandbox: $*" >&2
+  echo "sandbox: $(shorten "$*")" >&2
   exit 1
 }
 
@@ -192,10 +201,9 @@ mneme's plugins load from $REPO_DIR/plugins; logbook's backup is off."
   send_keys -l "$claude_command"
   send_keys Enter
   if wait_for_remote_control; then
-    echo "Sandbox started in $SANDBOX_HOME, plugins from $REPO_DIR/plugins. Pane:"
+    shorten "Sandbox started in $SANDBOX_HOME, plugins from $REPO_DIR/plugins. Pane:"
   else
-    echo "Sandbox created in $SANDBOX_HOME, but Remote Control did not show as active within" \
-      "${SCREEN_TIMEOUT_SECONDS}s (a trust prompt: attach and answer it once). Pane:"
+    shorten "Sandbox created in $SANDBOX_HOME, but Remote Control did not show as active within ${SCREEN_TIMEOUT_SECONDS}s (a trust prompt: attach and answer it once). Pane:"
   fi
   echo "----"
   pane_text | { grep -v '^[[:space:]]*$' || true; } | tail -n 25
@@ -207,7 +215,7 @@ mneme's plugins load from $REPO_DIR/plugins; logbook's backup is off."
 command_stop() {
   has_session || die "the sandbox does not run"
   tmux kill-session -t "=$SESSION_NAME"
-  echo "Sandbox stopped; its data stays in $SANDBOX_HOME until the next start."
+  shorten "Sandbox stopped; its data stays in $SANDBOX_HOME until the next start."
 }
 
 usage="usage: sandbox.sh build|start|stop"

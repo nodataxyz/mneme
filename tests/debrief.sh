@@ -142,8 +142,8 @@ check "needs-you: what blocks a goal first, then the other questions and actions
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "at risk: health's problems, a sentence each, where to look left to the detail" \
   contains "- backup: last success 3 d ago."
-check "at risk: folio check's findings by kind" \
-  contains "- nodataxyz/binary, nodataxyz/unmanaged: stray folder, says \`folio check\`."
+check "at risk: folio check's findings in one line, by kind" \
+  contains "- notebooks (\`folio check\`): stray folder (nodataxyz/binary, nodataxyz/unmanaged); orphan (nodataxyz/broken, nodataxyz/goals, nodataxyz/project); not a git repository (nodataxyz's store)."
 check "at risk: health's ok lines left out" screen_lacks "- logbook layout: ok"
 check "at risk: a failed unit named ok… is a problem" python3 -I -c '
 import sys
@@ -157,6 +157,9 @@ home = str(Path.home())
 assert name_folio_path(f"{home}/notes/acme/notebooks/finn") == "acme/finn"
 assert name_folio_path(f"{home}/notes/acme/notebooks") == "acme\x27s store"
 assert name_folio_path(f"{home}/elsewhere") == "~/elsewhere"
+from health import name_some
+assert name_some(["a", "b"]) == "a, b"
+assert name_some([str(n) for n in range(7)]) == "0, 1, 2, 3, 4 and 2 more"
 ' "$(dirname "$COLLECT")"
 # shellcheck disable=SC2016 # Python code: its backquotes are text
 check "waits on you: order, Dependabot grouped, the first 5 blocking a goal, the rest counted" python3 -I -c '
