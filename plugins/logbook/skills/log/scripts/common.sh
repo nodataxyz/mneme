@@ -20,12 +20,17 @@ BACKUP_RECIPIENTS="${LOGBOOK_BACKUP_RECIPIENTS:-}"  # age recipients file (publi
 WRITER_GUARD=LOGBOOK_WRITER               # set in the writer's own claude run
 OLD_LOG_DIR="$HOME/memex/log"             # the log before memex became logbook
 
-# The log still in memex's folder: writing now would start a second one beside it,
-# and the migration could no longer run. Removed with migrate/logbook-dir.sh.
-if [[ -e $OLD_LOG_DIR ]]; then
+# Succeeds while the log is still in memex's folder: logbook then writes nothing, or
+# a second log would start beside it and the migration could no longer run; reading
+# goes on. Removed with migrate/logbook-dir.sh.
+is_old_layout() { [[ -e $OLD_LOG_DIR ]]; }
+
+# Exits, saying why, while the log is still in memex's folder (is_old_layout).
+refuse_old_layout() {
+  is_old_layout || return 0
   echo "logbook: the log is still in ~/memex/log: see ARCHITECTURE.md, Migration" >&2
   exit 1
-fi
+}
 
 # Where clones live, deepest first: ~/src/<Host>/<owner>/<repo> (code and notes
 # apart), or ~/<Host>/<owner>/<repo>.

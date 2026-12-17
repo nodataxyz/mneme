@@ -12,6 +12,7 @@ set -euo pipefail
 SCRIPT_DIR=$(dirname "$(readlink -f "$0")")
 # shellcheck source=common.sh
 source "$SCRIPT_DIR/common.sh"
+refuse_old_layout
 readonly ZSTD_LEVEL=19
 
 fail() { echo "backup: $1" >&2; exit 1; }

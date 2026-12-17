@@ -12,6 +12,7 @@ SCRIPT_DIR=$(dirname "$(readlink -f "$0")")
 SKILL_DIR=$(dirname "$SCRIPT_DIR")
 # shellcheck source=common.sh
 source "$SCRIPT_DIR/common.sh"
+refuse_old_layout
 readonly MIN_PROMPTS_WITHOUT_COMMIT=2
 readonly WRAP_WIDTH=88
 
