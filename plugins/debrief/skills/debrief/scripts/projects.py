@@ -386,7 +386,8 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
         if project.ci_not_read:
             reasons.setdefault(project.ci_not_read, []).append(project.label)
     risks += [
-        f"{', '.join(n)}: CI could not be read ({why})." for why, n in reasons.items()
+        f"{', '.join(n)}: CI could not be read ({why.rstrip('.')})."
+        for why, n in reasons.items()
     ]
     return ProjectsReport(
         lines, [f"- {risk}" for risk in risks], [p.label for p in shown], every

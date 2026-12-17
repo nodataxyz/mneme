@@ -273,7 +273,7 @@ def health_problems(findings: list[tuple[str, str]]) -> list[str]:
             kind = finding.split(",")[0].replace(": ", " — ")
             notebooks.setdefault(kind, []).append(name_folio_path(path))
         else:
-            lines.append(f"- {name}: {POINTER.sub('', state)}.")
+            lines.append(f"- {name}: {POINTER.sub('', state).rstrip('.')}.")
     lines += [
         f"- {', '.join(names)}: {kind}, says `folio check`."
         for kind, names in notebooks.items()
