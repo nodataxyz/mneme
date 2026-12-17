@@ -146,7 +146,6 @@ check "at risk: health's problems, a sentence each, where to look left to the de
   contains "- backup: last success 3 d ago."
 check "at risk: folio check's findings in one line, by kind" \
   contains "- notebooks (\`folio check\`): stray folder (nodataxyz/binary, nodataxyz/unmanaged); orphan (nodataxyz/broken, nodataxyz/goals, nodataxyz/project); not a git repository (nodataxyz's store)."
-check "at risk: health's ok lines left out" screen_lacks "- logbook layout: ok"
 check "at risk: a failed unit named ok… is a problem" python3 -I -c '
 import sys
 sys.path.insert(0, sys.argv[1])

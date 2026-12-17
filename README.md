@@ -72,15 +72,9 @@ and `tests/sandbox.sh` (also run by `pre-commit`).
 
 ## Migrate
 
-From the plugins this marketplace replaced (details: `ARCHITECTURE.md` › Earlier
-layouts), in one settings change each, never both copies at once:
-
-- `memo@toolshed` and `debrief@toolshed` → `memo@mneme`, with the `DEBRIEF_*`
-  variables.
-- `debrief@mneme` → `memo@mneme`, dropped before updating the marketplace; its skills
-  become `memo:debrief` and `memo:triage`.
-- `memex@mneme` → `logbook@mneme`: its data moved from `~/memex`; a host that still
-  has it runs the migration script first (from the history).
+From `memo@toolshed` and `debrief@toolshed`: replace both with `memo@mneme` in one
+settings change (never both copies at once), keeping the `DEBRIEF_*` variables. Older
+names and layouts: `ARCHITECTURE.md` › Earlier layouts.
 
 ## Develop
 
