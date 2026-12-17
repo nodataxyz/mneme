@@ -53,8 +53,8 @@ retro                reads transcripts (scripts: redacted friction records, cost
 `logbook` (a dated record kept as things happen) holds what is derived, on the
 host that derived it; it was `memex` until 2026-12-17 (see Migration). `memo`
 (Latin *memorandum*, "to be remembered") holds what is written by the user or
-Claude, the only data that follows the user from host to host. Each plugin works alone: a user with
-notebooks and no memory enables `memo` only.
+Claude, the only data that follows the user from host to host. Each plugin works
+alone: a user with notebooks and no logbook enables `memo` only.
 
 ## The family
 
@@ -471,14 +471,14 @@ backs up the stores, encrypted, after logging what was missed.
   done
   ```
 
-  Archives from before the move to `~/memex` (see Migration) hold older layouts:
-  `log/` and `knowledge/` at the home's root, or the knowledge store itself at
-  `memex/`. The archives after the move hold every store again under
-  `memex/{log,knowledge,retro}`: once all are restored, delete `~/log`,
-  `~/knowledge` and everything else in `~/memex`. Archives from before 2026-12-14
-  also hold transcripts, restored into `~/.claude/projects`. Archives from after the
-  move to `~/logbook` hold `logbook/{log,retro}`: restored after the older ones,
-  they win; then delete `~/memex` once its `knowledge/` is no longer needed.
+  Each layout's archives restore to its own paths (see Migration): `log/` and
+  `knowledge/` at the home's root, then `memex/` (first the knowledge store itself,
+  then `memex/{log,knowledge,retro}`), then `logbook/{log,retro}` from 2026-12-17.
+  The first backup after each move packs every moved file again, so the newest
+  layout's folders are complete: keep them and delete the older ones (`~/log`,
+  `~/knowledge`, `~/memex`, but `~/memex/knowledge` only once its entries are
+  sorted). Archives from before 2026-12-14 also hold transcripts, restored into
+  `~/.claude/projects`.
 
 ## Migration
 

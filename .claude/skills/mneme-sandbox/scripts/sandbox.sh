@@ -28,7 +28,7 @@ readonly SANDBOX_MARKER=.mneme-sandbox
 # Paths under HOME always copied, not linked: the data mneme's plugins write, besides
 # the notebook stores (copied_paths). A nested one's parent becomes a folder linking
 # its other entries. memex's are a host's not migrated yet (migrate/logbook-dir.sh,
-# which can then be tried on the copies).
+# which can then be tried on the copies; removed with it).
 readonly DATA_PATHS=(notes logbook .cache/logbook memex .cache/memex .cache/mneme .config/mneme)
 # A notebook store beside the clones, in folio's layout by host: <host>/<owner>/notebooks.
 readonly STORE_MARKERS_GLOB='*/*/notebooks/.folio'

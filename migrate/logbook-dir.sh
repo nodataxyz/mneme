@@ -7,6 +7,9 @@
 # Refuses to overwrite anything; safe to re-run after a partial move. Refuses too
 # until mneme's main holds logbook: run before the release, the memex installed from
 # main would write to ~/memex/log again.
+# Delete once every host is migrated, with what exists only for it (each marked
+# "removed with migrate/logbook-dir.sh"): the guard in logbook's common.sh, debrief's
+# logbook layout check, the sandbox's memex paths and its memex@mneme setting.
 set -euo pipefail
 
 readonly OLD="$HOME/memex" NEW="$HOME/logbook"
@@ -34,20 +37,20 @@ git -C "$REPO" cat-file -e "origin/main:$RELEASED_FILE" 2>/dev/null ||
 require_unlocked "$OLD/log/.lock"
 require_unlocked "$OLD_STATE/log/backup.lock"
 
-# Each move as source, target; all checked before any moves, so a refusal moves nothing.
-readonly MOVES=("$OLD/log" "$NEW/log" "$OLD/retro" "$NEW/retro" "$OLD_STATE" "$NEW_STATE")
-for ((i = 0; i < ${#MOVES[@]}; i += 2)); do
-  [[ -e ${MOVES[i]} && -e ${MOVES[i + 1]} ]] &&
-    fail "both ${MOVES[i]} and ${MOVES[i + 1]} exist: if an old memex wrote ${MOVES[i]} after an earlier run, move it to ~/tmp (the log rebuilds it from the transcripts) and rerun"
+# Each source and its target; all checked before any moves, so a refusal moves nothing.
+declare -rA MOVES=([$OLD/log]=$NEW/log [$OLD/retro]=$NEW/retro [$OLD_STATE]=$NEW_STATE)
+for source in "${!MOVES[@]}"; do
+  [[ -e $source && -e ${MOVES[$source]} ]] &&
+    fail "both $source and ${MOVES[$source]} exist: merge them by hand, then rerun (a log an old memex wrote after an earlier run can go to ~/tmp: the log rebuilds it from the transcripts)"
 done
 
 mkdir -p "$NEW" "${NEW_STATE%/*}"
-for ((i = 0; i < ${#MOVES[@]}; i += 2)); do
-  if [[ -e ${MOVES[i]} ]]; then
-    mv "${MOVES[i]}" "${MOVES[i + 1]}"
-    echo "migrate: ${MOVES[i]} → ${MOVES[i + 1]}"
+for source in "${!MOVES[@]}"; do
+  if [[ -e $source ]]; then
+    mv "$source" "${MOVES[$source]}"
+    echo "migrate: $source → ${MOVES[$source]}"
   else
-    echo "migrate: ${MOVES[i]} already moved or absent"
+    echo "migrate: $source already moved or absent"
   fi
 done
 

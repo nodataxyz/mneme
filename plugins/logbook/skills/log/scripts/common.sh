@@ -21,7 +21,7 @@ WRITER_GUARD=LOGBOOK_WRITER               # set in the writer's own claude run
 OLD_ENTRIES="$HOME/memex/log/entries.jsonl"  # the log before memex became logbook
 
 # The log still in memex's folder: writing now would start a second one beside it,
-# and the migration could no longer run.
+# and the migration could no longer run. Removed with migrate/logbook-dir.sh.
 if [[ -e $OLD_ENTRIES ]]; then
   echo "logbook: the log is still in ~/memex/log: see ARCHITECTURE.md, Migration" >&2
   exit 1

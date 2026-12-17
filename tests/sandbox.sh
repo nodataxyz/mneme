@@ -25,7 +25,7 @@ readonly SANDBOX_HOME=$HOME/tmp/mneme-sandbox/home
 
 store=$HOME/notes/owner/notebooks
 mkdir -p "$store/project" "$HOME/data/logbook/log" "$HOME/.cache/logbook/log" "$HOME/.cache/other" "$HOME/src" \
-  "$HOME/memex/log" "$HOME/.cache/memex/log"
+  "$HOME/memex/log" "$HOME/.cache/memex/log"  # memex's: removed with migrate/logbook-dir.sh
 ln -s "$HOME/data/logbook" "$HOME/logbook"  # a linked data folder
 printf -- '- [ ] A task.\n' >"$store/project/TODO.md"
 git -C "$store" init -q

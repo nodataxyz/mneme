@@ -27,7 +27,7 @@ from repositories import shorten_home
 LOG_ENTRIES = Path.home() / "logbook/log/entries.jsonl"
 LOGBOOK_STATE = "~/.cache/logbook/log"
 # The log before memex became logbook (common.sh's OLD_ENTRIES), where logbook's
-# guard refuses to write while it is there.
+# guard refuses to write while it is there. Removed with migrate/logbook-dir.sh.
 OLD_ENTRIES = "~/memex/log/entries.jsonl"
 LAST_BACKUP_FILE = Path(LOGBOOK_STATE, "last-backup").expanduser()
 RUN_LOG = f"{LOGBOOK_STATE}/run.log"
@@ -109,18 +109,16 @@ def check_user_services() -> list[str]:
     ]
 
 
-def check_logbook_layout() -> list[str]:
-    """The log still in memex's folder: logbook refuses to write until it moves."""
-    if not Path(OLD_ENTRIES).expanduser().exists():
+def check_logbook_layout(is_log_moved: bool) -> list[str]:
+    """The log still in memex's folder: logbook refuses to write until it moves.
+    Removed with migrate/logbook-dir.sh, once every host is migrated."""
+    if is_log_moved:
         return ["ok"]
     if LOG_ENTRIES.exists():
-        fix = (
-            "an old memex wrote it after the move: update the plugins, restart every"
-            " Claude process (Remote Control servers too), move it to ~/tmp"
-        )
+        why = "an old memex wrote it after the move"
     else:
-        fix = "logbook writes nothing until mneme's migrate/logbook-dir.sh runs"
-    return [f"{OLD_ENTRIES} in an older layout: {fix} (ARCHITECTURE.md, Migration)"]
+        why = "logbook writes nothing until mneme's migrate/logbook-dir.sh runs"
+    return [f"{OLD_ENTRIES} still there: {why} (ARCHITECTURE.md, Migration)"]
 
 
 def read_health() -> list[tuple[str, str]]:
@@ -128,12 +126,12 @@ def read_health() -> list[tuple[str, str]]:
     # Why the store or tool a check needs is absent; None when it is there.
     no_folio = None if shutil.which("folio") else "folio is not installed"
     no_systemd = None if shutil.which("systemctl") else "no systemctl on this host"
-    layout = check_logbook_layout()
+    is_log_moved = not Path(OLD_ENTRIES).expanduser().exists()
     no_log = None if LOG_ENTRIES.exists() else "no logbook log on this host"
     # A log not moved yet: its backup check waits for the migration.
-    is_backup_checked = layout == ["ok"] or no_log is None
+    is_backup_checked = is_log_moved or no_log is None
     checks = [
-        ("logbook layout", lambda: layout, None),
+        ("logbook layout", lambda: check_logbook_layout(is_log_moved), None),
         *([("backup", check_backup, no_log)] if is_backup_checked else []),
         ("notebooks", check_notebooks, no_folio),
         ("folio-sync", check_folio_sync, no_folio or no_systemd),

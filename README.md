@@ -78,13 +78,8 @@ Once per host, from the clone (details: `ARCHITECTURE.md` › Migration):
 - `memo@toolshed` and `debrief@toolshed` moved here: swap them for `memo@mneme`
   and `debrief@mneme` in one settings change, with the `DEBRIEF_*` variables.
   `/waiting` is now `/debrief`'s Waiting on you.
-- `memex@mneme` is now `logbook@mneme`, and its knowledge store is retired.
-  `migrate/logbook-dir.sh`, once the release is on main (it checks) and with no
-  session running: moves the log and the retro's reports from `~/memex` to
-  `~/logbook`, and `~/.cache/memex` to `~/.cache/logbook`; then, in one settings
-  change, swap the plugin and the `MEMEX_BACKUP_*` variables for `LOGBOOK_BACKUP_*`.
-  `~/memex` keeps only the retired `knowledge/`: delete it once its entries are
-  sorted into the owners' notes (the backups keep it).
+- `memex@mneme` is now `logbook@mneme`, and its knowledge store is retired: run
+  `migrate/logbook-dir.sh` once the release is on main; it says what to do next.
 
 ## Develop
 
