@@ -108,9 +108,9 @@ to home (`~/…`); mark this session. Shorten each recap to its next step.
   one line with their numbers.
 - Leave out empty groups. Nothing waiting at all: say so in one line.
 
-**Health** (the machine only): the problems only, one line each, grouping the `folio check`
-findings of one kind (e.g. "3 orphan notebooks: <owner>/<notebook>, …; `folio mv` or
-`folio forget`"). All `ok`: `All healthy.`
+**Health** (the machine only): the problems only, one line each; the `folio check`
+findings together in one line, by kind (e.g. "notebooks: 3 orphans, <owner>/<notebook>,
+…, `folio mv` or `folio forget`; 1 stray folder, …"). All `ok`: `All healthy.`
 
 - `not set up` (a setting, store or tool absent from this host): one line per
   section naming them. `not read` (a failure) or `incomplete`: say so in one line
