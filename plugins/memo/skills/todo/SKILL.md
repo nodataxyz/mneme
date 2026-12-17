@@ -145,7 +145,8 @@ acme/website
   which goal. Once the user picks one, read that goal's note and its next task's
   detail, nothing more. Nothing open: say so.
 - **Add:** when work leaves something open, add it under its goal (a new goal only
-  with the user), else with the tasks of no goal, before moving on. An unanswered question is
+  with the user), else with the tasks of no goal (at the top, above the first goal),
+  before moving on. An unanswered question is
   written before the session ends.
 - **Answer:** the user answers on the item's line (` → yes`, see Format), ticks it
   (`[x]`), or answers in the session. Act on it, then delete the item. Answered

@@ -87,6 +87,10 @@ check "todo: plain text" contains ':10: expected "## <goal>"' "$output"
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '- [ ] One task.' '- [ ] ? A question?' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
 check "todo: a list with no goal passes" exits 0 "$status"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Upkeep' '- [ ] A task.' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "todo: no Upkeep heading: tasks of no goal go above the goals" \
+  contains ':4: no "Upkeep" heading: tasks of no goal go above the first goal' "$output"
 
 # TODO.md: answers written by the user at the end of a question or an action.
 cat >"$work/TODO.md" <<'TODO'

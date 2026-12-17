@@ -145,7 +145,8 @@ def read_goals(project: Project, today: date) -> None:
         project.todo_problem = "no TODO.md: `/todo init`"
         return
     except (OSError, UnicodeDecodeError):
-        return  # Waits on you reports it
+        project.todo_problem = "TODO.md not read (Waits on you says why)"
+        return
     if text.partition("\n")[0] != TODO_MARKER:  # as todo.sh reads it
         project.todo_problem = "TODO.md not managed by /todo: `/todo convert`"
         return

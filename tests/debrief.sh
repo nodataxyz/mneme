@@ -363,7 +363,7 @@ soon=$(date -d '+3 days' +%F)
 mkdir -p "$HOME/.config/mneme" "$HOME/notes/nodataxyz/notebooks/onlythere"
 touch "$HOME/notes/nodataxyz/notebooks/onlythere/.notebook"  # in the other layout's store only
 printf '%s\n' '# My order' nodataxyz/project nodataxyz/ancient nodataxyz/ghost nodataxyz/onlythere \
-  nodataxyz/docsrepo >"$HOME/.config/mneme/focus"
+  nodataxyz/docsrepo nodataxyz/broken >"$HOME/.config/mneme/focus"
 printf -- '---\ncreated: 2026-12-01\n---\n# Client X\n\n#client\n\nWhat we know.\n' >"$store/client-x.md"
 # Commit <paths...> to the store <days> ago: its notebook work.
 commit_notes() {
@@ -571,6 +571,7 @@ check "now: a project in the former format" \
   contains $'\n- nodataxyz/ancient · TODO.md in the former format: `/todo convert`\n'
 check "now: a project in the other layout's store, without a TODO.md" contains $'\n- nodataxyz/onlythere · no TODO.md: `/todo init`\n'
 check "now: a project with no goal, its open tasks" contains $'\n- nodataxyz/docsrepo: 2 open, 1 on you\n'
+check "now: a TODO.md not read is not said empty" contains $'\n- nodataxyz/broken · TODO.md not read (Waits on you says why)\n'
 check "now: the focus list's lines naming no project" contains $'\n- no such project: nodataxyz/ghost: `/todo focus`\n'
 check "now: an owner without a store said under Focus, before the others active" \
   contains $'\n- dixie6502: not set up: no notebook store at ~/*/dixie6502/notebooks\n# Others active this week'

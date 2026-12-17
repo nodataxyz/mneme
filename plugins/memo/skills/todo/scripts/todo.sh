@@ -22,7 +22,9 @@ set -euo pipefail
 readonly MANAGED_MARKER="<!-- managed by /todo -->"
 readonly TODO_TITLE="# TODO"
 # A TODO.md's tasks: first those of no goal, then a heading per goal (optional, in any
-# order) with its tasks.
+# order) with its tasks. No heading gathers the tasks of no goal: they stand above the
+# goals (an "Upkeep" heading was that, before 2026-12-17).
+readonly NO_GOAL_HEADING=Upkeep
 # A goal's heading: "## <name>" (its note link and due date, if any, part of it).
 readonly GOAL_PATTERN='^## ([^[:space:]].*[^[:space:]]|[^[:space:]])$'
 # A deadline ends a goal's heading or an item's line: "due YYYY-MM-DD",
@@ -175,6 +177,9 @@ check_todo() {
           continue
         fi
         goal=${BASH_REMATCH[1]}
+        if [[ $goal == "$NO_GOAL_HEADING" ]]; then
+          report_error "$line_number" "no \"$NO_GOAL_HEADING\" heading: tasks of no goal go above the first goal"
+        fi
         if [[ -n ${goals[$goal]:-} ]]; then
           report_error "$line_number" "goal already on line ${goals[$goal]}"
         fi
