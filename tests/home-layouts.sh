@@ -88,6 +88,69 @@ expect "relayed prompts" \
   "$(jq -r '[.messages[] | select(.who == "relayed") | .text] | join(", ")' <<<"$prompts_digest")" \
   "a task, a remote task, a queued task"
 
+# Whose folder a path is in: memo's name trigger's rule (locate_session).
+# shellcheck source=../plugins/logbook/skills/log/scripts/common.sh
+owner_of() { (source "$SCRIPTS/log/scripts/common.sh" && owner_of "$1"); }
+mkdir -p "$HOME/notes/storeonly/notebooks/.folio" "$HOME/ops"
+expect "owner: a clone by role" "$(owner_of "$HOME/src/GitHub/byrole/repo/deep")" byrole
+expect "owner: a clone beside" "$(owner_of "$HOME/GitHub/beside/new")" beside
+expect "owner: under ~/src, a store anywhere, no clone" \
+  "$(owner_of "$HOME/src/Codeberg/storeonly/new")" storeonly
+expect "owner: beside, a store elsewhere is not enough" \
+  "$(owner_of "$HOME/GitHub/storeonly/new")" ""
+expect "owner: a clone in another host folder is not enough" \
+  "$(owner_of "$HOME/Codeberg/beside/new")" ""
+expect "owner: ~/ops, none" "$(owner_of "$HOME/ops")" ""
+expect "owner: a scratch topic, none" "$(owner_of "$HOME/scratch/beside/x")" ""
+# A sandbox: its ~/src a link to a folder outside its home.
+sandbox=$HOME/sandbox
+make_clone "$HOME/outside/GitHub/linked/repo"
+mkdir -p "$sandbox"
+ln -s "$HOME/outside" "$sandbox/src"
+expect "owner: ~/src a link outside home" \
+  "$(HOME=$sandbox owner_of "$sandbox/src/GitHub/linked/repo")" linked
+rm -rf "$HOME/outside" "$HOME/sandbox" "$HOME/notes"
+
+# /log's scope: inside an owner's folder, entries whose folder and commits are all
+# that owner's; from home, every owner's.
+mkdir -p "$HOME/logbook/log" "$HOME/scratch/topic"
+cat >"$HOME/logbook/log/entries.jsonl" <<JSONL
+{"session":"a","cwd":"$HOME/src/GitHub/byrole/repo","repos":["GitHub/byrole/repo"],"topic":"byrole work"}
+{"session":"b","cwd":"$HOME/GitHub/beside/repo","repos":["GitHub/beside/repo"],"topic":"beside work"}
+{"session":"c","cwd":"$HOME/ops","repos":["GitHub/byrole/repo","GitHub/beside/repo"],"topic":"work across"}
+{"session":"d","cwd":"$HOME/src/GitHub/byrole/repo/deep","topic":"older work, no repos"}
+{"session":"e","cwd":"$HOME/ops","repos":["GitHub/byrole/repo"],"topic":"ops work for byrole"}
+JSONL
+# The topics search.sh finds for "work", run in folder $1.
+topics() { (cd "$1" && "$SCRIPTS/log/scripts/search.sh" work) | grep '^{' | jq -r .topic | paste -sd,; }
+expect "log: an owner's folder, its sessions only, not ~/ops' for it" \
+  "$(topics "$HOME/src/GitHub/byrole/repo")" "byrole work,older work, no repos"
+expect "log: the other layout's owner" "$(topics "$HOME/GitHub/beside")" "beside work"
+expect "log: home, every owner's" "$(topics "$HOME")" \
+  "byrole work,beside work,work across,older work, no repos,ops work for byrole"
+expect "log: a scratch topic, every owner's" "$(topics "$HOME/scratch/topic")" \
+  "byrole work,beside work,work across,older work, no repos,ops work for byrole"
+expect "log: the scope said" \
+  "$(cd "$HOME/GitHub/beside/repo" && "$SCRIPTS/log/scripts/search.sh" work | head -n 1)" \
+  "## Scope: beside's sessions only (from ~/ops, every owner's)"
+declare -A clone_of=([byrole]=$HOME/src/GitHub/byrole/repo [beside]=$HOME/GitHub/beside/repo)
+for owner in byrole beside; do
+  folder=$HOME/.claude/projects/$owner
+  mkdir -p "$folder"
+  clone=${clone_of[$owner]}
+  # Long, as a real one: its first folder is read without breaking the search.
+  for line in $(seq 1 2000); do
+    printf '{"type":"user","cwd":"%s","timestamp":"2026-12-17T10:00:00Z","message":{"content":"%s %s"}}\n' \
+      "$clone" "$owner" "$line"
+  done >"$folder/s.jsonl"
+  printf '{"type":"user","cwd":"%s","timestamp":"2026-12-17T10:00:00Z","message":{"content":"%s work"}}\n' \
+    "$clone" "$owner" >>"$folder/s.jsonl"
+done
+# The transcripts search.sh --transcripts names for "work", run in folder $1.
+transcripts() { (cd "$1" && "$SCRIPTS/log/scripts/search.sh" --transcripts work) | grep -c ' user: ' || true; }
+expect "log: an owner's folder, its transcripts only" "$(transcripts "$HOME/GitHub/beside")" 1
+expect "log: home, every owner's transcripts" "$(transcripts "$HOME")" 2
+
 # A home holding clones in one layout only still yields a digest.
 rm -rf "$HOME/GitHub"
 expect "commit repos, ~/src only" \

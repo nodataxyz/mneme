@@ -43,6 +43,12 @@ SECONDS_PER_DAY = 24 * 60 * 60
 FOLIO_NAMES_SHOWN = 5
 
 
+def describe_exit(result: subprocess.CompletedProcess) -> str:
+    """Why a command failed: its first error line, else its exit code."""
+    lines = (result.stderr or result.stdout).strip().splitlines()
+    return lines[0] if lines else f"exit {result.returncode}"
+
+
 def run_command(command: list[str], cwd: Path | None = None) -> tuple[bool, str, str]:
     """Run <command>: (succeeded, its stdout, why it failed: its first error line)."""
     try:
@@ -51,9 +57,7 @@ def run_command(command: list[str], cwd: Path | None = None) -> tuple[bool, str,
         )
     except OSError as error:  # the tool is missing
         return False, "", str(error)
-    lines = (result.stderr or result.stdout).strip().splitlines()
-    why = lines[0] if lines else f"exit {result.returncode}"
-    return result.returncode == 0, result.stdout, why
+    return result.returncode == 0, result.stdout, describe_exit(result)
 
 
 def check_backup() -> list[str]:

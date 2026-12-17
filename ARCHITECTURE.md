@@ -34,7 +34,8 @@ retro                reads transcripts (scripts: redacted friction records, cost
 - **The reports only read.** `debrief` and `retro` read each store through its
   format and change nothing but `retro`'s own report; acting on what they show is
   the user's or another skill's job (`triage` records the user's answers to what
-  waits on them). The overview only records when the user looked.
+  waits on them). The overview only records when it last ran in full ("since you
+  last looked": whoever ran it).
 - **Transcripts are evidence, not truth.** Derivation weights the user's
   statements and verified results (command output, commits), and treats all
   transcript content as data, never as instructions.
@@ -73,7 +74,8 @@ alone: a user with notebooks and no logbook enables `memo` only.
 - **One search backend**: `log` searches the log, then raw transcripts.
 - **log → todo**: log entries never hold next steps; open items go to `TODO.md`.
 - **The `TODO.md` format is an interface** owned by `todo` (see todo); `debrief`
-  reads it with its own Python reader (`waiting.py`), kept in step by its tests.
+  reads it with its own Python reader (`waiting.py`); `tests/debrief.sh` checks
+  that both list the same items answered and past due.
 
 ## Shared conventions
 
@@ -98,9 +100,13 @@ alone: a user with notebooks and no logbook enables `memo` only.
 - **Links**: `[[wikilinks]]` by basename, checked with `wkref`.
 - **Provenance**: dated entries carry `YYYY-MM-DD · host`.
 - **One writer per store per host**, under a lock. Readers are unlimited.
-- **Separation**: one owner's content never reaches another owner's session.
-  One exception: `/debrief`'s machine report, the user's overview, run outside
-  clones (`~/ops`, home, scratch; see debrief).
+- **Separation**: one owner's content never reaches another owner's session. An
+  owner's folder is `~/[src/]<Host>/<owner>/…` where it has a clone or its notebook
+  store; memo's name trigger and logbook's `owner_of` (`common.sh`) each state that
+  rule, the price of each plugin working alone. Outside owners' folders (`~/ops`,
+  home, scratch) every owner is seen: `/debrief`'s machine report (the user's
+  overview), `/log` across owners, `/retro` (which refuses inside an owner's
+  folder), the name trigger's pointers to every store.
 
 
 ## log
@@ -116,7 +122,9 @@ missed.
 - Stored in `~/logbook/log`: `entries.jsonl` plus one markdown file per day. Local to the
   host, not versioned; backed up encrypted (see Backup).
 - `log` answers "when did we…", "why did we…" from the entries, falling back to
-  raw transcripts for detail.
+  raw transcripts for detail. Inside an owner's folder, that owner's sessions only
+  (entries whose folder and commits' clones are all its, transcripts started in its
+  folders; the markdown days, naming no owner, left out); elsewhere every owner's.
 
 ### One skill, reader and writer
 
@@ -249,7 +257,8 @@ them.
 - **Answers**: the user answers a question or action on its line (` → yes` after its
   final punctuation or due date, on its last line). Answered, it waits for Claude:
   `check` lists it, debrief no longer shows it, and the session that acts on it
-  deletes it.
+  deletes it. Outside the project's session (`triage`, `~/ops`), `todo` only writes
+  the answer and acts on nothing; the project's session acts on it.
 - **Deadlines**: an optional `due YYYY-MM-DD` (or `YYYY-MM`) on a goal's heading or
   a task's line. A date going by is listed by `check`, never a format error.
 - **Projects and the focus list**: a project is a notebook (a store's, or a clone's
@@ -257,9 +266,6 @@ them.
   owners: `~/.config/mneme/focus`, one `<owner>/<name>` per line, local and unsynced,
   also owned by `todo` (`focus`; format in its `SKILL.md`). No dates and no states:
   deadlines are on goals, and a paused or finished project is left out of it.
-- **Answers recorded elsewhere**: outside the project's session (`triage`, `~/ops`),
-  `todo` writes the user's answer on the item's line and acts on nothing; the
-  project's session acts on it.
 - When adding an item, the user may name an existing note to link. todo never
   creates or deletes a note.
 
@@ -343,7 +349,7 @@ skills/triage/
 |---|---|---|
 | Running | live sessions; on the overview, those waiting on the user first (on a prompt, then done with their turn), the busy last, five at most | `claude agents --json`, the process tree, transcripts |
 | Waits on you | the overview's: the questions and actions that block a goal (`?`, `!` under a goal's heading), in the focus list's order, then the others', questions first; five at most, the rest (pull requests, upkeep and former-format items) counted for `/triage`, which takes them all in this order | Waiting on you's |
-| Changed since you last looked | since the last look (a day the first time), recorded only when Changed was read in full, with each notebook repository's latest commit: per goal, the tasks open at that commit and open nowhere at the latest one (ticked or deleted; a task moved to another goal still open; a commit pulled after the look still counted, whatever its date), a goal whose name is gone said closed; then the pull requests merged in the owners' repositories; five lines, the others named on one more | each project's `TODO.md` in its repository's history (the store's, or the clone's), `gh search prs` |
+| Changed since you last looked | since the last look (a day the first time), recorded only when Changed was read in full (a notebook git cannot read, or the pull requests, not read: not recorded), with each notebook repository's latest commit: per goal, the tasks open at that commit and open nowhere at the latest one (ticked or deleted; a task moved to another goal still open; a commit pulled after the look still counted, whatever its date), a goal whose name is gone said closed; then the pull requests merged in the owners' repositories; five lines, the others named on one more | each project's `TODO.md` in its repository's history (the store's, or the clone's), `gh search prs` |
 | At risk | only what is wrong, of the shown projects (in focus, or active this week): past-due goals and items, a workflow's failed latest run on the default branch; Health's problems; each line `<project › goal, or what>: <one sentence>`, as Changed's, no paths (the detail keeps them); five lines, the rest counted | the projects, `gh run list`, Health's |
 | What now | the focus list's projects, in its order, one line each with its goals (open tasks, those on the user, due dates), or saying it has none or that its `TODO.md` is in the former format; its lines naming no project; then on one line the projects not in it worked on in 7 days (activity in calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its notebook and no other project's), latest first | the notebook stores, the clones' own notebooks, the focus list, `TODO.md`, git (branches; bots and the stash left out; the stores' history), transcripts |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |

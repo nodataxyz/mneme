@@ -14,7 +14,9 @@ Question: $ARGUMENTS
 1. Run `${CLAUDE_SKILL_DIR}/scripts/search.sh '<regex>'` with the question's key
    terms (case-insensitive extended regex, e.g. `'debrief.*(sonnet|opus)|model'`). It
    prints matching log entries: `entries.jsonl` and the dated markdown files (which
-   also hold older hand-written entries). Try synonyms if nothing matches.
+   also hold older hand-written entries). Inside an owner's folder it says
+   `## Scope: <owner>'s sessions only` and searches that owner's only: say so in the
+   answer, and that `~/ops` searches every owner's. Try synonyms if nothing matches.
 2. If the log entries do not state the answer AND its reason, you MUST rerun with
    `--transcripts` before answering: it also prints matching user and dixie lines from
    raw session transcripts, with timestamps and session ids.

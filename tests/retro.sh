@@ -35,6 +35,7 @@ cat >"$main_dir/session-a.jsonl" <<JSONL
 {"type":"user","uuid":"a11","timestamp":"2026-12-12T11:00:00Z","isMeta":true,"origin":{"kind":"peer","from":"uds:/run/peer.sock","name":"Local sender","body":"BODYMARKER"},"message":{"content":"BODYMARKER"}}
 {"type":"user","uuid":"a12","timestamp":"2026-12-12T11:01:00Z","isMeta":true,"origin":{"kind":"peer","from":"bridge:session_x","name":"Remote sender","body":"BODYMARKER"},"message":{"content":"BODYMARKER"}}
 {"type":"user","uuid":"a13","timestamp":"2026-12-12T11:02:00Z","isMeta":true,"origin":{"kind":"peer","from":"a6f7","senderTaskId":"a6f7","body":"BODYMARKER"},"message":{"content":"BODYMARKER"}}
+{"type":"attachment","uuid":"a14","timestamp":"2026-12-12T11:03:00Z","attachment":{"type":"queued_command","prompt":"BODYMARKER","origin":{"kind":"peer","from":"uds:/run/peer2.sock","name":"Queued sender","body":"BODYMARKER"}}}
 {"type":"assistant","uuid":"a15","timestamp":"2026-12-12T12:00:00Z","message":{"content":[{"type":"tool_use","id":"t5","name":"Bash","input":{"command":"grep x <<< word\ngit push"}}]}}
 {"type":"user","uuid":"a16","timestamp":"2026-12-12T12:00:01Z","message":{"content":[{"type":"tool_result","tool_use_id":"t5","is_error":true,"content":"<tool_use_error>Blocked: sleep 60 followed by gh</tool_use_error>"}]}}
 {"type":"user","uuid":"a14","timestamp":"2026-12-14T09:00:00Z","origin":{"kind":"human"},"message":{"content":"a prompt after the week"}}
@@ -152,7 +153,7 @@ check "killed by a signal" 1 "$(count "$out" '.category == "exit:signal" and .ex
 check "exit 129 is not a signal" 1 "$(count "$out" '.category == "exit:other" and .exit_code == 129')"
 check "old layout before the move" 1 "$(count "$out" '.category == "exit:missing_path"')"
 check "old layout after the move" 1 "$(count "$out" '.category == "exit:stale_layout_path"')"
-check "peers: local and remote" "bridge:Remote sender,uds:Local sender" \
+check "peers: local, remote and queued while Claude worked" "bridge:Remote sender,uds:Local sender,uds:Queued sender" \
   "$(jq -r 'select(.kind == "peer") | "\(.category):\(.target)"' "$out/records.jsonl" | sort | paste -sd,)"
 check "no subagents by default" 0 "$(count "$out" '.agent == "sub"')"
 check "unanswered mid-session, clean end: no crash" 0 "$(count "$out" '.kind == "possible_crash" and .session == "session-d"')"

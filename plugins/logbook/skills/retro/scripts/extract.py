@@ -425,16 +425,22 @@ def result_text(content) -> str:
     return " ".join(x.get("text", "") for x in content or [] if isinstance(x, dict))
 
 
-def is_typed_prompt(r: dict) -> bool:
-    """A prompt the user typed (ARCHITECTURE.md, Typed prompts): a user record, or one
-    queued while Claude worked, from a human; not a `claude -p` run's."""
+def sender_of(r: dict) -> dict | None:
+    """Who sent a prompt (its origin) when the record is one: a user record not from
+    a `claude -p` run, or one queued while Claude worked; None for any other."""
     if r.get("type") == "attachment":
         r = r.get("attachment") or {}
         if r.get("type") != "queued_command":
-            return False
+            return None
     elif r.get("type") != "user" or r.get("promptSource") == "sdk":
-        return False
-    return (r.get("origin") or {}).get("kind") == "human"
+        return None
+    return r.get("origin") or {}
+
+
+def is_typed_prompt(r: dict) -> bool:
+    """A prompt the user typed (ARCHITECTURE.md, Typed prompts): a user record, or one
+    queued while Claude worked, from a human; not a `claude -p` run's."""
+    return (sender_of(r) or {}).get("kind") == "human"
 
 
 def text_blocks(content) -> str:
@@ -493,6 +499,20 @@ def extract_file(
                 **{k: v for k, v in kw.items() if v is not None},
             }
         )
+
+    def emit_peer(sender: dict, ts: str | None, line: int) -> None:
+        """Another session's message (ARCHITECTURE.md, Typed prompts: relayed): its
+        sender's name and the time, never the body. A subagent's hand-back, a bare
+        agent id, is not another session."""
+        scheme, is_address, _ = str(sender.get("from") or "").partition(":")
+        if is_address:
+            emit(
+                "peer",
+                ts,
+                line,
+                category=scheme,
+                target=redact(str(sender.get("name") or "?"), 60),
+            )
 
     for n, raw in enumerate(read_lines(path), 1):
         try:
@@ -566,6 +586,8 @@ def extract_file(
             elif agent == "main" and is_typed_prompt(r):
                 m["human_prompts"] += 1
                 emit("prompt", ts, n)
+            elif (sender := sender_of(r)) and sender.get("kind") == "peer":
+                emit_peer(sender, ts, n)  # sent while Claude worked
         elif typ == "assistant":
             msg = r.get("message") or {}
             turn_open = True
@@ -606,13 +628,7 @@ def extract_file(
             sender = r.get("origin") or {}
             origin = sender.get("kind")
             if origin == "peer":
-                # Another session's message (ARCHITECTURE.md, Typed prompts:
-                # relayed): its sender's name and the time, never the body. A
-                # subagent's hand-back, a bare agent id, is not another session.
-                scheme, is_address, _ = str(sender.get("from") or "").partition(":")
-                if is_address:
-                    name = redact(str(sender.get("name") or "?"), 60)
-                    emit("peer", ts, n, category=scheme, target=name)
+                emit_peer(sender, ts, n)
                 continue
             # A subagent's prompts come from its parent, not from the user.
             if agent == "main" and is_typed_prompt(r):
