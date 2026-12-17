@@ -187,7 +187,7 @@ def health_problems(findings: list[tuple[str, str]]) -> list[str]:
             lines.append(f"- {name}: {POINTER.sub('', state).rstrip('.')}.")
     if notebooks:
         kinds = "; ".join(
-            f"{', '.join(names)} {kind}" for kind, names in notebooks.items()
+            f"{kind} ({', '.join(names)})" for kind, names in notebooks.items()
         )
         lines.append(f"- notebooks (`folio check`): {kinds}.")
     for word in ("not set up", "not read"):
