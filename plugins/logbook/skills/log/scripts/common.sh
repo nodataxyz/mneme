@@ -49,6 +49,21 @@ home_key() {
   done
 }
 
+# Prints the owner whose folder a path is in: ~/[src/]<Host>/<owner>/… where the
+# owner has a clone or a notebook store (memo's name trigger draws the same line);
+# nothing elsewhere (~/ops, home, scratch topics, test runs).
+owner_of() {
+  local host owner root
+  IFS=/ read -r host owner _ <<<"$(home_key "$(realpath -m "$1")")"
+  [[ -n $owner && $host != .* && $host != scratch && $host != tmp ]] || return 0
+  for root in "${CLONE_ROOTS[@]}"; do
+    if compgen -G "$root/*/$owner/*/.git" >/dev/null || [[ -e $root/$host/$owner/notebooks/.folio ]]; then
+      echo "$owner"
+      return
+    fi
+  done
+}
+
 # Runs a command detached from the caller (a hook, a user command), output to the run log.
 detach() {
   mkdir -p "$STATE_DIR"

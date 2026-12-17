@@ -98,9 +98,12 @@ alone: a user with notebooks and no logbook enables `memo` only.
 - **Links**: `[[wikilinks]]` by basename, checked with `wkref`.
 - **Provenance**: dated entries carry `YYYY-MM-DD · host`.
 - **One writer per store per host**, under a lock. Readers are unlimited.
-- **Separation**: one owner's content never reaches another owner's session.
-  One exception: `/debrief`'s machine report, the user's overview, run outside
-  clones (`~/ops`, home, scratch; see debrief).
+- **Separation**: one owner's content never reaches another owner's session. An
+  owner's folder is `~/[src/]<Host>/<owner>/…` where it has a clone or its notebook
+  store; memo's name trigger and logbook's `owner_of` (`common.sh`) each state that
+  rule, the price of each plugin working alone. Outside owners' folders (`~/ops`,
+  home, scratch) every owner is seen: `/debrief`'s machine report (the user's
+  overview), `/log` across owners, the name trigger's pointers to every store.
 
 
 ## log
@@ -116,7 +119,9 @@ missed.
 - Stored in `~/logbook/log`: `entries.jsonl` plus one markdown file per day. Local to the
   host, not versioned; backed up encrypted (see Backup).
 - `log` answers "when did we…", "why did we…" from the entries, falling back to
-  raw transcripts for detail.
+  raw transcripts for detail. Inside an owner's folder, that owner's sessions only
+  (entries whose folder and commits are all its, transcripts started in its
+  folders; the markdown days, naming no owner, left out); elsewhere every owner's.
 
 ### One skill, reader and writer
 

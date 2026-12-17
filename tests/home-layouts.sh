@@ -88,6 +88,38 @@ expect "relayed prompts" \
   "$(jq -r '[.messages[] | select(.who == "relayed") | .text] | join(", ")' <<<"$prompts_digest")" \
   "a task, a remote task, a queued task"
 
+# /log's scope: inside an owner's folder, entries whose folder and commits are all
+# that owner's; from home, every owner's.
+mkdir -p "$HOME/logbook/log" "$HOME/scratch/topic"
+cat >"$HOME/logbook/log/entries.jsonl" <<JSONL
+{"session":"a","cwd":"$HOME/src/GitHub/byrole/repo","repos":["GitHub/byrole/repo"],"topic":"byrole work"}
+{"session":"b","cwd":"$HOME/GitHub/beside/repo","repos":["GitHub/beside/repo"],"topic":"beside work"}
+{"session":"c","cwd":"$HOME/ops","repos":["GitHub/byrole/repo","GitHub/beside/repo"],"topic":"work across"}
+{"session":"d","cwd":"$HOME/src/GitHub/byrole/repo/deep","topic":"byrole older work"}
+JSONL
+# The topics search.sh finds for "work", run in folder $1.
+topics() { (cd "$1" && "$SCRIPTS/log/scripts/search.sh" work) | grep '^{' | jq -r .topic | paste -sd,; }
+expect "log: an owner's folder, its sessions only" "$(topics "$HOME/src/GitHub/byrole/repo")" \
+  "byrole work,byrole older work"
+expect "log: the other layout's owner" "$(topics "$HOME/GitHub/beside")" "beside work"
+expect "log: home, every owner's" "$(topics "$HOME")" \
+  "byrole work,beside work,work across,byrole older work"
+expect "log: a scratch topic, every owner's" "$(topics "$HOME/scratch/topic")" \
+  "byrole work,beside work,work across,byrole older work"
+expect "log: the scope said" \
+  "$(cd "$HOME/GitHub/beside/repo" && "$SCRIPTS/log/scripts/search.sh" work | head -n 1)" \
+  "## Scope: beside's sessions only (from ~/ops, every owner's)"
+for owner in byrole beside; do
+  folder=$HOME/.claude/projects/$owner
+  mkdir -p "$folder"
+  printf '{"type":"user","cwd":"%s","timestamp":"2026-12-17T10:00:00Z","message":{"content":"%s work"}}\n' \
+    "$(compgen -G "$HOME/*/*/$owner/repo" || compgen -G "$HOME/*/$owner/repo")" "$owner" >"$folder/s.jsonl"
+done
+# The transcripts search.sh --transcripts names for "work", run in folder $1.
+transcripts() { (cd "$1" && "$SCRIPTS/log/scripts/search.sh" --transcripts work) | grep -c ' user: ' || true; }
+expect "log: an owner's folder, its transcripts only" "$(transcripts "$HOME/GitHub/beside")" 1
+expect "log: home, every owner's transcripts" "$(transcripts "$HOME")" 2
+
 # A home holding clones in one layout only still yields a digest.
 rm -rf "$HOME/GitHub"
 expect "commit repos, ~/src only" \
