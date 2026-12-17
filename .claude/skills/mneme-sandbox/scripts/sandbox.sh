@@ -47,11 +47,13 @@ readonly SCREEN_POLL_SECONDS=0.5
 # Screen text Claude Code shows once Remote Control runs.
 readonly REMOTE_CONTROL_ACTIVE_TEXT='remote-control is active'
 
-# Prints <path>, or the paths in a message, from ~ when under HOME.
+# Prints a message, its paths under HOME written from ~ (a path starts the message
+# or follows a space).
 shorten() {
   # shellcheck disable=SC2088 # a literal ~ for display
-  local tilde='~/'
-  echo "${1//"$HOME/"/$tilde}"
+  local tilde='~/' message=$1
+  message=${message/#"$HOME/"/$tilde}
+  echo "${message//" $HOME/"/" $tilde"}"
 }
 
 die() {

@@ -20,11 +20,13 @@ readonly REPO
 readonly RELEASED_FILE=plugins/logbook/.claude-plugin/plugin.json  # on main once released
 readonly SANDBOX_MARKER="$HOME/.mneme-sandbox"  # sandbox.sh's
 
-# Prints a message, its paths under HOME written from ~.
+# Prints a message, its paths under HOME written from ~ (a path starts the message
+# or follows a space).
 say() {
   # shellcheck disable=SC2088 # a literal ~ for display
-  local tilde='~/'
-  echo "migrate: ${1//"$HOME/"/$tilde}"
+  local tilde='~/' message=$1
+  message=${message/#"$HOME/"/$tilde}
+  echo "migrate: ${message//" $HOME/"/" $tilde"}"
 }
 
 fail() { say "$1" >&2; exit 1; }
