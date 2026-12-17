@@ -238,9 +238,8 @@ syntax: `todo`'s `SKILL.md`. Done tasks are deleted; the store's history records
 them.
 
 - **The `TODO.md` format is an interface**, owned by `todo` with its check
-  script (`skills/todo/scripts/todo.sh check`). `debrief` reads it in Python,
-  restating its rules (see Interactions). A `PostToolUse` hook runs the check after every edit of a managed
-  `TODO.md`.
+  script (`skills/todo/scripts/todo.sh check`); debrief's reader: Interactions. A
+  `PostToolUse` hook runs the check after every edit of a managed `TODO.md`.
 - Long item detail goes in a detail file under `<notebook>/todo/`, linked from
   the item, and deleted with it.
 - **Goals are proposed, not asked for**: `todo goals` reads the project's `TODO.md`
@@ -517,8 +516,10 @@ From the previous layout, once per host, with the scripts in `migrate/`.
   committed. Then `RECALL_BACKUP_*` → `MEMEX_BACKUP_*` in Claude Code's `env`
   settings, and `recall@mneme` replaced by `memex@mneme`.
 - `debrief@mneme` merged into `memo@mneme` (2026-12-17): drop it from the settings
-  in the release's settings change; its skills and `DEBRIEF_*` variables are
-  unchanged.
+  before the marketplace update brings memo's copies (same names: the skills would
+  collide). `/debrief`, `/triage` and the `DEBRIEF_*` variables are unchanged; the
+  qualified names become `memo:debrief` and `memo:triage`, so a permission rule or
+  a scheduled prompt naming `debrief:*` changes with them.
 - `memo` and `debrief` went to toolshed on 2026-11-18 and 2026-11-19 (b5ff854,
   3d7dd9f), when memo ran on every host, and came back on 2026-12-12 (from toolshed
   a401292), with dixie on one host: one information system in one marketplace.
