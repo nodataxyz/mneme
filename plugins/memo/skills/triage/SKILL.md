@@ -47,10 +47,9 @@ link), then, by kind:
   otherwise in their own words (declined, done differently).
 
 After a pull request, ask `Next` or `Stop`. An answer other than a skip
-is recorded at once with memo's `/todo` (its Answer rule, answered outside the
+is recorded at once with `/todo` (its Answer rule, answered outside the
 project's session): `@<the TODO.md path of the link> answer <the item's first words>
-→ <answer>` (`done` for an action done). Without memo's `todo` skill: say so and stop
-before the first answer.
+→ <answer>` (`done` for an action done).
 
 Stop when the user says so, or after the last item.
 

@@ -3,7 +3,7 @@
   "owner": {
     "name": "dixie6502"
   },
-  "description": "An agent's information system: a session log derived from transcripts (logbook), authored goals, tasks and notes (memo), and one report over all of it (debrief).",
+  "description": "An agent's information system: the work (memo: goals, tasks, notes, and the report over them) and the record of its sessions (logbook).",
   "plugins": [
     {
       "name": "logbook",
@@ -13,12 +13,7 @@
     {
       "name": "memo",
       "source": "./plugins/memo",
-      "description": "Authored notes: each project's goals and tasks in a managed TODO.md, the user's focus list, and working notes, kept in folio notebooks outside every repo."
-    },
-    {
-      "name": "debrief",
-      "source": "./plugins/debrief",
-      "description": "One read-only report: the overview (what runs, what waits on the user, what changed since they last looked, what is wrong), what now (the focus list's projects and their goals), the health of dixie's own stores, and in detail what was done; /triage goes through what waits on the user, one item at a time."
+      "description": "The work: each project's goals and their tasks in a managed TODO.md, the user's focus list (their order of projects, across owners), and notes, kept in folio notebooks outside every repo; /debrief, the read-only overview (what runs, what waits on the user, what changed since they last looked, what is wrong), what now, and in detail what was done; /triage, what waits on the user, one item at a time; and a hook that points a session to the notebook or note a prompt names."
     }
   ]
 }

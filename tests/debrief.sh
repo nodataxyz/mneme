@@ -5,7 +5,7 @@
 set -euo pipefail
 
 REPO_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
-readonly COLLECT="$REPO_DIR/plugins/debrief/skills/debrief/scripts/collect.py"
+readonly COLLECT="$REPO_DIR/plugins/memo/skills/debrief/scripts/collect.py"
 
 # Run as a git hook (pre-commit), git exports the outer repository's GIT_DIR and
 # GIT_INDEX_FILE: the fixtures' repositories would read its index and commit into it.

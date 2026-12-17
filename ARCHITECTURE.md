@@ -1,11 +1,11 @@
 # Architecture
 
 mneme is the information system of a Claude Code agent (dixie): what happened,
-what is authored, and one report over all of it. It ships as a
-Claude Code marketplace with three plugins: `logbook` (the record, derived from
-transcripts), `memo` (authored notes) and `debrief` (the report). `memo` and
+what is authored, and one report over all of it. It ships as a Claude Code
+marketplace with two plugins: `logbook` (the record, derived from transcripts) and
+`memo` (the work: what is authored, and `debrief`, the report over it). `memo` and
 `debrief` came back from the toolshed marketplace on 2026-12-12, once dixie ran on
-one host (see Migration).
+one host, and became one plugin on 2026-12-17 (see Migration).
 
 Status: everything is built. See `README.md`.
 
@@ -47,8 +47,7 @@ retro                reads transcripts (scripts: redacted friction records, cost
 | Plugin | Job | Skills | Stores | Installed where |
 |---|---|---|---|---|
 | `logbook` | derived from transcripts | log, retro; hooks, sweep, backup | `~/logbook/{log,retro}`, per host | the agent's host |
-| `memo` | authored | todo, note; hook | folio notebooks, synced | every user who keeps notebooks |
-| `debrief` | report | debrief, triage | none: reads; triage records answers through `todo` | the agent's host |
+| `memo` | the work: authored, and the report over it | todo, note, debrief, triage; hook | folio notebooks, synced; the report writes only when the user last looked, triage only answers through `todo` | every user who keeps notebooks |
 
 `logbook` (a dated record kept as things happen) holds what is derived, on the
 host that derived it; it was `memex` until 2026-12-17 (see Migration). `memo`
@@ -313,7 +312,7 @@ flags only folders there.
 
 ## debrief
 
-One read-only report on where dixie stands, and `triage`, which goes through what
+memo's report (its own plugin until 2026-12-17). One read-only report on where dixie stands, and `triage`, which goes through what
 waits on the user with them. On the machine, two short screens:
 
 - **the overview** (`/debrief`, "Where am I?"): Running, Waits on you, Changed since
@@ -518,6 +517,9 @@ From the previous layout, once per host, with the scripts in `migrate/`.
   `memex-dreamed` markers renamed `knowledge-*`; the store's rules refreshed and
   committed. Then `RECALL_BACKUP_*` → `MEMEX_BACKUP_*` in Claude Code's `env`
   settings, and `recall@mneme` replaced by `memex@mneme`.
+- `debrief@mneme` merged into `memo@mneme` (2026-12-17): drop it from the settings
+  in the release's settings change; its skills and `DEBRIEF_*` variables are
+  unchanged.
 - `memo` and `debrief` went to toolshed on 2026-11-18 and 2026-11-19 (b5ff854,
   3d7dd9f), when memo ran on every host, and came back on 2026-12-12 (from toolshed
   a401292), with dixie on one host: one information system in one marketplace.
