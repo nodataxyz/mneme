@@ -22,7 +22,7 @@ Sources, read-only:
         agents merge their own there, so the rest wait for the user's merge;
       - every open pull request of each go repository.
     A pull request is listed once, in the first of these groups it falls in.
-  - The questions and actions (`? `, `! `) of each TODO.md managed by memo's `todo`,
+  - The questions and actions (`? `, `! `) of each TODO.md managed by `todo`,
     in the owners' notebooks (find_notebooks: each notebook of their stores,
     ~/*/<owner>/notebooks, marked by folio's .folio and .notebook, and their clones'
     own), or the repository's own notebook (`folio --dir` in its clone); questions
@@ -56,7 +56,7 @@ from repositories import (
 STORE_PATTERN = "*/{owner}/notebooks"
 # Most pull requests read per GitHub query.
 SEARCH_LIMIT = 100
-# memo's todo.sh owns the TODO.md format; this reads, as its check does: the
+# todo.sh owns the TODO.md format; this reads, as its check does: the
 # marker on the first line, "## " headings (a goal each, or a section of the former
 # format), "- [ ] " open items, those starting "? " (a question) or "! " (an action)
 # waiting on the user wherever they are, and their detail lines indented by two spaces.
@@ -93,7 +93,7 @@ def parse_due(text: str) -> tuple[str, date | None]:
             day = date.fromisoformat(match[1] + (match[2] or "-01"))
             text = text[: match.start()]
         except ValueError:
-            pass  # memo's check reports it
+            pass  # todo's check reports it
     return text.rstrip(" ."), day
 
 

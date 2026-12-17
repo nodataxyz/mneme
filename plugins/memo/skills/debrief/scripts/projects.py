@@ -2,8 +2,8 @@
 
 A project is a notebook of an owner of DEBRIEF_OWNERS: a folder of its notebook store,
 or a clone's own notebook (folio's `init --local`: <clone>/notes); a store's wins
-over a clone's of the same name. Its goals are the headings of its TODO.md (memo's
-todo SKILL.md, Format). The user's order is the focus list (memo's `/todo focus`):
+over a clone's of the same name. Its goals are the headings of its TODO.md (todo's
+SKILL.md, Format). The user's order is the focus list (`/todo focus`):
 ~/.config/mneme/focus, one <owner>/<name> per line, across owners; a project left out
 of it is not dropped, only not in focus.
 
@@ -57,7 +57,7 @@ from waiting import (
 )
 
 ACTIVE_DAYS = 7  # how recent a project not in focus must be to be shown
-# memo's todo.sh owns the focus list's format: <owner>/<name> lines, "#" comments.
+# todo.sh owns the focus list's format: <owner>/<name> lines, "#" comments.
 FOCUS_FILE = ".config/mneme/focus"  # under home
 # Runs read per repository: enough to hold each workflow's latest.
 RUNS_READ = 20
@@ -142,7 +142,7 @@ def read_goals(project: Project, today: date) -> None:
         return
     except (OSError, UnicodeDecodeError):
         return  # Waits on you reports it
-    if text.partition("\n")[0] != TODO_MARKER:  # as memo's todo.sh reads it
+    if text.partition("\n")[0] != TODO_MARKER:  # as todo.sh reads it
         project.todo_command = "/todo convert"
         return
     project.todo_command = "/todo goals"

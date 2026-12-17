@@ -67,12 +67,13 @@ done
 
 cat <<'EOF'
 migrate: done. Order on a host, once the release is on main: stop every Claude
-session, run this script, then in the settings swap memex@mneme for logbook@mneme
-and MEMEX_BACKUP_DIR, MEMEX_BACKUP_RECIPIENTS for LOGBOOK_BACKUP_DIR,
-LOGBOOK_BACKUP_RECIPIENTS, update the plugins (claude plugin marketplace update
-mneme), and restart every Claude process, Remote Control servers included: a server
-hands its old plugins to each session it starts. Until then, logbook refuses to
-write (the log still in ~/memex) or an old memex writes to ~/memex/log again.
+session, run this script, then in the settings swap memex@mneme for logbook@mneme,
+drop debrief@mneme (now part of memo@mneme), and swap MEMEX_BACKUP_DIR and
+MEMEX_BACKUP_RECIPIENTS for LOGBOOK_BACKUP_DIR and LOGBOOK_BACKUP_RECIPIENTS; update
+the plugins (claude plugin marketplace update mneme), and restart every Claude
+process, Remote Control servers included: a server hands its old plugins to each
+session it starts. Until then, logbook refuses to write (the log still in ~/memex)
+or an old memex writes to ~/memex/log again.
 ~/memex now holds only memex's retired knowledge store, no longer backed up (the
 backups keep it as it was): delete it once its entries are sorted into notes.
 EOF

@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Go through what waits on the user - every item, those blocking a goal first, numbered as /debrief's overview numbers them - one item at a time, and record their answers to TODO questions and actions with memo's /todo (` → <answer>` on the item's line), for the project's session to act on. Pull requests are summarized with their link and left to the user on GitHub. Never merges, approves, comments or acts on an answer. Use when the user asks to triage, to go through what waits on them, or to answer their open questions one by one. Outside clones only (~/ops, home, scratch). Argument, optional - the item number to start from.
+description: Go through what waits on the user - every item, those blocking a goal first, numbered as /debrief's overview numbers them - one item at a time, and record their answers to TODO questions and actions with /todo (` → <answer>` on the item's line), for the project's session to act on. Pull requests are summarized with their link and left to the user on GitHub. Never merges, approves, comments or acts on an answer. Use when the user asks to triage, to go through what waits on them, or to answer their open questions one by one. Outside clones only (~/ops, home, scratch). Argument, optional - the item number to start from.
 argument-hint: "[item number]"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/../debrief/scripts/collect.py needs-you), Bash(gh pr view *)
 ---
@@ -47,10 +47,9 @@ link), then, by kind:
   otherwise in their own words (declined, done differently).
 
 After a pull request, ask `Next` or `Stop`. An answer other than a skip
-is recorded at once with memo's `/todo` (its Answer rule, answered outside the
+is recorded at once with `/todo` (its Answer rule, answered outside the
 project's session): `@<the TODO.md path of the link> answer <the item's first words>
-→ <answer>` (`done` for an action done). Without memo's `todo` skill: say so and stop
-before the first answer.
+→ <answer>` (`done` for an action done).
 
 Stop when the user says so, or after the last item.
 
