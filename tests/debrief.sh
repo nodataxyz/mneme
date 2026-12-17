@@ -564,7 +564,11 @@ look=$(cat "$HOME/.cache/mneme/last-looked")
 chmod 000 "$store/.git/objects"
 output=$(quiet_gh "$COLLECT" 2>&1) || true
 chmod 755 "$store/.git/objects"
-check "changed: a notebook git cannot read, said" contains "- nodataxyz/project: not read: "
+check "changed: a notebook git cannot read, said first" \
+  test "$(sed -n '/^# Changed since/{n;p}' <<<"$output" | cut -d: -f1-2)" = \
+  "- ~/GitHub/nodataxyz/notebooks: not read"
+check "changed: a notebook git cannot read, said once" \
+  test "$(grep -c ': not read: fatal' <<<"$output")" -eq 1
 check "changed: a notebook git cannot read, the look not recorded" \
   test "$(cat "$HOME/.cache/mneme/last-looked")" = "$look"
 output=$(signed_out "$COLLECT" now 2>&1) && code=0 || code=$?

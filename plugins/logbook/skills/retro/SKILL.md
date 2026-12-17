@@ -18,9 +18,10 @@ command text or a prompt's words into the report; describe them.
 
 ## 1. Extract and summarize
 
-First `${CLAUDE_SKILL_DIR}/../log/scripts/owner.sh`. It prints an owner: this session
-is in that owner's folder, and the retro reads every owner's sessions; stop and say to
-run it from `~/ops` (ARCHITECTURE.md, Separation).
+First run `${CLAUDE_SKILL_DIR}/../log/scripts/owner.sh`. If it prints an owner, this
+session is in that owner's folder and the retro reads every owner's sessions: stop and
+say to run `/retro` from `~/ops` (ARCHITECTURE.md, Separation). If it prints nothing,
+go on.
 
 The week: the one given (`YYYY-Www`), else the last complete ISO week. Its report
 is `~/logbook/retro/<YYYY-Www>.md`; if that file exists, stop and ask the user

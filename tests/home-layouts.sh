@@ -88,6 +88,29 @@ expect "relayed prompts" \
   "$(jq -r '[.messages[] | select(.who == "relayed") | .text] | join(", ")' <<<"$prompts_digest")" \
   "a task, a remote task, a queued task"
 
+# Whose folder a path is in: memo's name trigger's rule (locate_session).
+# shellcheck source=../plugins/logbook/skills/log/scripts/common.sh
+owner_of() { (source "$SCRIPTS/log/scripts/common.sh" && owner_of "$1"); }
+mkdir -p "$HOME/notes/storeonly/notebooks/.folio" "$HOME/ops"
+expect "owner: a clone by role" "$(owner_of "$HOME/src/GitHub/byrole/repo/deep")" byrole
+expect "owner: a clone beside" "$(owner_of "$HOME/GitHub/beside/new")" beside
+expect "owner: under ~/src, a store anywhere, no clone" \
+  "$(owner_of "$HOME/src/Codeberg/storeonly/new")" storeonly
+expect "owner: beside, a store elsewhere is not enough" \
+  "$(owner_of "$HOME/GitHub/storeonly/new")" ""
+expect "owner: a clone in another host folder is not enough" \
+  "$(owner_of "$HOME/Codeberg/beside/new")" ""
+expect "owner: ~/ops, none" "$(owner_of "$HOME/ops")" ""
+expect "owner: a scratch topic, none" "$(owner_of "$HOME/scratch/beside/x")" ""
+# A sandbox: its ~/src a link to a folder outside its home.
+sandbox=$HOME/sandbox
+make_clone "$HOME/outside/GitHub/linked/repo"
+mkdir -p "$sandbox"
+ln -s "$HOME/outside" "$sandbox/src"
+expect "owner: ~/src a link outside home" \
+  "$(HOME=$sandbox owner_of "$sandbox/src/GitHub/linked/repo")" linked
+rm -rf "$HOME/outside" "$HOME/sandbox" "$HOME/notes"
+
 # /log's scope: inside an owner's folder, entries whose folder and commits are all
 # that owner's; from home, every owner's.
 mkdir -p "$HOME/logbook/log" "$HOME/scratch/topic"

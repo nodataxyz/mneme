@@ -53,26 +53,56 @@ home_key() {
 # topics, test runs.
 NO_OWNER_HOSTS='^([.].*|scratch|tmp)$'
 
-# Prints the owner named by a path's home key (<Host>/<owner>/…), whether or not it
-# exists; nothing for ~/ops, home, scratch topics, test runs.
-key_owner() {
-  local host owner
-  IFS=/ read -r host owner _ <<<"$(home_key "$(realpath -m "$1")")"
-  [[ -n $owner && ! $host =~ $NO_OWNER_HOSTS ]] && echo "$owner"
+# Prints a path's folders under home, "src/" kept: as given first, then resolved (a
+# sandbox's ~/src links outside its HOME); nothing outside home.
+under_home() {
+  local path home
+  if [[ $1 == "$HOME"/* ]]; then
+    echo "${1#"$HOME"/}"
+    return
+  fi
+  path=$(realpath -m "$1") home=$(realpath -m "$HOME")
+  [[ $path == "$home"/* ]] && echo "${path#"$home"/}"
   return 0
 }
 
-# Prints the owner whose folder a path is in: ~/[src/]<Host>/<owner>/… where the
-# owner has a clone or a notebook store (memo's name trigger draws the same line);
-# nothing elsewhere (~/ops, home, scratch topics, test runs).
+# Prints "<host> <owner> <is code>" for a path in ~/[src/]<host>/<owner>/…, whether
+# the owner exists or not; nothing for ~/ops, home, scratch topics, test runs.
+home_owner() {
+  local rest host owner is_code=false
+  [[ -n $1 ]] || return 0
+  rest=$(under_home "$1")
+  if [[ $rest == src/* ]]; then
+    is_code=true
+    rest=${rest#src/}
+  fi
+  IFS=/ read -r host owner _ <<<"$rest"
+  [[ -n $owner && ! $host =~ $NO_OWNER_HOSTS ]] && echo "$host $owner $is_code"
+  return 0
+}
+
+# Prints the owner a path's folders name (home_owner), whether it exists or not.
+key_owner() {
+  local found
+  found=$(home_owner "$1")
+  [[ -z $found ]] || cut -d' ' -f2 <<<"$found"
+}
+
+# Prints the owner whose folder a path is in, memo's name trigger's rule
+# (locate_session): ~/[src/]<host>/<owner>/… where the owner has a notebook store
+# (under ~/src any of its stores, else one in that host folder) or a clone in that
+# host folder; nothing elsewhere (~/ops, home, scratch topics, test runs).
 owner_of() {
-  local host owner root
-  owner=$(key_owner "$1")
+  local host owner is_code root
+  read -r host owner is_code <<<"$(home_owner "$1")"
   [[ -n $owner ]] || return 0
-  host=$(home_key "$(realpath -m "$1")")
-  host=${host%%/*}
+  if [[ $is_code == true ]] && compgen -G "$HOME/*/$owner/notebooks/.folio" >/dev/null ||
+    [[ -e $HOME/$host/$owner/notebooks/.folio ]]; then
+    echo "$owner"
+    return
+  fi
   for root in "${CLONE_ROOTS[@]}"; do
-    if compgen -G "$root/*/$owner/*/.git" >/dev/null || [[ -e $root/$host/$owner/notebooks/.folio ]]; then
+    if compgen -G "$root/$host/$owner/*/.git" >/dev/null; then
       echo "$owner"
       return
     fi

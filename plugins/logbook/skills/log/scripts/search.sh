@@ -15,7 +15,7 @@ if [[ ${1:-} == --transcripts ]]; then search_transcripts=true; shift; fi
 pattern=${1:?usage: search.sh [--transcripts] <regex>}
 owner=$(owner_of "$PWD")
 [[ -z $owner ]] || echo "## Scope: $owner's sessions only (from ~/ops, every owner's)"
-if is_old_layout && [[ ! -d $LOG_DIR ]]; then  # removed with migrate/logbook-dir.sh
+if is_old_layout; then  # the writers refuse the new log until then; removed with migrate/logbook-dir.sh
   echo "## The log not migrated yet: read from ~/memex/log"
   LOG_DIR=$OLD_LOG_DIR
   ENTRIES=$LOG_DIR/entries.jsonl
@@ -61,7 +61,7 @@ echo "## Transcripts (user and dixie text only)"
 grep -l -i -E "$pattern" "$TRANSCRIPTS_DIR"/*/*.jsonl 2>/dev/null | while read -r transcript; do
   if [[ -n $owner ]]; then  # started in the owner's folders only: its first folder
     folder=$(jq -R -n -r 'first(inputs | fromjson? | .cwd? // empty)' "$transcript" 2>/dev/null || true)
-    [[ $(key_owner "$folder") == "$owner" ]] || continue
+    [[ -n $folder && $(key_owner "$folder") == "$owner" ]] || continue
   fi
   # Text only; earlier /log questions are not answers.
   matches=$(jq -r 'select((.type == "user" or .type == "assistant") and .isSidechain != true)
