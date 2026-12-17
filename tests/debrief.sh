@@ -569,7 +569,7 @@ check "now: the focus list's projects in its order, a line each: its tasks of no
   contains $'# Focus\n- nodataxyz/project: 1 open, 1 on you · Due soon (3 open, 1 on you, due '"$soon"$' (3 d)) · Past due (done?, due 2020-01-01 ('
 check "now: a project in the former format" \
   contains $'\n- nodataxyz/ancient · TODO.md in the former format: `/todo convert`\n'
-check "now: a project in the other layout's store, without a TODO.md" contains $'\n- nodataxyz/onlythere · nothing open: `/todo init`\n'
+check "now: a project in the other layout's store, without a TODO.md" contains $'\n- nodataxyz/onlythere · no TODO.md: `/todo init`\n'
 check "now: a project with no goal, its open tasks" contains $'\n- nodataxyz/docsrepo: 2 open, 1 on you\n'
 check "now: the focus list's lines naming no project" contains $'\n- no such project: nodataxyz/ghost: `/todo focus`\n'
 check "now: an owner without a store said under Focus, before the others active" \

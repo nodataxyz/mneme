@@ -31,7 +31,7 @@ the first (or at the number given).
 ## 2. One item at a time
 
 Show the item (its number, its text shortened to what the user has to answer or do,
-keeping its recommendation, the goal it blocks, what a pull request waits for, and its
+keeping its recommendation, its goal if any, what a pull request waits for, and its
 link), then, by kind:
 
 - **A pull request** (`<owner>/<repo>#<number> <title> · your <review|merge|go> ·

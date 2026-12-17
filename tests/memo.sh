@@ -105,7 +105,7 @@ cat >"$work/TODO.md" <<'TODO'
 - [ ] ? Answered, then a line of spaces? → yes
 
 
-## Upkeep
+## Other work
 - [ ] Not a question. → no
 TODO
 run_todo check "$work/TODO.md"
@@ -123,20 +123,20 @@ check "answers: only questions and actions are answered" lacks "Not a question" 
 # A question or action an answer cannot follow: its last line ends without . ? ! or a
 # due date.
 # shellcheck disable=SC2016 # a backquoted path, as text
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Upkeep' \
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' \
   '- [ ] ! Add the token (see todo/token.md) → done' '- [ ] ? Ends well?' '  `~/.env`' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
 check "answers: an item an answer cannot follow is an error" contains \
-  '5: a question or action ends with ".", "?", "!" or a due date' "$output"
-check "answers: its last line counts" contains '6: a question or action ends with' "$output"
+  '4: a question or action ends with ".", "?", "!" or a due date' "$output"
+check "answers: its last line counts" contains '5: a question or action ends with' "$output"
 check "answers: an unreadable answer is not listed as one" lacks "Answered" "$output"
 check "answers: such an item fails the check" exits 1 "$status"
 
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Upkeep' '- [ ] Bad. due 2026-02-30' \
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '- [ ] Bad. due 2026-02-30' \
   '- [ ] Bad month. due 2026-13' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
-check "todo: impossible date is an error" contains "5: not a date: due 2026-02-30" "$output"
-check "todo: impossible month is an error" contains "6: not a date: due 2026-13" "$output"
+check "todo: impossible date is an error" contains "4: not a date: due 2026-02-30" "$output"
+check "todo: impossible month is an error" contains "5: not a date: due 2026-13" "$output"
 check "todo: impossible date exits 1" exits 1 "$status"
 
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## You' '- [ ] ? Old, answered. → yes' \
@@ -228,7 +228,7 @@ check "hook: the focus list's errors exit 2" exits 2 "$status"
 check "hook: the focus list's errors shown" contains "already listed" "$output"
 hook "$work/focus-bad"
 check "hook: another file named focus ignored" exits 0 "$status"
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Upkeep' 'Plain text.' >"$work/TODO.md"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' 'Plain text.' >"$work/TODO.md"
 hook "$work/TODO.md"
 check "hook: TODO.md errors exit 2" exits 2 "$status"
 hook "$work/README.md"

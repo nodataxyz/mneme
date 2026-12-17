@@ -51,6 +51,7 @@ from waiting import (
     find_notebooks,
     find_stores,
     list_goals,
+    name_place,
     no_store,
     parse_due,
     parse_goal,
@@ -71,7 +72,7 @@ BOT_SUFFIX = "[bot]"  # a bot's author name, as GitHub's apps sign
 
 @dataclass
 class Goal:
-    name: str
+    name: str  # "" for the project's tasks of no goal
     due: date | None
     open_tasks: int = 0
     on_user: int = 0  # of its open tasks, the unanswered questions and actions
@@ -83,10 +84,9 @@ class Project:
     name: str
     home: Path  # its notebook folder
     clone: Path | None
-    goals: list[Goal] | None = field(default_factory=list)  # None: former format
-    open_tasks: int = 0  # of no goal
-    on_user: int = 0  # of no goal: questions and actions unanswered
-    todo_command: str = ""  # the /todo command its TODO.md needs: init, convert
+    no_goal: Goal = field(default_factory=lambda: Goal("", None))  # its other tasks
+    goals: list[Goal] = field(default_factory=list)
+    todo_problem: str = ""  # why its TODO.md cannot be shown, and the /todo command
     past_due: list[str] = field(default_factory=list)  # its items past due
     last_activity: datetime | None = None
     failed_run: str = ""  # a sentence: which workflows fail, on which branch
@@ -136,37 +136,33 @@ def find_projects(owner: str, stores: list[Path]) -> list[Project]:
 
 
 def read_goals(project: Project, today: date) -> None:
-    """Set its open tasks of no goal, its goals with theirs, its past-due items, and the
-    /todo command its TODO.md needs, from its TODO.md."""
+    """Set its tasks of no goal, its goals with theirs, its past-due items, or why its
+    TODO.md cannot be shown, from its TODO.md."""
     todo_file = project.home / TODO_FILE
     try:
         text = todo_file.read_text(encoding="utf-8")
     except FileNotFoundError:
-        project.todo_command = "/todo init"
+        project.todo_problem = "no TODO.md: `/todo init`"
         return
     except (OSError, UnicodeDecodeError):
         return  # Waits on you reports it
     if text.partition("\n")[0] != TODO_MARKER:  # as todo.sh reads it
-        project.todo_command = "/todo convert"
+        project.todo_problem = "TODO.md not managed by /todo: `/todo convert`"
         return
     headings, items = parse_todo(text)
     names = list_goals(headings)
     if names is None:
-        project.todo_command = "/todo convert"
+        project.todo_problem = "TODO.md in the former format: `/todo convert`"
     goals = {name: Goal(*parse_goal(name)) for name in names or []}
     for item in items:
-        if goal := goals.get(item.section):
-            goal.open_tasks += 1
-            goal.on_user += item.is_on_user()
-        elif names is not None:
-            project.open_tasks += 1
-            project.on_user += item.is_on_user()
+        goal = goals.get(item.section, project.no_goal)
+        goal.open_tasks += 1
+        goal.on_user += item.is_on_user()
         text, due = parse_due(item.title)  # on its own line, as memo reads it
         if due and due < today:
-            goal = goals.get(item.section)
-            where = f"{project.label} › {goal.name}" if goal else project.label
+            where = name_place(project.label, goal.name)
             project.past_due.append(f"{where}: “{text}” was due on {due}.")
-    project.goals = None if names is None else list(goals.values())
+    project.goals = list(goals.values())
 
 
 def read_latest_commit(clone: Path, *limits: str) -> datetime | None:
@@ -292,7 +288,7 @@ def assess_risks(project: Project, today: date) -> list[str]:
     """What is wrong: its goals and items past due, its failed CI."""
     risks = [
         f"{project.label} › {goal.name}: this goal was due on {goal.due}, still open."
-        for goal in project.goals or []
+        for goal in project.goals
         if goal.due and goal.due < today
     ]
     risks += project.past_due
@@ -302,25 +298,26 @@ def assess_risks(project: Project, today: date) -> list[str]:
 
 
 def describe(project: Project, today: date) -> str:
-    """A project's line: its open tasks of no goal, then its goals (open tasks, those
-    on the user, a due date); or why it has nothing to show."""
-    command = f": `{project.todo_command}`" if project.todo_command else ""
-    if project.goals is None:
-        return f"- {project.label} · TODO.md in the former format{command}"
-    parts = []
-    if project.open_tasks:
-        on_user = f", {project.on_user} on you" if project.on_user else ""
-        parts.append(f"{project.open_tasks} open{on_user}")
-    for goal in project.goals:
-        details = [f"{goal.open_tasks} open"] if goal.open_tasks else ["done?"]
-        if goal.on_user:
-            details.append(f"{goal.on_user} on you")
-        if goal.due:
-            details.append(format_due(goal.due, today))
-        parts.append(f"{goal.name} ({', '.join(details)})")
+    """A project's line: its tasks of no goal, then its goals (open tasks, those on the
+    user, a due date); or why its TODO.md cannot be shown, or that nothing is open."""
+    if project.todo_problem:
+        return f"- {project.label} · {project.todo_problem}"
+    shown = [project.no_goal] if project.no_goal.open_tasks else []
+    parts = [describe_goal(goal, today) for goal in shown + project.goals]
     if not parts:
-        return f"- {project.label} · nothing open{command}"
+        return f"- {project.label} · nothing open"
     return f"- {project.label}: " + " · ".join(parts)
+
+
+def describe_goal(goal: Goal, today: date) -> str:
+    """ "<n> open, <m> on you" for the tasks of no goal; "<goal> (<n> open, <m> on you,
+    <due>)" for a goal, "done?" when it has no open task left."""
+    details = [f"{goal.open_tasks} open"] if goal.open_tasks else ["done?"]
+    if goal.on_user:
+        details.append(f"{goal.on_user} on you")
+    if goal.due:
+        details.append(format_due(goal.due, today))
+    return f"{goal.name} ({', '.join(details)})" if goal.name else ", ".join(details)
 
 
 def read_focus() -> list[str] | None:

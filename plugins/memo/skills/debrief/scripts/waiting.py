@@ -66,7 +66,7 @@ TODO_OPEN_ITEM = "- [ ] "
 TODO_DETAIL_INDENT = "  "
 TODO_FILE = "TODO.md"  # a notebook's
 # The sections of the former TODO.md format, which has no goals, shown as such until
-# converted (/todo goals); to delete once every TODO.md is.
+# converted (/todo convert); to delete once every TODO.md is.
 OLD_TODO_SECTIONS = {"You", "Now", "Next", "Later"}
 # Items shown on the overview; the rest are counted, for /triage.
 WAITS_ON_YOU_SHOWN = 5
@@ -141,7 +141,7 @@ class Item:
     repository: str = ""  # a pull request's: owner/name, its number, its author
     number: int = 0
     author: str = ""
-    goal: str = ""  # a TODO.md item's: the goal it blocks, if any
+    goal: str = ""  # a TODO.md item's: its goal, if any
 
 
 @dataclass
@@ -283,6 +283,11 @@ def strip_goal_title(heading: str) -> str:
     return parse_goal(heading)[0]
 
 
+def name_place(project: str, goal: str) -> str:
+    """Where a task is: "<project> › <goal>", or the project alone for no goal."""
+    return f"{project} › {goal}" if goal else project
+
+
 def strip_answer(title: str) -> str:
     """An item's line without the user's answer after its text, if any."""
     match = TODO_ANSWER.search(title)
@@ -291,7 +296,7 @@ def strip_answer(title: str) -> str:
 
 def read_user_group(label: str, todo_file: Path) -> Group | None:
     """The unanswered questions and actions of one TODO.md as a group, questions first,
-    each with the goal it blocks; None for no file or no item."""
+    each with its goal, if any; None for no file or no item."""
     try:
         headings, items = read_todo(todo_file)
     except FileNotFoundError:
@@ -477,17 +482,17 @@ def order_items(waiting: Waiting, order: list[str]) -> tuple[list[str], int]:
     others'), then the pull requests by group ("<text> · your <what it waits for> ·
     <link>")."""
     rank = {name: index for index, name in enumerate(order)}
-    files = sorted(
-        (group for group in waiting.todo_files if group.items),
-        key=lambda group: (rank.get(group.project, len(rank)), group.project),
-    )
-    todo_items = sorted(  # stable: the projects' order within each kind
-        ((group, item) for group in files for item in group.items),
-        key=lambda pair: (not pair[1].text.startswith("?"), not pair[1].goal),
+    todo_items = sorted(  # stable: a project's own order kept
+        ((group, item) for group in waiting.todo_files for item in group.items),
+        key=lambda pair: (
+            not pair[1].text.startswith("?"),
+            not pair[1].goal,
+            rank.get(pair[0].project, len(rank)),
+            pair[0].project,
+        ),
     )
     asked = [
-        f"{item.text} · {group.project}{f' › {item.goal}' if item.goal else ''}"
-        f" · {shorten_home(item.link)}"
+        f"{item.text} · {name_place(group.project, item.goal)} · {shorten_home(item.link)}"
         for group, item in todo_items
     ]
     pull_requests = [

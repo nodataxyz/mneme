@@ -37,26 +37,29 @@ exit 2, relay its message and stop: it names the command to run (`/todo init`,
 
 ## Format
 
-A `TODO.md` is a list of tasks. When it grows, or when the user wants it, its tasks
-can be grouped into **goals**: a functionality for the project's user, made of tasks.
-Goals are never required: most projects have none. Several are open at once, in no
-order between them.
+A `TODO.md` is a list of tasks:
 
 ```markdown
 <!-- managed by /todo -->
 # TODO
 
 - [ ] Run the tests on staging.
-
-## A dixie session can query the library through the desk · [[desk]] due 2027-01-15
-- [ ] The desk for dixie and `<hostname>`.
 - [ ] ? Which model for the cards? Recommended: the small one.
 - [ ] `lib export` by citation neighbourhood.
       Detail goes indented under its item, a few lines at most.
+- [ ] ! A storage sub-account restricted to `harvest/`. due 2027-01-15
+```
 
-## The harvester feeds the library
-- [ ] ! A storage sub-account restricted to `harvest/`.
-- [ ] Build the harvester, academic first.
+Most projects stay so. Only on the user's word (Claude may offer it once when a list
+has grown long) its tasks are grouped into **goals**: a functionality for the
+project's user, made of tasks, several open at once in no order between them. Goals
+come below the tasks of no goal:
+
+```markdown
+- [ ] Run the tests on staging.
+
+## A dixie session can query the library through the desk · [[desk]] due 2027-01-15
+- [ ] The desk for dixie and `<hostname>`.
 ```
 
 - The tasks that serve no goal come first, right under `# TODO`: in a project with no
@@ -71,7 +74,7 @@ order between them.
   the task. Never create a note for a task.
 - What waits on the user starts with `?` (a question, with the recommended answer
   when there is one) or `!` (an action only they can do: sudo, admin rights, their
-  machine), under its goal.
+  machine), with the other tasks (under its goal, if it has one).
 - An answer: the user writes ` → <answer>` at the end of a question or action, on its
   last line, right after its final period, question or exclamation mark, or its due
   date (`- [ ] ? Keep it? Recommended: yes. → yes`). So a question's or action's last
@@ -100,7 +103,7 @@ of the same name wins). A project's goals and deadlines are in its notebook's
 
 The **focus list** is the machine's, across owners: the projects the user focuses on,
 in their order, in `~/.config/mneme/focus` (local, never synced). `/debrief now` shows
-them with their goals, then the projects active this week that are not in it.
+them with their tasks and goals, then the projects active this week that are not in it.
 
 ```
 # My order
@@ -119,14 +122,13 @@ acme/website
 
 - **Init:** `todo.sh init [--local|file]`. Refuses an existing file. It holds the
   marker and the title, no task and no goal.
-- **Goals** (only when the user asks, or agrees when a list has grown long: never
-  proposed unasked otherwise): group the project's tasks into goals, in one proposal,
-  no questionnaire:
+- **Goals** (only on the user's word; Claude may offer it once when a list has grown
+  long, never more): group the project's tasks into goals, in one proposal, no
+  questionnaire:
   1. Read `TODO.md` (any format) and, briefly, the project's notes and `README.md`.
   2. Propose the goals, a few at most: each named by what its user gets, with the
      tasks it gathers (their wording kept), and the rest above them, serving no goal.
-     Show the full
-     resulting file.
+     Show the full resulting file.
   3. The user corrects it (rename, merge, split, move a task); show it again until
      they approve it. Then write it and run `check` until it passes.
 - **Convert** an existing unmanaged `TODO.md`, or one in the former format (sections
@@ -156,8 +158,8 @@ acme/website
   heading.
 - **Reorder:** move tasks within or between goals when priorities change. Never
   reword the user's items.
-- **Deadline:** as soon as the user states one, put it on its goal's heading (or its
-  task's line), in any session; say what you recorded.
+- **Deadline:** as soon as the user states one, put it on its task's line (or on its
+  goal's heading, when it is a goal's), in any session; say what you recorded.
 - **Focus** (only on the user's word): show the focus list, or write it as they say:
   add a project (last unless they place it), remove one, reorder. Create the file and
   its folder when they first set it. Run `focus check` after every edit.
