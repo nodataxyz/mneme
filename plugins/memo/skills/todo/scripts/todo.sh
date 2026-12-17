@@ -1,47 +1,47 @@
 #!/usr/bin/env bash
-# Create or check the files managed by the todo skill: a notebook's TODO.md and a
-# notebook store's PROJECTS.md (what no data shows about its projects: deliverables,
-# deadlines, pauses, Done).
+# Create or check the files managed by the todo skill: a notebook's TODO.md (its
+# project's goals and their tasks) and the machine's focus list (the user's order of
+# projects, across owners).
 #
 # Usage: todo.sh init  [--local|file]     create a TODO.md from the template
 #        todo.sh check [file]             check its format, list what needs acting on
-#        todo.sh projects init  [file]    create a PROJECTS.md from the template
-#        todo.sh projects check [file]    check its format, list what needs acting on
-#                                         (both lists: the skill's SKILL.md)
+#        todo.sh focus check [file]       check the focus list's format
+#                                         (the lists: the skill's SKILL.md)
 #
 # A TODO.md [file] defaults to TODO.md in the current folder's folio notebook. init
 # creates the notebook when the folder has none: in the owner's notebooks/ store
 # (folio init), or with --local as a notes/ folder in the folder (folio init --local).
 # Without --local and without a store, folio refuses and says so.
-# A PROJECTS.md [file] defaults to PROJECTS.md in the store holding that notebook;
-# a local notes/ folder has none.
-# Dates and mismatches between the files are listed, never errors: the hook runs the
-# check after every edit, and a date going by is no format error.
+# The focus list [file] defaults to ~/.config/mneme/focus.
+# Dates are listed, never errors: the hook runs the check after every edit, and a
+# date going by is no format error.
 # Exit codes: 0 ok, 1 format errors, 2 file missing / not managed / already exists
 # / no store, 64 usage error.
 set -euo pipefail
 
 readonly MANAGED_MARKER="<!-- managed by /todo -->"
 readonly TODO_TITLE="# TODO"
-readonly TODO_SECTIONS=(You Now Next Later)
-readonly PROJECTS_TITLE="# Projects"
-readonly PROJECTS_SECTIONS=(Active Paused Done)
-readonly STORE_MARKER=.folio      # folio's marker of a notebook store
-readonly NOTEBOOK_MARKER=.notebook  # and of a notebook
-# A deadline ends an item's, project's or deliverable's line: "due YYYY-MM-DD", or
-# "due YYYY-MM" (day not set yet: counted from the month's first day), then an optional
-# period. Checked with GNU date.
-readonly DUE_PATTERN='(^|[[:space:]])due[[:space:]]+([0-9]{4}-[0-9]{2})(-[0-9]{2})?\.?[[:space:]]*$'
-# A project's name: its notebook's folder name, or the name of its reference note at
-# the store's root (<name>.md: a project with no folder, a client's or a research
-# project). A reference note tagged #project is one; other reference notes are not.
-readonly PROJECT_TAG='(^|[[:space:]])#project([[:space:]]|$)'
-readonly NAME='[A-Za-z0-9._-]+'
-# A deliverable: indented under its project's line, "- <tag>: <outcome>", its tag
-# unique in the file. Its tasks, in any TODO.md of the store (another project may work
-# for it), start with "[<tag>] " (after "? " or "! " under You).
-readonly TAG='[a-z0-9-]+'
-readonly DELIVERABLE_PATTERN="^[[:space:]]+-[[:space:]]($TAG):[[:space:]](.+)\$"
+# A TODO.md's headings: one per goal, in any order, then the project's other tasks.
+readonly UPKEEP=Upkeep
+# A goal's heading: "## <name>" (its note link and due date, if any, part of it).
+readonly GOAL_PATTERN='^## ([^[:space:]].*[^[:space:]]|[^[:space:]])$'
+# A deadline ends a goal's heading or an item's line: "due YYYY-MM-DD",
+# or "due YYYY-MM" (day not set yet: counted from the month's first day), then an
+# optional period, and on a question or action the user's answer (" → <answer>").
+# Checked with GNU date.
+readonly DUE_PATTERN='(^|[[:space:]])due[[:space:]]+([0-9]{4}-[0-9]{2})(-[0-9]{2})?\.?[[:space:]]*(→.*)?$'
+# The machine's focus list: one "<owner>/<name>" per line (a project), in the user's
+# order; "#" comments and blank lines.
+readonly FOCUS_FILE="$HOME/.config/mneme/focus"
+readonly FOCUS_LINE='^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$'
+# An answer: " → <answer>" that the user writes on a question's or action's last line
+# (an item starting "? " or "! "), right after the end of its text (a period, question
+# or exclamation mark, or a due date); an arrow inside the text ("Settings → Users",
+# "foo() → bar") is no answer.
+readonly ITEM_END='([.?!]|(^|[[:space:]])due[[:space:]]+[0-9]{4}-[0-9]{2}(-[0-9]{2})?)'
+readonly ANSWER_PATTERN="${ITEM_END}[[:space:]]+→[[:space:]]+[^[:space:]]"
+# A question's or action's last line ends so that an answer can follow it.
+readonly ANSWERABLE_PATTERN="${ITEM_END}[[:space:]]*\$"
 printf -v TODAY '%(%F)T' -1
 readonly TODAY
 
@@ -58,26 +58,6 @@ current_notebook() {
   fi
 }
 
-# Prints the PROJECTS.md of the store holding notebook $1; fails when the notebook is
-# in no store (a local notes/ folder).
-projects_path_of() {
-  local store
-  store=$(dirname "$1")
-  [[ -e $store/$STORE_MARKER ]] || return 1
-  echo "$store/PROJECTS.md"
-}
-
-# Prints the default PROJECTS.md path: in the store holding the current notebook.
-default_projects_path() {
-  local notebook
-  notebook=$(current_notebook) || exit 2
-  if ! projects_path_of "$notebook"; then
-    echo "$notebook is not in a notebook store: PROJECTS.md lives in an owner's store" \
-      "(~/notes/<owner>/notebooks)" >&2
-    exit 2
-  fi
-}
-
 # True when the file's first line is the marker.
 is_managed() {
   local first_line=""
@@ -85,11 +65,10 @@ is_managed() {
   [[ $first_line == "$MANAGED_MARKER" ]]
 }
 
-# Creates <file> from the template: the marker, <title>, then each <section>.
+# Creates TODO.md <file> from the template: the marker, the title, then Upkeep.
 # Refuses to overwrite.
 init_file() {
-  local managed_file="$1" title="$2" section
-  shift 2
+  local managed_file="$1"
   if [[ -e $managed_file ]]; then
     if is_managed "$managed_file"; then
       echo "$managed_file: already exists and is managed by /todo" >&2
@@ -98,13 +77,7 @@ init_file() {
     fi
     exit 2
   fi
-  {
-    echo "$MANAGED_MARKER"
-    echo "$title"
-    for section in "$@"; do
-      printf '\n## %s\n' "$section"
-    done
-  } >"$managed_file"
+  printf '%s\n%s\n\n## %s\n' "$MANAGED_MARKER" "$TODO_TITLE" "$UPKEEP" >"$managed_file"
   echo "$managed_file: created"
 }
 
@@ -122,7 +95,7 @@ require_managed() {
 }
 
 # State shared by the checks below: the file, its errors, the current section.
-checked_file="" error_count=0 section="" last_rank=-1
+checked_file="" error_count=0 section=""
 
 report_error() { echo "$checked_file:$1: $2"; error_count=$((error_count + 1)); }
 
@@ -131,24 +104,6 @@ check_title() {
   local title=""
   { IFS= read -r _ && IFS= read -r title; } <"$checked_file" || true
   [[ $title == "$1" ]] || report_error 2 "second line must be \"$1\""
-}
-
-# Line $1 is "## $2": checks that $2 is one of the rest of the arguments, in order.
-enter_section() {
-  local line_number="$1" rank="" index=0 known
-  section=$2
-  shift 2
-  for known in "$@"; do
-    [[ $known == "$section" ]] && rank=$index
-    index=$((index + 1))
-  done
-  if [[ -z $rank ]]; then
-    report_error "$line_number" "unknown section \"$section\" (allowed: $*)"
-  elif ((rank <= last_rank)); then
-    report_error "$line_number" "section \"$section\" out of order or repeated (order: $*)"
-  else
-    last_rank=$rank
-  fi
 }
 
 # True when text $2 has a due date before today (a month alone counts from its first
@@ -162,37 +117,6 @@ is_past_due() {
     return 1
   fi
   [[ $due_date < $TODAY ]]
-}
-
-# True when reference note $1's kind tags, the first line after its "# " title that is
-# not blank, include #project: its text may mention the tag without being one.
-is_project_note() {
-  local line is_after_title=false
-  while IFS= read -r line || [[ -n $line ]]; do
-    if $is_after_title && [[ -n ${line//[[:space:]]/} ]]; then
-      [[ $line =~ $PROJECT_TAG ]]
-      return
-    fi
-    [[ $line != "# "* ]] || is_after_title=true
-  done <"$1"
-  return 1
-}
-
-# Appends to unknown_tags "<line>: [<tag>]" for each "<line>:<tag>" of $2… whose tag is
-# no deliverable in the PROJECTS.md of the store holding TODO.md $1; none in no store.
-find_unknown_tags() {
-  local projects_file line tagged
-  local -A known=()
-  projects_file=$(projects_path_of "$(dirname "$(readlink -f "$1")")") || return 0
-  shift
-  if [[ -f $projects_file ]]; then
-    while IFS= read -r line || [[ -n $line ]]; do
-      [[ ! $line =~ $DELIVERABLE_PATTERN ]] || known[${BASH_REMATCH[1]}]=1
-    done <"$projects_file"
-  fi
-  for tagged in "$@"; do
-    [[ -n ${known[${tagged#*:}]:-} ]] || unknown_tags+=("${tagged%%:*}: [${tagged#*:}]")
-  done
 }
 
 # Prints <heading> then each further argument indented, when there is any.
@@ -213,14 +137,30 @@ finish_check() {
   echo "$checked_file: ok"
 }
 
-# Checks a TODO.md; prints each error with its line number, then ticked and past-due
-# items.
+# Checks a TODO.md; prints each error with its line number, then ticked, answered and
+# past-due items and goals.
 check_todo() {
   checked_file="$1"
   require_managed "$checked_file" "/todo init"
   check_title "$TODO_TITLE"
-  local now_item_count=0 line_number=0 is_after_item=false line text body
-  local ticked_items=() past_due_items=() tagged_items=() unknown_tags=()
+  local line_number=0 is_after_item=false line text goal
+  local ticked_items=() answered_items=() past_due_items=() past_due_goals=()
+  local -A goals=()
+  # The open question or action being read: "<line>: <text>", and its last line so far.
+  local asked_item="" asked_item_last_line=""
+
+  # Lists the question or action just read when its last line holds an answer; reports
+  # it when an answer could not follow it.
+  end_asked_item() {
+    if [[ -z $asked_item ]]; then
+      return
+    elif [[ $asked_item_last_line =~ $ANSWER_PATTERN ]]; then
+      answered_items+=("$asked_item")
+    elif [[ ! $asked_item_last_line =~ $ANSWERABLE_PATTERN ]]; then
+      report_error "${asked_item%%:*}" 'a question or action ends with ".", "?", "!" or a due date: an answer after anything else is not read'
+    fi
+    asked_item=""
+  }
 
   while IFS= read -r line || [[ -n $line ]]; do
     line_number=$((line_number + 1))
@@ -228,123 +168,83 @@ check_todo() {
     case $line in
       "") ;;
       "## "*)
-        enter_section "$line_number" "${line#"## "}" "${TODO_SECTIONS[@]}"
+        end_asked_item
         is_after_item=false
+        if [[ ! $line =~ $GOAL_PATTERN ]]; then
+          report_error "$line_number" 'expected "## <goal>"'
+          continue
+        fi
+        goal=${BASH_REMATCH[1]}
+        if [[ $section == "$UPKEEP" ]]; then
+          report_error "$line_number" "\"$UPKEEP\" comes last: goals go above it"
+        fi
+        section=$goal
+        if [[ -n ${goals[$goal]:-} ]]; then
+          report_error "$line_number" "goal already on line ${goals[$goal]}"
+        fi
+        goals[$goal]=$line_number
+        # Its date, as debrief reads it: wherever its note link stands.
+        ! is_past_due "$line_number" "${goal/ · \[\[*\]\]/}" || past_due_goals+=("$line_number: $goal")
         ;;
       "- [ ] "* | "- [x] "*)
-        [[ -n $section ]] || report_error "$line_number" "item before any section"
+        end_asked_item
+        [[ -n $section ]] || report_error "$line_number" "item before any goal"
         text=${line:6}
         if [[ $line == "- [x] "* ]]; then
           ticked_items+=("$line_number: $text")
         else
           ! is_past_due "$line_number" "$text" || past_due_items+=("$line_number: $text")
-          body=${text#[?!] }
-          [[ ! $body =~ ^\[($TAG)\]\  ]] || tagged_items+=("$line_number:${BASH_REMATCH[1]}")
-        fi
-        if [[ $section == You && $text != "? "* && $text != "! "* ]]; then
-          report_error "$line_number" 'item under You must start with "? " (question) or "! " (action)'
-        fi
-        if [[ $section == Now ]]; then
-          now_item_count=$((now_item_count + 1))
-          ((now_item_count > 1)) && report_error "$line_number" "Now holds one item at most"
+          if [[ $text == "? "* || $text == "! "* ]]; then
+            asked_item="$line_number: $text" asked_item_last_line=$line
+          fi
         fi
         is_after_item=true
         ;;
       "  "*)
         $is_after_item || report_error "$line_number" "indented detail without an item above it"
+        [[ -z ${line//[[:space:]]/} ]] || asked_item_last_line=$line
         ;;
       *)
-        report_error "$line_number" 'expected "## <Section>", "- [ ] <item>", indented detail or a blank line'
+        report_error "$line_number" 'expected "## <goal>", "- [ ] <item>", indented detail or a blank line'
         ;;
     esac
   done <"$checked_file"
+  end_asked_item
 
-  ((${#tagged_items[@]} == 0)) || find_unknown_tags "$checked_file" "${tagged_items[@]}"
   print_list "Ticked, to act on and delete:" "${ticked_items[@]}"
+  print_list "Answered, to act on and delete:" "${answered_items[@]}"
   print_list "Past due:" "${past_due_items[@]}"
-  print_list "Tags naming no deliverable in PROJECTS.md:" "${unknown_tags[@]}"
+  print_list "Goals past due:" "${past_due_goals[@]}"
   finish_check
 }
 
-# Checks a PROJECTS.md; prints each error with its line number, then what needs acting
-# on (dates, projects and their homes in the store).
-check_projects() {
+# Checks the focus list's format; prints each error with its line number. Whether a
+# line names a project is /debrief now's to say: it finds the projects.
+check_focus() {
   checked_file="$1"
-  require_managed "$checked_file" "/todo projects init"
-  check_title "$PROJECTS_TITLE"
-  local store line_number=0 line name project="" tag
-  local -A listed=() deliverables=()
-  local past_due_projects=() without_home=()
-  store=$(dirname "$checked_file")
-
+  if [[ ! -f $checked_file ]]; then
+    echo "$checked_file: no focus list yet. Create it: /todo focus" >&2
+    exit 2
+  fi
+  local line_number=0 line
+  local -A listed=()
   while IFS= read -r line || [[ -n $line ]]; do
     line_number=$((line_number + 1))
-    ((line_number <= 2)) && continue # the marker and the title, checked above
-    name=""
-    [[ ! $line =~ ^[[:space:]]+$ ]] || line=""  # spaces only: a blank line
-    [[ $line == [[:space:]]* ]] || project=""  # deliverables follow their project
-    case $line in
-      "") ;;
-      [[:space:]]*)
-        if [[ -z $project ]]; then
-          report_error "$line_number" "deliverable without its project's line above it"
-        elif [[ ! $line =~ $DELIVERABLE_PATTERN ]]; then
-          report_error "$line_number" 'expected an indented "- <deliverable>: <outcome>"'
-        else
-          tag=${BASH_REMATCH[1]}
-          [[ $section != Done ]] || report_error "$line_number" "a done project has no deliverables: finish them first"
-          if [[ -n ${deliverables[$tag]:-} ]]; then
-            report_error "$line_number" "$tag already listed on line ${deliverables[$tag]}"
-          fi
-          deliverables[$tag]=$line_number
-          if is_past_due "$line_number" "${BASH_REMATCH[2]}" && [[ $section == Active ]]; then
-            past_due_projects+=("$line_number: $project/$tag")
-          fi
-        fi
-        ;;
-      "## "*) enter_section "$line_number" "${line#"## "}" "${PROJECTS_SECTIONS[@]}" ;;
-      "- "*)
-        if [[ -z $section ]]; then
-          report_error "$line_number" "project before any section"
-        elif [[ ! $line =~ ^-\ ($NAME)(:\ (.+))?$ ]]; then
-          report_error "$line_number" 'expected "- <name>" or "- <name>: <goal>"'
-        else
-          name=${BASH_REMATCH[1]}
-          # A paused or done project's date is checked, not listed.
-          if is_past_due "$line_number" "${BASH_REMATCH[3]}" && [[ $section == Active ]]; then
-            past_due_projects+=("$line_number: $line")
-          fi
-        fi
-        ;;
-      *)
-        report_error "$line_number" 'expected "## <Section>", a project, its deliverables or a blank line'
-        ;;
-    esac
-    if [[ -z $name ]]; then
-      # A project line already reported: its deliverables still have their project.
-      [[ $line != "- "* ]] || project="(line $line_number)"
-      continue
-    fi
-    project=$name
-    if [[ -n ${listed[$name]:-} ]]; then
-      report_error "$line_number" "$name already listed on line ${listed[$name]}"
+    line=${line%"${line##*[![:space:]]}"}  # trailing spaces
+    case $line in "" | "#"*) continue ;; esac
+    if [[ ! $line =~ $FOCUS_LINE ]]; then
+      report_error "$line_number" 'expected "<owner>/<name>", a "#" comment or a blank line'
+    elif [[ -n ${listed[$line]:-} ]]; then
+      report_error "$line_number" "$line already listed on line ${listed[$line]}"
     else
-      listed[$name]=$line_number
-      # A done project's home may be gone: only the others need one.
-      if [[ $section != Done && ! -e $store/$name/$NOTEBOOK_MARKER ]] &&
-        ! { [[ -f $store/$name.md ]] && is_project_note "$store/$name.md"; }; then
-        without_home+=("$line_number: $name")
-      fi
+      listed[$line]=$line_number
     fi
   done <"$checked_file"
-
-  print_list "Past due:" "${past_due_projects[@]}"
-  print_list "Neither a notebook nor a #project note in $store:" "${without_home[@]}"
   finish_check
 }
 
 usage() {
-  echo "usage: todo.sh init [--local|file] | check [file] | projects init|check [file]" >&2
+  echo "usage: todo.sh init [--local|file] | check [file] | focus check [file]" >&2
   exit 64
 }
 
@@ -356,21 +256,14 @@ main() {
         managed_file="$(current_notebook "$command" "$managed_file")/TODO.md"
       fi
       if [[ $command == init ]]; then
-        init_file "$managed_file" "$TODO_TITLE" "${TODO_SECTIONS[@]}"
+        init_file "$managed_file"
       else
         check_todo "$managed_file"
       fi
       ;;
-    projects)
-      managed_file=${3:-}
-      [[ ${2:-} == init || ${2:-} == check ]] || usage
-      [[ $managed_file != -* ]] || usage
-      [[ -n $managed_file ]] || managed_file=$(default_projects_path)
-      if [[ $2 == init ]]; then
-        init_file "$managed_file" "$PROJECTS_TITLE" "${PROJECTS_SECTIONS[@]}"
-      else
-        check_projects "$managed_file"
-      fi
+    focus)
+      [[ ${2:-} == check && ${3:-} != -* ]] || usage
+      check_focus "${3:-$FOCUS_FILE}"
       ;;
     *) usage ;;
   esac

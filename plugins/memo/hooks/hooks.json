@@ -1,6 +1,17 @@
 {
-  "description": "Checks the format of a TODO.md or PROJECTS.md managed by /todo after Claude edits it.",
+  "description": "Checks the format of a TODO.md managed by /todo, or of the focus list, after Claude edits it; points Claude to the notebooks a user's message names.",
   "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/name_trigger.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write",

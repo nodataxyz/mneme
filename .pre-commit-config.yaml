@@ -33,22 +33,28 @@ repos:
         entry: tests/home-layouts.sh
         language: system
         pass_filenames: false
-        files: ^(plugins/memex/skills/.*\.sh|tests/home-layouts\.sh)$
+        files: ^(plugins/logbook/skills/.*\.sh|tests/home-layouts\.sh)$
       - id: debrief
         name: tests/debrief.sh
         entry: tests/debrief.sh
         language: system
         pass_filenames: false
-        files: ^(plugins/debrief/skills/debrief/scripts/.*\.py|plugins/memo/skills/todo/.*|tests/debrief\.sh)$
+        files: ^(plugins/memo/skills/debrief/scripts/.*\.py|plugins/memo/skills/todo/.*|tests/debrief\.sh)$
       - id: retro
         name: tests/retro.sh
         entry: tests/retro.sh
         language: system
         pass_filenames: false
-        files: ^(plugins/memex/skills/retro/scripts/.*\.py|tests/retro\.sh)$
+        files: ^(plugins/logbook/skills/retro/scripts/.*\.py|tests/retro\.sh)$
       - id: memo
         name: tests/memo.sh
         entry: tests/memo.sh
         language: system
         pass_filenames: false
         files: ^(plugins/memo/skills/(todo|note)/.*|plugins/memo/hooks/.*|tests/memo\.sh)$
+      - id: sandbox
+        name: tests/sandbox.sh
+        entry: tests/sandbox.sh
+        language: system
+        pass_filenames: false
+        files: ^(\.claude/skills/mneme-sandbox/.*|tests/sandbox\.sh)$

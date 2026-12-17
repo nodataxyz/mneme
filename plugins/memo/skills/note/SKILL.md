@@ -23,18 +23,34 @@ first or use a local `notes/` (`notes.sh init --local`), as `/todo init` does.
 **Reference notes** are the exception: the owner's knowledge base, for the user and
 the agents (what the team must read stays in its own tools, linked from the note). One
 note per thing that has no folder (a client, a research project, a tool, a method), flat
-at the root of the owner's store beside `PROJECTS.md` (`<store>/<name>.md`). The store:
+at the root of the owner's store (`<store>/<name>.md`). The store:
 the folder above `folio --dir`'s notebook, marked by `.folio`; never create a notebook to
 find it. Outside a notebook, or in a local `notes/` (no store), ask the user which
 owner's store (`~/notes/<owner>/notebooks`, or `~/<Host>/<owner>/notebooks`). It says what the thing is, what is known, with dates and sources, and links to
 its tools, documents and related notes. It is lasting, never stale, deleted only with
 the user.
 
-- Its kind as tags on the line after the title, from: `#project` (a project: see
-  `/todo`'s Projects), `#client`, `#research`, `#tool`, `#method`. Tags say what a
-  note is, never its state or dates (`PROJECTS.md` holds those).
+- Its kind as tags on the line after the title, from: `#client`, `#research`,
+  `#tool`, `#method`. Tags say what a note is, never its state or dates (a project's
+  are in its notebook's `TODO.md`).
 - People by first name and role; no contact details of people outside the owner's
   organisation (they stay in email and documents).
+
+Notes hold only what is private and what nothing else can tell: decisions and their
+why, outside facts, intent. What may be public goes to the project's docs (`README.md`,
+`ARCHITECTURE.md`), never into a note. Notes are context, not truth: a fact is checked
+against the code or the system before acting on it, and a note it contradicts is
+corrected.
+
+**Reaching a note.** Nothing loads notes at session start: memo's name trigger points
+Claude to a notebook or a reference note when the user's message names it (its folder
+or file name, or an alias). So:
+- A project notebook's entry is its `index.md`: one line per note, `- [[<slug>]]: when
+  it matters`, `TODO.md` first (`- [[TODO]]: its goals and tasks.`). Every note of
+  the notebook is listed there; a note no other note links to is an orphan.
+- Optional aliases, other names the user may use: an `aliases: <a>, <b>` line among
+  the first lines of a reference note or of a notebook's `index.md`
+  (`aliases: VPN, tailscale`).
 
 ## Format
 
@@ -64,28 +80,32 @@ Related: [[other-note]]
      Otherwise create it from the format above.
   3. Content: what the user asked to capture, from the request and the session.
      Dense and factual; no filler, no next steps beyond the note's open points.
-  4. Link related notes; run `wkref check --root <notebook>` and fix what you
+  4. List it in the notebook's `index.md` (create it if missing: `# Index`, then the
+     `TODO.md` line of **Reaching a note**), one line saying when it matters; link
+     related notes; run `wkref check --root <notebook>` and fix what you
      introduced. Report the note's path.
 - **Reference note** (`reference <name>[: what to capture]`): `<store>/<name>.md`,
-  `<name>` in lowercase kebab-case (as in `PROJECTS.md` for a project), its kind tags
+  `<name>` in lowercase kebab-case, its kind tags
   under the title; content as Write's steps 2-3. Check its links with
   `${CLAUDE_SKILL_DIR}/scripts/notes.sh links <store>/<name>.md` and fix what it
   reports. Report its path.
-  `reference list`: the store's root `*.md` but `PROJECTS.md`, with their kind tags.
+  `reference list`: the store's root `*.md`, with their kind tags.
   Deleting one: as delete, with `--root <store>`.
 - **list**: `${CLAUDE_SKILL_DIR}/scripts/notes.sh list` prints file, created, age in
   days and `stale` (older than 28 days) or `fresh`. Show it as a short table.
 - **check**: `wkref check --root <notebook>` (must pass), `wkref orphans --root
-  <notebook>` (information only), and the stale notes from `list`.
+  <notebook>` (a note missing from `index.md`: list it there, move it to the
+  project's docs if it may be public, or delete it with the user), and the stale
+  notes from `list`.
 - **convert** `<note>`:
   1. Read it. Propose where each lasting part goes in the project's docs:
      `README.md` (overview, quick start), `ARCHITECTURE.md` (design), `CLAUDE.md`
      (what Claude needs every session), `docs/`. Show the edits; wait for approval.
   2. Apply them; committing follows the project's git workflow.
   3. Ask whether to delete the note. Delete only on an explicit yes (see delete).
-- **delete** `<note>`: only after the user's explicit yes in this session:
-  `wkref rm <file> --root <notebook>`. It refuses when other notes link to the
-  note: show `wkref backlinks` and ask how to proceed.
+- **delete** `<note>`: only after the user's explicit yes in this session: its
+  line in `index.md` first, then `wkref rm <file> --root <notebook>`. It refuses
+  when other notes link to the note: show `wkref backlinks` and ask how to proceed.
 
 ## Never
 

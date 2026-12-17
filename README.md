@@ -1,8 +1,7 @@
 # mneme
 
 A Claude Code marketplace for an agent's information system: what happened (log),
-what is known (knowledge), what is authored (open items and notes), and one report
-over all of it (debrief).
+what is authored (goals, tasks and notes), and one report over all of it (debrief).
 
 Design: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
@@ -10,9 +9,9 @@ Design: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 | Plugin | Skills | Use |
 |---|---|---|
-| `memex` | `log`, `knowledge`, `retro` | Memory that writes itself: a session log from transcripts, linked knowledge filed from it, an encrypted backup; `/retro`, a weekly report on what slowed sessions down |
-| `memo` | `todo`, `note` | Each folder's open items in a managed `TODO.md` (`You`, `Now`, `Next`, `Later`, with optional `due` dates) and each owner's project deliverables and deadlines in a `PROJECTS.md`, checked after every edit by a hook; working notes, written only on request, until turned into docs |
-| `debrief` | `debrief` | `/debrief [machine\|<repository>] [period] [detail]`: one read-only report. On the machine, one screen: Projects (computed from the notebook stores), Needs you (pull requests, open knowledge proposals, `You` items), At risk (deadlines, quiet projects, failed CI, Health's problems), Running (live sessions); `detail`, or inside a clone that repository only, gives Done (git, GitHub events, transcripts) instead |
+| `logbook` | `log`, `retro` | The record that writes itself: a session log from transcripts, searched with `/log`, and an encrypted backup; `/retro`, a weekly report on what slowed sessions down and what the week cost at API prices |
+| `memo` | `todo`, `note` | Each project's goals and their tasks in a managed `TODO.md` (a heading per goal, `?` questions and `!` actions for the user, optional `due` dates; `/todo goals` proposes the grouping) and the machine's focus list (your order of projects, across owners, `~/.config/mneme/focus`), checked after every edit by a hook; working notes, written only on request, until turned into docs |
+| | `debrief`, `triage` | `/debrief [machine\|now\|<repository>] [period] [detail]`: one read-only report. On the machine, the overview: Running, Waits on you (what blocks a goal), Changed since you last looked, and At risk when something is wrong; `/debrief now`: the focus list's projects with their goals, then the others active this week. With `detail`, a period or a repository: Done, Running, Waiting on you. `/triage`: what waits on you, one item at a time, answers recorded with `/todo`. |
 
 Each works alone; enable the ones you want.
 
@@ -20,23 +19,22 @@ Each works alone; enable the ones you want.
 
 ```
 claude plugin marketplace add nodataxyz/mneme
-claude plugin install memex@mneme     # memory: log, knowledge, retro, backup
-claude plugin install memo@mneme      # open items and notes
-claude plugin install debrief@mneme   # the report
+claude plugin install logbook@mneme   # the record: log, retro, backup
+claude plugin install memo@mneme      # the work: goals, tasks, notes, the report
 ```
 
 Or in `~/.claude/settings.json`: the marketplace under `extraKnownMarketplaces`
 (`{"source": {"source": "github", "repo": "nodataxyz/mneme"}}`) and the plugins
 under `enabledPlugins` (`"memo@mneme": true`, …).
 
-`memex` writes its log to `~/memex/log` and its state to `~/.cache/memex/`. It expects
+`logbook` writes its log to `~/logbook/log` and its state to `~/.cache/logbook/`. It expects
 clones at `~/<Host>/<owner>/<repo>`, or `~/src/<Host>/<owner>/<repo>` (code and
 notes apart); both layouts give the same scopes and log entries. `retro`
-writes its reports to `~/memex/retro` and needs `uv` (its summary runs polars
+writes its reports to `~/logbook/retro` and needs `uv` (its summary runs polars
 through `uv run --script`) and `gitleaks`.
 
-Backup (optional, needs `age` and `zstd`): set `MEMEX_BACKUP_DIR` (a git clone to
-push encrypted archives to) and `MEMEX_BACKUP_RECIPIENTS` (an age recipients file
+Backup (optional, needs `age` and `zstd`): set `LOGBOOK_BACKUP_DIR` (a git clone to
+push encrypted archives to) and `LOGBOOK_BACKUP_RECIPIENTS` (an age recipients file
 holding public keys only) in the `env` of your Claude Code settings. Design and
 restore: `ARCHITECTURE.md` › Backup.
 
@@ -47,6 +45,13 @@ folder's folio notebook, outside the clones: the owner's store
 or a local `notes/` folder elsewhere. folio's `folio-sync` service syncs the
 stores; `memo` never commits. Do not enable it next to another plugin that ships
 a `todo` skill: both would manage open items.
+
+`memo`'s name trigger (a hook on each of your messages) points Claude to the project
+(notebook, clone) or the note a message names. Optional, in the `env` of your Claude Code settings:
+
+- `MNEME_AGENT_OWNER`: the owner whose store holds the agent's own notes (this
+  machine, its tools), matched in every session; other owners' only in their own
+  clones and notebooks, all of them outside clones.
 
 `debrief` reads GitHub through `gh` when it is logged in. Its Waiting on you
 section needs, in the `env` of your Claude Code settings:
@@ -59,22 +64,23 @@ section needs, in the `env` of your Claude Code settings:
 - `DEBRIEF_GO_REPOSITORIES` (optional): repositories whose every open pull
   request waits for your go.
 
-Its Health section reads what is there (memex's state, `folio`, systemd user
+Its Health section reads what is there (logbook's state, `folio`, systemd user
 units) and says what is not set up.
 
-Tests: `tests/home-layouts.sh`, `tests/debrief.sh`, `tests/retro.sh` and `tests/memo.sh`
-(also run by `pre-commit`).
+Tests: `tests/home-layouts.sh`, `tests/debrief.sh`, `tests/retro.sh`, `tests/memo.sh`
+and `tests/sandbox.sh` (also run by `pre-commit`).
 
 ## Migrate
 
 Once per host, from the clone (details: `ARCHITECTURE.md` › Migration):
 
-- `memo@toolshed` and `debrief@toolshed` moved here: swap them for `memo@mneme`
-  and `debrief@mneme` in one settings change, with the `DEBRIEF_*` variables.
+- `memo@toolshed` and `debrief@toolshed` moved here: swap them for `memo@mneme` in
+  one settings change, with the `DEBRIEF_*` variables.
   `/waiting` is now `/debrief`'s Waiting on you.
-- `migrate/memex-dir.sh`, once the release is on main (it checks) and with no
-  session writing: moves `~/log` and `~/knowledge` under `~/memex`, then the next
-  backup packs them again.
+- `debrief@mneme` is now part of `memo@mneme`: drop it from the settings before
+  updating the marketplace (its skills become `memo:debrief`, `memo:triage`).
+- `memex@mneme` is now `logbook@mneme`, and its knowledge store is retired: run
+  `migrate/logbook-dir.sh` once the release is on main; it says what to do next.
 
 ## Develop
 
@@ -85,3 +91,8 @@ claude --plugin-dir ./plugins/<plugin>
 ```
 
 Check the manifests with `claude plugin validate .`.
+
+To try a change on today's real data without touching it, run `/mneme-sandbox` from a
+session in the clone. It starts Claude with this working tree's plugins on fresh copies
+of the notebooks and logbook's data. What it copies, links and turns off is described in the
+header of `.claude/skills/mneme-sandbox/scripts/sandbox.sh`.

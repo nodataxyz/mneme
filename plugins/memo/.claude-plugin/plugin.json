@@ -1,6 +1,6 @@
 {
   "name": "memo",
-  "description": "Each project's open items in a managed TODO.md, each owner's project deliverables and deadlines in a PROJECTS.md, and fleeting notes, written only on the user's request, kept in the folder's folio notebook (outside every repo; folio's folio-sync service syncs the stores).",
+  "description": "The work: each project's goals and tasks in a managed TODO.md, the focus list and notes, in folio notebooks outside every repo; /debrief, a read-only report over them; /triage, what waits on the user, one item at a time; a hook that points a session to the notebook or note a prompt names.",
   "author": {
     "name": "dixie6502"
   },

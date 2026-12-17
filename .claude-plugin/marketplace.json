@@ -3,22 +3,17 @@
   "owner": {
     "name": "dixie6502"
   },
-  "description": "An agent's information system: memory derived from transcripts (memex), authored open items and notes (memo), and one report over all of it (debrief).",
+  "description": "An agent's information system: the work (memo: goals, tasks, notes, and the report over them) and the record of its sessions (logbook).",
   "plugins": [
     {
-      "name": "memex",
-      "source": "./plugins/memex",
-      "description": "Memory that writes itself: a session log from transcripts, linked knowledge filed from it, a weekly retro report, and an encrypted backup."
+      "name": "logbook",
+      "source": "./plugins/logbook",
+      "description": "The record of dixie's sessions, written by itself from transcripts: a session log, log search, a weekly retro report, and an encrypted backup."
     },
     {
       "name": "memo",
       "source": "./plugins/memo",
-      "description": "Authored notes: each folder's open items in a managed TODO.md, each owner's project deliverables and deadlines, and working notes, kept in folio notebooks outside every repo."
-    },
-    {
-      "name": "debrief",
-      "source": "./plugins/debrief",
-      "description": "One read-only report: the projects and what is at risk on one screen, what runs now, what waits on the user, the health of dixie's own stores, and in detail what was done."
+      "description": "The work: each project's goals and tasks in a managed TODO.md, the focus list and notes, in folio notebooks outside every repo; /debrief, a read-only report over them; /triage, what waits on the user, one item at a time; a hook that points a session to the notebook or note a prompt names."
     }
   ]
 }
