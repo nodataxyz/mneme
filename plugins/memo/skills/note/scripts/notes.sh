@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Set up or list the current folder's fleeting notes: the markdown files of its
-# folio notebook, except TODO.md and item details under todo/.
+# folio notebook, except TODO.md, its item details under todo/ and index.md (the
+# notebook's entry).
 #
 # Usage: notes.sh init [--local]   create the notebook if needed (folio init,
 #                                  in the owner's store, or with --local a notes/
@@ -44,7 +45,7 @@ list_notes() {
   notebook=$(folio --dir) || exit 2
   now=$(date +%s)
   find "$notebook" -mindepth 1 -name '.*' -prune -o -name '_*' -prune -o -path "$notebook/todo" -prune \
-    -o -type f -name '*.md' ! -path "$notebook/TODO.md" -print | while IFS= read -r note; do
+    -o -type f -name '*.md' ! -path "$notebook/TODO.md" ! -path "$notebook/index.md" -print | while IFS= read -r note; do
     created=$(created_date "$note")
     age=$(((now - $(date -d "$created" +%s)) / SECONDS_PER_DAY))
     printf '%s\t%s\t%s\t%s\n' "$note" "$created" "$age" \

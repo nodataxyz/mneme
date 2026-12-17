@@ -204,6 +204,14 @@ check "links: no wkref, said so" contains "wkref is not installed" "$output"
 status=0; "$NOTES_SCRIPT" init --locl >/dev/null 2>&1 || status=$?
 check "notes: a mistyped init option is a usage error" exits 64 "$status"
 rm "$store/ref.md" "$store/alpha/note-a.md"
+# notes.sh list: the notes, not the notebook's entry (index.md) nor its TODO.md.
+mkdir -p "$work/listed/notes" && touch "$work/listed/notes/.notebook" "$work/listed/notes/TODO.md"
+printf '# listed\n\n- [[TODO]]: its tasks.\n' >"$work/listed/notes/index.md"
+printf -- '---\ncreated: 2020-01-01\n---\n# Old\n' >"$work/listed/notes/old.md"
+output=$(cd "$work/listed" && "$NOTES_SCRIPT" list 2>&1) || true
+check "list: a note listed, stale" contains $'old.md\t2020-01-01\t' "$output"
+check "list: index.md not listed" lacks "index.md" "$output"
+check "list: TODO.md not listed" lacks "TODO.md" "$output"
 
 # The hook: the focus list's and TODO.md's errors go back to Claude, other files are
 # ignored.
@@ -237,6 +245,7 @@ mkdir -p "$acme/finn" "$acme/library" "$trigger_home/notes/client/notebooks/secr
   "$trigger_home/src/GitHub/acme/relay-console/.git" "$trigger_home/GitHub/acme/finn/.git" \
   "$trigger_home/src/GitHub/acme/docsrepo/.git" "$trigger_home/src/GitHub/acme/docsrepo/notes"
 touch "$trigger_home/src/GitHub/acme/docsrepo/notes/.notebook"
+printf '# docsrepo\n\naliases: the handbook\n' >"$trigger_home/src/GitHub/acme/docsrepo/notes/index.md"
 mkdir -p "$acme/.git"  # a store is a git clone too, no project's
 mkdir -p "$trigger_home/GitHub/other/app/.git" "$trigger_home/src/GitHub/acme/go-tools/.git" \
   "$trigger_home/notes/client/notebooks/work"
@@ -337,6 +346,9 @@ check "trigger: a short part before a hyphen is no name" exits "" "$output"
 trigger s7 ops "What is left in docsrepo?"
 check "trigger: a clone's local notebook" contains \
   "- docsrepo: acme's project, its notebook ~/src/GitHub/acme/docsrepo/notes" "$output"
+trigger s13 ops "Is the handbook current?"
+check "trigger: an alias in a clone's local notebook" contains \
+  "- the handbook: acme's project, its notebook ~/src/GitHub/acme/docsrepo/notes" "$output"
 trigger s5 ops "finn, library, tailnet, client-x and machine."
 check "trigger: at most three pointers" exits 3 "$(jq -r .hookSpecificOutput.additionalContext <<<"$output" | grep -c '^- ')"
 check "trigger: the JSON Claude Code reads" contains '"hookEventName": "UserPromptSubmit"' "$output"

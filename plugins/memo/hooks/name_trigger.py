@@ -130,15 +130,11 @@ def index_owner(
     for entry in sorted(entry for store in stores for entry in store.iterdir()):
         if (entry / NOTEBOOK_MARKER).exists():
             target = Target(owner, entry.name, notebook=entry)
-            alias_source = entry / INDEX_FILE
         elif entry.suffix == ".md" and entry.is_file():
             target = Target(owner, entry.stem, note=entry)
-            alias_source = entry
         else:
             continue
         names.setdefault(target.name.lower(), target)
-        for alias in read_aliases(alias_source):
-            aliases.setdefault(alias.lower(), target)
     for clone in find_clones(owner):
         target = names.setdefault(clone.name.lower(), Target(owner, clone.name))
         if target.note is None and target.clone is None:
@@ -146,6 +142,10 @@ def index_owner(
             local = clone / LOCAL_NOTEBOOK  # folio's `init --local`, in the repository
             if target.notebook is None and (local / NOTEBOOK_MARKER).exists():
                 target.notebook = local
+    for target in names.values():  # a note's own, or its notebook's index.md
+        source = target.note or (target.notebook and target.notebook / INDEX_FILE)
+        for alias in read_aliases(source) if source else []:
+            aliases.setdefault(alias.lower(), target)
     return names, aliases
 
 
