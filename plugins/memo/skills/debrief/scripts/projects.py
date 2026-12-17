@@ -288,7 +288,8 @@ def read_failed_run(project: Project) -> None:
 def assess_risks(project: Project, today: date) -> list[str]:
     """What is wrong: its goals and items past due, its failed CI."""
     risks = [
-        f"{project.label} › {goal.name}: this goal was due on {goal.due}, still open."
+        f"{name_place(project.label, goal.name)}: this goal was due on {goal.due},"
+        " still open."
         for goal in project.goals
         if goal.due and goal.due < today
     ]

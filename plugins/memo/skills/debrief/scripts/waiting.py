@@ -478,17 +478,17 @@ def pull_request_items(group: Group) -> list[str]:
 def order_items(waiting: Waiting, order: list[str]) -> tuple[list[str], int]:
     """Every item in /triage's order, and how many are questions and actions: those
     first, "<text> · <project>[ › <goal>] · <link>" (questions first, then actions;
-    each, those of a goal first, the projects' in <order> (<owner>/<name>), then the
-    others'), then the pull requests by group ("<text> · your <what it waits for> ·
+    each, the projects' in <order> (<owner>/<name>), then the others'; within a
+    project, its goal's items first), then the pull requests by group ("<text> · your <what it waits for> ·
     <link>")."""
     rank = {name: index for index, name in enumerate(order)}
     todo_items = sorted(  # stable: a project's own order kept
         ((group, item) for group in waiting.todo_files for item in group.items),
         key=lambda pair: (
             not pair[1].text.startswith("?"),
-            not pair[1].goal,
             rank.get(pair[0].project, len(rank)),
             pair[0].project,
+            not pair[1].goal,
         ),
     )
     asked = [

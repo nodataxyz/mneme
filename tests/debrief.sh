@@ -120,8 +120,8 @@ check "overview: dated title" contains "# Debrief, $(hostname), now ($(date +%F)
 # Signed out: the pull requests are not read. Every question, then every action, with
 # its project (and goal: those of a goal first); the rest counted; answered and ticked
 # ones left out.
-check "waits on you: questions then actions, a goal's first, the rest counted" contains \
-  $'# Waits on you\n1. ? Which port? Recommended: 8080. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n2. ? A question in a repository\'s own notebook? · nodataxyz/docsrepo · ~/src/GitHub/nodataxyz/docsrepo/notes/TODO.md\n3. ? A question of no goal. · nodataxyz/goals · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n4. ? A question for the user, folded onto one line. Recommended: yes. · nodataxyz/project · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n5. ! Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n… and 2 more: `/triage`\n'
+check "waits on you: questions then actions, each by project (focus, then the others), a goal's first in one" contains \
+  $'# Waits on you\n1. ? A question in a repository\'s own notebook? · nodataxyz/docsrepo · ~/src/GitHub/nodataxyz/docsrepo/notes/TODO.md\n2. ? Which port? Recommended: 8080. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n3. ? A question of no goal. · nodataxyz/goals · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n4. ? A question for the user, folded onto one line. Recommended: yes. · nodataxyz/project · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n5. ! Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n… and 2 more: `/triage`\n'
 check "waits on you: groups not read, one line" contains $'\n- not read: '
 check "changed: the first look reads a day back" \
   contains "# Changed since you last looked ($(date -d '1 day ago' +%F) "
@@ -381,6 +381,7 @@ cat >"$store/project/TODO.md" <<TODO
 # TODO
 
 - [ ] ! An action only the user can do.
+- [ ] Bump the dependencies.
 
 ## Due soon · [[due-soon]] due $soon
 - [ ] A task for the goal.
@@ -498,6 +499,7 @@ output=$(quiet_gh "$COLLECT" 2>&1) || true  # GitHub read in full: the look reco
 check "changed: a goal's tasks done since the last look" \
   contains "- nodataxyz/project › Due soon: 1 done: A task for the goal."
 check "changed: a goal gone, closed" contains "- nodataxyz/project › Spike (goal closed): 1 done: Try it."
+check "changed: a task of no goal done, on the project's own line" contains "- nodataxyz/project: 1 done: Bump the dependencies."
 check "changed: a goal given a date is not closed" contains "- nodataxyz/project › Polish: 1 done: Drop it."
 check "changed: an answered task is not done" screen_lacks "Answered? Recommended: yes. → yes"
 check "at risk: past-due goal, a sentence" contains "- nodataxyz/project › Past due: this goal was due on 2020-01-01, still open."
@@ -531,10 +533,10 @@ past_due = [i.line for i in items if (due := parse_due(i.title)[1]) and due < to
 goals = [d for g in list_goals(headings) or [] if (d := parse_goal(g)[1]) and d < today]
 print(",".join(map(str, answered)), ",".join(map(str, past_due)), len(goals))' "$(dirname "$COLLECT")" "$1"
 }
-for file in "$store/project/TODO.md" "$store/goals/TODO.md"; do
+for file in "$store/project/TODO.md" "$store/goals/TODO.md" "$docs_repo/notes/TODO.md"; do
   goals_past_due=$(todo_sh_lines 'Goals past due' "$file")
   parity_lines=$(python_lines "$file")
-  check "parity: ${file#"$store/"} read alike by todo.sh and debrief" test "$parity_lines" = \
+  check "parity: ${file#"$HOME/"} read alike by todo.sh and debrief" test "$parity_lines" = \
     "$(todo_sh_lines Answered "$file") $(todo_sh_lines 'Past due' "$file") $(wc -w <<<"${goals_past_due//,/ }")"
   [[ $file == "$store/project/TODO.md" ]] && project_lines=$parity_lines
 done

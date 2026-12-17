@@ -240,7 +240,7 @@ history keeps it. A local `notes/` has neither sync nor history.
 ### todo
 
 A project's work per notebook in `<notebook>/TODO.md`: a list of tasks, and, only
-on the user's word (Claude may offer it once for a long list), **goals** below them: a
+when the user asks, **goals** below them: a
 functionality for the project's user, made of tasks, several open at once in no
 order. Goals are never required; `?` and `!` mark what waits on the user. The
 syntax: `todo`'s `SKILL.md`. Done tasks are deleted; the store's history records
@@ -254,8 +254,8 @@ them.
 - **Goals are proposed, not asked for, and only when wanted**: on the user's word,
   `todo goals` reads the project's `TODO.md` and notes and proposes, in one go, how
   its tasks group into goals; the user corrects it, then it is written. "What's
-  next" is answered only when asked: the first tasks, or with goals one line per
-  goal, then the next task of the goal the user picks.
+  next" is answered only when asked: the first tasks of no goal, then one line per
+  goal, if any, and the next task of what the user picks.
 - **Answers**: the user answers a question or action on its line (` → yes` after its
   final punctuation or due date, on its last line). Answered, it waits for Claude:
   `check` lists it, debrief no longer shows it, and the session that acts on it
@@ -350,10 +350,10 @@ skills/triage/
 | Section | What | Sources |
 |---|---|---|
 | Running | live sessions; on the overview, those waiting on the user first (on a prompt, then done with their turn), the busy last, five at most | `claude agents --json`, the process tree, transcripts |
-| Waits on you | the overview's: the questions and actions (`?`, `!`), questions first, then actions; each, those of a goal first, the projects' in the focus list's order, then the others'; five at most, the rest (pull requests included) counted for `/triage`, which takes them all in this order | Waiting on you's |
+| Waits on you | the overview's: the questions and actions (`?`, `!`): questions first, then actions; each in the focus list's order, then the other projects'; within a project, its goal's items first; five at most, the rest (pull requests included) counted for `/triage`, which takes them all in this order | Waiting on you's |
 | Changed since you last looked | since the last look (a day the first time), recorded only when Changed was read in full (a notebook git cannot read, or the pull requests, not read: not recorded), with each notebook repository's latest commit: the tasks, per goal if any, open at that commit and open nowhere at the latest one (ticked or deleted; a task moved to another goal still open; a commit pulled after the look still counted, whatever its date), a goal whose name is gone said closed; then the pull requests merged in the owners' repositories; five lines, the others named on one more | each project's `TODO.md` in its repository's history (the store's, or the clone's), `gh search prs` |
 | At risk | only what is wrong, of the shown projects (in focus, or active this week): past-due goals and items, a workflow's failed latest run on the default branch; Health's problems; each line `<project › goal, or what>: <one sentence>`, as Changed's, no paths (the detail keeps them); five lines, the rest counted | the projects, `gh run list`, Health's |
-| What now | the focus list's projects, in its order, one line each with its open tasks of no goal, then its goals (open tasks, those on the user, due dates), or saying nothing is open or that its `TODO.md` is in the former format; its lines naming no project; then on one line the projects not in it worked on in 7 days (activity in calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its notebook and no other project's), latest first | the notebook stores, the clones' own notebooks, the focus list, `TODO.md`, git (branches; bots and the stash left out; the stores' history), transcripts |
+| What now | the focus list's projects, in its order, one line each with its open tasks of no goal, then its goals (open tasks, those on the user, due dates), or why its `TODO.md` cannot be shown (none, not managed, not read, the former format) or that nothing is open; its lines naming no project; then on one line the projects not in it worked on in 7 days (activity in calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its notebook and no other project's), latest first | the notebook stores, the clones' own notebooks, the focus list, `TODO.md`, git (branches; bots and the stash left out; the stores' history), transcripts |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
 | Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the questions and actions (`?`, `!`) of the owners' `TODO.md` files, answered ones left out | `gh search prs`, the notebook stores |
 | Health | backup age, `folio check`, `folio-sync`, failed user units | logbook's state, folio, `systemctl --user` |

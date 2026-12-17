@@ -50,10 +50,9 @@ A `TODO.md` is a list of tasks:
 - [ ] ! A storage sub-account restricted to `harvest/`. due 2027-01-15
 ```
 
-Most projects stay so. Only on the user's word (Claude may offer it once when a list
-has grown long) its tasks are grouped into **goals**: a functionality for the
-project's user, made of tasks, several open at once in no order between them. Goals
-come below the tasks of no goal:
+Most projects stay so. Only when the user asks, its tasks are grouped into **goals**:
+a functionality for the project's user, made of tasks, several open at once in no
+order between them. Goals come below the tasks of no goal:
 
 ```markdown
 - [ ] Run the tests on staging.
@@ -98,8 +97,8 @@ come below the tasks of no goal:
 An owner's projects are its notebooks, never listed by hand: every notebook folder of
 its notebook store (a repository, a tool) and the local notebook of its clones
 (`<clone>/notes`, a private repository keeping its notebook itself; a store's notebook
-of the same name wins). A project's goals and deadlines are in its notebook's
-`TODO.md`.
+of the same name wins). A project's tasks, goals and deadlines are in its
+notebook's `TODO.md`.
 
 The **focus list** is the machine's, across owners: the projects the user focuses on,
 in their order, in `~/.config/mneme/focus` (local, never synced). `/debrief now` shows
@@ -122,10 +121,10 @@ acme/website
 
 - **Init:** `todo.sh init [--local|file]`. Refuses an existing file. It holds the
   marker and the title, no task and no goal.
-- **Goals** (only on the user's word; Claude may offer it once when a list has grown
-  long, never more): group the project's tasks into goals, in one proposal, no
-  questionnaire:
-  1. Read `TODO.md` (any format) and, briefly, the project's notes and `README.md`.
+- **Goals** (only when the user asks; never suggested): group the project's tasks into
+  goals, in one proposal, no questionnaire:
+  1. Read the managed `TODO.md` (an unmanaged one or the former format: `convert`
+     first) and, briefly, the project's notes and `README.md`.
   2. Propose the goals, a few at most: each named by what its user gets, with the
      tasks it gathers (their wording kept), and the rest above them, serving no goal.
      Show the full resulting file.
@@ -139,11 +138,11 @@ acme/website
   source file in a repo is left for the user to remove.
 - **What's next** (only when asked, never at session start): first the answered and
   ticked items `check` lists, to act on (answers recorded elsewhere wait there); then
-  with no goal, the first tasks (what waits on the user first) and how many more;
-  with goals, the tasks of no goal as a count, then one line per goal (its open
-  tasks, what waits on the user, its due date) with its next task under it, and ask
-  which goal. Once the user picks one, read that goal's note and its next task's
-  detail, nothing more. Nothing open: say so.
+  the first tasks of no goal (what waits on the user first) and how many more; then,
+  if there are goals, one line per goal (its open tasks, what waits on the user, its
+  due date) with its next task under it, and ask which to take: the tasks of no goal
+  or a goal. Once the user picks a goal, read its note and its next task's detail,
+  nothing more. Nothing open: say so.
 - **Add:** when work leaves something open, add it under its goal (a new goal only
   with the user), else with the tasks of no goal (at the top, above the first goal),
   before moving on. An unanswered question is

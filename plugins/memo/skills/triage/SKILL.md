@@ -21,9 +21,8 @@ ${CLAUDE_SKILL_DIR}/../debrief/scripts/collect.py needs-you
 ```
 
 It prints `# Needs you`, then every item numbered as `/debrief`'s overview numbers
-them: first the questions and actions, `<text> · <owner>/<name>[ › <goal>] · <link>`
-(questions first, then actions; each, those of a goal first), then the pull requests
-(`<text> · your <review|merge|go> · <link>`); and maybe a last line naming
+them: the questions and actions, `<text> · <owner>/<name>[ › <goal>] · <link>`, then
+the pull requests (`<text> · your <review|merge|go> · <link>`); and maybe a last line naming
 what was not read. Exit 1 (inside a clone): relay the message and stop. `Nothing
 waits on you.`: say so and stop. Otherwise say how many items there are, and start at
 the first (or at the number given).
