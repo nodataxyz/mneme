@@ -517,6 +517,33 @@ check "at risk: a project neither in focus nor active stays out of sight" screen
 check "at risk: a goal due soon is not yet wrong" screen_lacks "Due soon: past due"
 output=$(quiet_gh "$COLLECT" 2>&1) || true
 check "changed: nothing done twice" screen_lacks "done: A task for the goal"
+# memo's todo.sh and debrief's Python reader read the format alike: the same items
+# answered and past due, by line, on a file with goals, answers and due dates.
+# Prints the lines of a todo.sh check list ("Answered" or "Past due") for a file.
+todo_sh_lines() {
+  "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" check "$2" 2>/dev/null |
+    sed -n "/^$1/,/^[^ ]/p" | grep -o '^  [0-9]*' | tr -d ' ' | paste -sd, || true
+}
+# Prints debrief's answered and past-due items' lines for a file, "<answered> <past due>".
+python_lines() {
+  python3 -I -c '
+import sys
+from datetime import date
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from waiting import parse_due, read_todo
+items = read_todo(Path(sys.argv[2]))[1]
+answered = [i.line for i in items if i.is_answered()]
+past_due = [i.line for i in items if (due := parse_due(i.title)[1]) and due < date.today()]
+print(",".join(map(str, answered)), ",".join(map(str, past_due)))' "$(dirname "$COLLECT")" "$1"
+}
+for file in "$store/project/TODO.md" "$store/goals/TODO.md"; do
+  check "parity: ${file#"$store/"} read alike by todo.sh and debrief" test \
+    "$(python_lines "$file")" = "$(todo_sh_lines Answered "$file") $(todo_sh_lines 'Past due' "$file")"
+done
+parity_lines=$(python_lines "$store/project/TODO.md")
+check "parity: the fixture has an answered and a past-due item" \
+  test -n "${parity_lines% *}" -a -n "${parity_lines#* }"
 # A recorded commit gone (a rebase): read from the last commit before the look.
 printf '{"time": "%s", "commits": {"%s": "%s"}}\n' "$(date -d '1 day ago' -Iseconds)" \
   "$store" "$(printf '%040d' 0)" >"$HOME/.cache/mneme/last-looked"
