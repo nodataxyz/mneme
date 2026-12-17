@@ -42,24 +42,11 @@ make_clone() {
   git -C "$1" commit -q --allow-empty -m init
 }
 
-scope() { "$SCRIPTS/knowledge/scripts/knowledge.sh" scope "$1"; }
 # shellcheck source=../plugins/memex/skills/log/scripts/common.sh
 home_key() { (source "$SCRIPTS/log/scripts/common.sh" && home_key "$1"); }
 
 make_clone "$HOME/GitHub/beside/repo"
 make_clone "$HOME/src/GitHub/byrole/repo"
-mkdir -p "$HOME/scratch/topic" "$HOME/src/GitHub/norepo/empty"
-
-expect "scope beside the code" "$(scope "$HOME/GitHub/beside/repo/deep")" beside
-expect "scope by role" "$(scope "$HOME/src/GitHub/byrole/repo/deep")" byrole
-expect "scope of a path from ~ written before the move" "$(scope "$HOME/GitHub/byrole/repo")" byrole
-expect "scope of an owner without a clone" "$(scope "$HOME/src/GitHub/norepo/empty")" global
-expect "scope of ~/src" "$(scope "$HOME/src/GitHub")" global
-expect "scope of scratch" "$(scope "$HOME/scratch/topic")" global
-make_clone "$HOME/tmp/topic/repo"
-expect "scope of a test run's clone" "$(scope "$HOME/tmp/topic/repo")" global
-rm -rf "$HOME/tmp"  # no clone of the commit lists below
-expect "scope of home" "$(scope "$HOME")" global
 
 expect "key beside the code" "$(home_key "$HOME/GitHub/beside/repo/deep")" GitHub/beside/repo
 expect "key by role" "$(home_key "$HOME/src/GitHub/byrole/repo/deep")" GitHub/byrole/repo

@@ -11,8 +11,8 @@ also matches the names it starts before a hyphen ("relay": relay-console; at lea
 MIN_PREFIX letters), after the names it matches whole.
 
 - Organisations stay apart: in a session inside an owner's folder
-  (~/[src/]<host>/<owner>/, where it has a clone, as memex's scope_of reads it, or
-  its store, or under ~/src), only that owner's store is matched, plus the agent's
+  (~/[src/]<host>/<owner>/, where it has a clone or its store, or under ~/src),
+  only that owner's store is matched, plus the agent's
   own (MNEME_AGENT_OWNER, Claude Code's `env` settings); elsewhere (~/ops, home,
   ~/scratch, ~/tmp) every store is.
 - A path's part (plugins/memo/hooks, tests/memo.sh) is no name; a slug's is
@@ -52,7 +52,7 @@ SESSION_ID = re.compile(r"^[A-Za-z0-9_-]+$")  # used as a file name
 SEEN_KEPT_SECONDS = 7 * 24 * 3600  # a session's record outlives it by a week
 # Clone roots, deepest first: ~/src/<host>/<owner>/<repo>, ~/<host>/<owner>/<repo>.
 CLONE_ROOTS = (Path.home() / "src", Path.home())
-# Home folders whose clones are no owner's (memex's knowledge.sh scope_of).
+# Home folders whose clones are no owner's: scratch topics, test runs.
 NOT_HOSTS = ("scratch", "tmp")
 
 
@@ -153,9 +153,8 @@ def locate_session(
     cwd: Path, stores: dict[str, list[Path]]
 ) -> tuple[str | None, str | None]:
     """The owner and project of a session's folder, (None, None) outside them."""
-    # ~/[src/]<host>/<owner>[/<project>] is the owner's where it has a clone (memex's
-    # knowledge.sh scope_of), and where its store is or under ~/src (a repository
-    # not cloned yet). Unresolved first: a sandbox's ~/src links outside its HOME.
+    # The owner's folder: the module's rule. Unresolved first: a sandbox's ~/src
+    # links outside its HOME.
     home = Path.home()
     for folder, base in (
         (Path(os.path.abspath(cwd)), home),

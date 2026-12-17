@@ -8,7 +8,7 @@ REPO_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
 readonly COLLECT="$REPO_DIR/plugins/debrief/skills/debrief/scripts/collect.py"
 
 # Run as a git hook (pre-commit), git exports the outer repository's GIT_DIR and
-# GIT_INDEX_FILE: the knowledge fixture would read its index and commit into it.
+# GIT_INDEX_FILE: the fixtures' repositories would read its index and commit into it.
 # shellcheck disable=SC2046 # one variable name per word
 unset $(git rev-parse --local-env-vars) GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL \
   GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE
@@ -74,26 +74,10 @@ cat >"$store/unmanaged/TODO.md" <<'TODO'
 - [ ] ! An item of an unmanaged file.
 TODO
 
-# Health fixtures: a memex log with a 3-day-old backup, a knowledge store holding one
-# stashed write, and dream proposals open in two layers and failed in one.
-mkdir -p "$HOME/memex/log" "$HOME/.cache/memex/log" "$HOME/memex/knowledge/.dream"
+# Health fixtures: a memex log with a 3-day-old backup.
+mkdir -p "$HOME/memex/log" "$HOME/.cache/memex/log"
 touch "$HOME/memex/log/entries.jsonl"
 touch -d '3 days ago' "$HOME/.cache/memex/log/last-backup"
-cat >"$HOME/memex/knowledge/.dream/proposals.json" <<'JSON'
-{"proposals": [
-  {"layer": "global", "status": "open"},
-  {"layer": "nodataxyz", "status": "open"},
-  {"layer": "nodataxyz", "status": "failed"},
-  {"layer": "nodataxyz", "status": "applied"},
-  {"layer": "global", "status": "approved", "updated": "2026-01-01"},
-  {"layer": "global", "status": "approved", "updated": "2999-01-01"}
-]}
-JSON
-git -C "$HOME/memex/knowledge" init -q
-git -C "$HOME/memex/knowledge" add .dream
-git -C "$HOME/memex/knowledge" commit -q -m scaffold
-echo edit >"$HOME/memex/knowledge/.dream/proposals.json"
-git -C "$HOME/memex/knowledge" stash -q
 
 failures=0
 # Check <condition-command...> holds; print ok or FAIL with <description>.
@@ -135,10 +119,10 @@ check "overview: its sections, in order" \
   test "$(sections)" = $'# Debrief\n# Running\n# Waits on you\n# Changed since you last looked\n# At risk'
 check "overview: dated title" contains "# Debrief, $(hostname), now ($(date +%F) "
 # Signed out: the pull requests are not read. What blocks a goal, questions first,
-# with its project and goal; the rest (proposals, upkeep and former-format items)
+# with its project and goal; the rest (upkeep and former-format items)
 # counted; answered and ticked ones left out.
 check "waits on you: what blocks a goal, questions first, the rest counted" contains \
-  $'# Waits on you\n1. ? Which port? Recommended: 8080. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n2. ! Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n… and 6 more: `/triage`\n'
+  $'# Waits on you\n1. ? Which port? Recommended: 8080. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n2. ! Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n… and 5 more: `/triage`\n'
 check "waits on you: groups not read, one line" contains $'\n- not read: '
 check "changed: the first look reads a day back" \
   contains "# Changed since you last looked ($(date -d '1 day ago' +%F) "
@@ -152,9 +136,9 @@ output=$(signed_out "$COLLECT" 2>&1) || true
 check "changed: since the last look" contains "# Changed since you last looked ($(date +%F) "
 output=$(signed_out "$COLLECT" needs-you 2>&1) && code=0 || code=$?
 check "needs-you: exit 0, every item, numbered as on the overview" test "$code" -eq 0 -a \
-  "$(sections)" = "# Needs you" -a "$(grep -c '^[0-9]*\. ' <<<"$output")" -eq 8
-check "needs-you: what blocks a goal first, then the proposals, then the other questions and actions" \
-  contains $'2. ! Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n3. Knowledge proposals: 2 open (global 1, nodataxyz 1) · `/knowledge dream [owner]`\n4. ? A question in a repository\'s own notebook? · ~/src/GitHub/nodataxyz/docsrepo/notes/TODO.md\n5. ? An upkeep question. · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n6. ? A question for the user, folded'
+  "$(sections)" = "# Needs you" -a "$(grep -c '^[0-9]*\. ' <<<"$output")" -eq 7
+check "needs-you: what blocks a goal first, then the other questions and actions" \
+  contains $'2. ! Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n3. ? A question in a repository\'s own notebook? · ~/src/GitHub/nodataxyz/docsrepo/notes/TODO.md\n4. ? An upkeep question. · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n5. ? A question for the user, folded'
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "at risk: health's problems, a sentence each, where to look left to the detail" \
   contains "- backup: last success 3 d ago."
@@ -192,13 +176,13 @@ todo_files = [
     todo("o/other", ("? Other question", "Goal B"), ("? Upkeep question", "")),
     todo("o/first", *((f"? Question {n}", "Goal A") for n in range(1, 6))),
 ]
-waiting = Waiting(pull_requests=pull_requests, todo_files=todo_files, proposals="1 open (global 1)")
+waiting = Waiting(pull_requests=pull_requests, todo_files=todo_files)
 lines = render_waits_on_you(waiting, ["o/first"])
 assert lines[1:] == [
     "1. ? Question 1 · o/first › Goal A · p", "2. ? Question 2 · o/first › Goal A · p",
     "3. ? Question 3 · o/first › Goal A · p", "4. ? Question 4 · o/first › Goal A · p",
     "5. ? Question 5 · o/first › Goal A · p",
-    "… and 6 more: `/triage`",
+    "… and 5 more: `/triage`",
 ], lines
 every = render_needs_you(waiting, ["o/first"])  # collect.py needs-you
 assert every[1:6] == lines[1:6] and every[6:] == [
@@ -206,8 +190,7 @@ assert every[1:6] == lines[1:6] and every[6:] == [
     "7. o/a#1 Fix · your review · u1",
     "8. o/b: 2 Dependabot pull requests (#2, #4) · your review · https://github.com/o/b/pulls/app%2Fdependabot",
     "9. o/c#3 Doc · your review · u3",
-    "10. Knowledge proposals: 1 open (global 1) · `/knowledge dream [owner]`",
-    "11. ? Upkeep question · p",
+    "10. ? Upkeep question · p",
 ], every
 nothing_blocks = Waiting(pull_requests=pull_requests)
 assert render_waits_on_you(nothing_blocks, [])[1:] == ["Nothing blocks a goal.", "… and 3 more: `/triage`"]
@@ -253,12 +236,6 @@ check "signed in: every pull request group read" pull_requests_read
 
 # Health
 check "stale backup" contains "- backup: last success 3 d ago, see ~/.cache/memex/log/run.log"
-check "stashed knowledge write" \
-  contains "- knowledge writes: 1 failed or interrupted, in \`git -C ~/memex/knowledge stash list\`"
-check "proposals: Health has the stuck and failed, one line each" contains \
-  $'- knowledge proposals: 1 approved before today, not applied: the next sweep applies them\n- knowledge proposals: 1 failed to apply: `/knowledge dream [owner]`'
-check "proposals: the open wait on you, the last group" contains \
-  $'## Knowledge proposals, waiting for your decision\n- 2 open (global 1, nodataxyz 1): `/knowledge dream [owner]`\n# Health'
 for name in notebooks folio-sync "user services"; do
   check "$name checked and read" grep -q "^- $name: " <<<"$output"
   check "$name neither not set up nor not read" lacks "- $name: not "
@@ -274,7 +251,6 @@ git init -q "$HOME/src/GitHub/dixie6502/local"
 output=$("$COLLECT" project 2>&1) && code=0 || code=$?
 check "repository by name: exit 0" test "$code" -eq 0
 check "repository: three sections, no Health" test "$(sections)" = $'# Debrief\n# Done\n# Running\n# Waiting on you'
-check "repository: no knowledge proposals, the machine's" lacks "## Knowledge proposals"
 check "repository: Done covers the clone only" contains "# Done, $clone, "
 check "repository: titled with its folder and the day" contains "# Debrief, ~/GitHub/nodataxyz/project, $(date +%F)"
 check "repository: its own notebook's items" \
@@ -363,14 +339,14 @@ output=$(DEBRIEF_USER_LOGIN='' signed_out "$COLLECT" detail 2>&1) || true
 check "no user login: said in its group" \
   contains $'## Review requested from you\n- not set up: DEBRIEF_USER_LOGIN is not set'
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
-check "no owners: the section says so, the open proposals still wait" \
-  contains $'# Waiting on you\n- not set up: DEBRIEF_OWNERS is not set\n## Knowledge proposals, waiting for your decision\n- 2 open (global 1, nodataxyz 1)'
+check "no owners: the section says so" \
+  contains $'# Waiting on you\n- not set up: DEBRIEF_OWNERS is not set\n# Health'
 output=$(DEBRIEF_OWNERS='' MEMEX_BACKUP_DIR='' signed_out "$COLLECT" detail 2>&1) || true
 check "no backup setting: not set up" \
   contains "- backup: not set up: no MEMEX_BACKUP_DIR, memex's stores and auto memory exist only on this host"
-rm -r "$HOME/memex/log" "$HOME/memex/knowledge"
+rm -r "$HOME/memex/log"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
-check "memex absent: not set up, not a failure" contains $'- backup: not set up: no memex log on this host\n- knowledge writes: not set up: no ~/memex/knowledge store\n- knowledge proposals: not set up: no ~/memex/knowledge store'
+check "memex absent: not set up, not a failure" contains "- backup: not set up: no memex log on this host"
 check "memex layout ok" contains "- memex layout: ok"
 mkdir -p "$HOME/log" && touch "$HOME/log/entries.jsonl"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
@@ -384,7 +360,7 @@ check "old log written after the move: restart the Claude processes, not migrate
 rm -r "$HOME/log" "$HOME/memex/log"
 mkdir -p "$HOME/memex/.git"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
-check "memex as the knowledge store (recall layout): a problem" \
+check "memex as a git repository (recall layout): a problem" \
   contains "- memex layout: ~/memex/.git in an older layout"
 rm -r "$HOME/memex/.git"
 output=$(PATH=/usr/bin:/bin signed_out python3 "$COLLECT" detail 2>&1) && code=0 || code=$?

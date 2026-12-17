@@ -4,13 +4,9 @@ Checks, read-only, one line each: `ok`, the problem, `not set up` (the store or
 tool is absent from this host, or unconfigured: memo and memex each work
 without the other, and the backup is optional) or `not read` (a failure):
   - memex layout: memex's stores in an older layout, where memex writes nothing;
-    then, of the checks below, those whose store is missing are left out (they
-    would only say `not set up` until the migration);
+    then the backup check is left out while the log is missing (it would only
+    say `not set up` until the migration);
   - backup: memex's last pushed backup, stale past BACKUP_MAX_AGE_DAYS;
-  - knowledge writes: changes the writers moved to `git stash` in ~/memex/knowledge
-    (a failed gate, no answer from the model, an interrupted run);
-  - knowledge proposals: dream proposals approved and not applied yet, or failed
-    (the open ones wait on the user: Waiting on you, describe_open_proposals);
   - notebooks: `folio check` (notebooks gone astray, stores that do not sync);
   - folio-sync: the systemd user unit that syncs the notebook stores;
   - user services: other systemd user units that failed.
@@ -18,22 +14,17 @@ Infrastructure health is not checked here. On the overview, its problems join At
 risk (health_problems).
 """
 
-import json
 import os
 import re
 import shutil
 import subprocess
 import time
-from collections import Counter
 from pathlib import Path
 
 from repositories import shorten_home
 
-# memex's paths, owned by its log/scripts/common.sh and knowledge/scripts/dream.sh.
+# memex's paths, owned by its log/scripts/common.sh.
 LOG_ENTRIES = Path.home() / "memex/log/entries.jsonl"
-KNOWLEDGE = "~/memex/knowledge"
-KNOWLEDGE_DIR = Path(KNOWLEDGE).expanduser()
-DREAM_PROPOSALS = KNOWLEDGE_DIR / ".dream/proposals.json"
 MEMEX_STATE = "~/.cache/memex/log"
 # memex's stores in an older layout, in the order of the guard in memex's
 # log/scripts/common.sh, which refuses to write while one is there.
@@ -79,72 +70,6 @@ def check_backup() -> list[str]:
     if age_days >= BACKUP_MAX_AGE_DAYS:
         return [f"last success {age_days} d ago, see {RUN_LOG}"]
     return [f"ok, last success {age_days} d ago"]
-
-
-def check_knowledge_writes() -> list[str]:
-    """Writes the knowledge writers kept aside in git stash."""
-    is_read, output, why = run_command(
-        ["git", "-C", str(KNOWLEDGE_DIR), "stash", "list"]
-    )
-    if not is_read:
-        return [f"not read: {why}"]
-    count = len(output.splitlines())
-    if count:
-        return [f"{count} failed or interrupted, in `git -C {KNOWLEDGE} stash list`"]
-    return ["ok"]
-
-
-DREAM_COMMAND = "`/knowledge dream [owner]`"  # the user's decision
-
-
-def read_proposals() -> tuple[list[dict], str]:
-    """The dream proposals, and why they could not be read ("" when they could)."""
-    if not DREAM_PROPOSALS.exists():
-        return [], ""
-    try:
-        proposals = json.loads(DREAM_PROPOSALS.read_text()).get("proposals", [])
-    except (OSError, ValueError, AttributeError) as error:
-        return [], str(error)
-    return [p for p in proposals if isinstance(p, dict)], ""
-
-
-def describe_open_proposals() -> str:
-    """The open dream proposals, as "<n> open (<layer> <n>, …)"; "" when none."""
-    proposals, _ = read_proposals()  # a read failure is Health's to report
-    open_by_layer = Counter(
-        str(p.get("layer") or "no layer")
-        for p in proposals
-        if p.get("status") == "open"
-    )
-    if not open_by_layer:
-        return ""
-    layers = ", ".join(
-        f"{layer} {count}" for layer, count in sorted(open_by_layer.items())
-    )
-    return f"{open_by_layer.total()} open ({layers})"
-
-
-def check_knowledge_proposals() -> list[str]:
-    """Dream proposals approved and not applied, or failed to apply: one line each."""
-    proposals, error = read_proposals()
-    if error:
-        return [f"not read: {error}"]
-    # Approved before today: an apply cut short, which the next sweep finishes.
-    today = time.strftime("%Y-%m-%d")
-    stuck = sum(
-        1
-        for proposal in proposals
-        if proposal.get("status") == "approved" and proposal.get("updated", "") < today
-    )
-    failed = sum(1 for proposal in proposals if proposal.get("status") == "failed")
-    lines = []
-    if stuck:
-        lines.append(
-            f"{stuck} approved before today, not applied: the next sweep applies them"
-        )
-    if failed:
-        lines.append(f"{failed} failed to apply: {DREAM_COMMAND}")
-    return lines or ["ok"]
 
 
 def check_notebooks() -> list[str]:
@@ -206,26 +131,15 @@ def check_memex_layout() -> list[str]:
 def read_health() -> list[tuple[str, str]]:
     """Every check's findings: (check, state), one per finding."""
     # Why the store or tool a check needs is absent; None when it is there.
-    no_knowledge = (
-        None if (KNOWLEDGE_DIR / ".git").is_dir() else f"no {KNOWLEDGE} store"
-    )
     no_folio = None if shutil.which("folio") else "folio is not installed"
     no_systemd = None if shutil.which("systemctl") else "no systemctl on this host"
     layout = check_memex_layout()
-    memex_checks = [
-        (
-            "backup",
-            check_backup,
-            None if LOG_ENTRIES.exists() else "no memex log on this host",
-        ),
-        ("knowledge writes", check_knowledge_writes, no_knowledge),
-        ("knowledge proposals", check_knowledge_proposals, no_knowledge),
-    ]
-    if layout != ["ok"]:  # a store not moved yet: its checks wait for the migration
-        memex_checks = [check for check in memex_checks if check[2] is None]
+    no_log = None if LOG_ENTRIES.exists() else "no memex log on this host"
+    # A log not moved yet: its backup check waits for the migration.
+    is_backup_checked = layout == ["ok"] or no_log is None
     checks = [
         ("memex layout", lambda: layout, None),
-        *memex_checks,
+        *([("backup", check_backup, no_log)] if is_backup_checked else []),
         ("notebooks", check_notebooks, no_folio),
         ("folio-sync", check_folio_sync, no_folio or no_systemd),
         ("user services", check_user_services, no_systemd),

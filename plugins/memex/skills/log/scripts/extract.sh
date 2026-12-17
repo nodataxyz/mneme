@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Print a JSON digest of lines FROM..TO of a Claude Code transcript: the
 # user's prompts (typed ones, see ARCHITECTURE.md, Typed prompts, and a `claude -p`
-# run's), the tasks another session relayed, dixie's replies, the commits, issues and memory notes that an
-# entry may link, and the facts the user asked knowledge to remember. Deterministic;
-# the model only summarises it.
+# run's), the tasks another session relayed, dixie's replies, and the commits, issues
+# and memory notes that an entry may link. Deterministic; the model only summarises it.
 # Usage: extract.sh <transcript.jsonl> <from_line> <to_line>
 set -euo pipefail
 
@@ -59,13 +58,7 @@ messages_json=$(transcript_part | jq -R -s --argjson max "$MAX_TEXT_CHARS" \
       memory: ([$records[] | select(.type == "assistant") | .message.content[]?
         | select(.type == "tool_use" and (.name == "Write" or .name == "Edit"))
         | .input.file_path // empty | select(test("/\\.claude/projects/[^/]+/memory/"))
-        | split("/") | last | rtrimstr(".md")] | unique),
-      remember: [$records[]
-        | select(is_prompt and .promptSource != "sdk")
-        | prompt_text
-        | select(test("<command-name>/((recall:)?memex|(memex:)?knowledge)</command-name>"))
-        | capture("<command-args>\\s*remember\\s+(?<text>[\\s\\S]*?)\\s*</command-args>")
-        | .text | gsub("\\s+"; " ")]
+        | split("/") | last | rtrimstr(".md")] | unique)
     }')
 
 start=$(jq -r '.start // empty' <<<"$messages_json")

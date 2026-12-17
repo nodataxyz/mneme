@@ -1,8 +1,7 @@
 # mneme
 
 A Claude Code marketplace for an agent's information system: what happened (log),
-what is known (knowledge), what is authored (open items and notes), and one report
-over all of it (debrief).
+what is authored (goals, tasks and notes), and one report over all of it (debrief).
 
 Design: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
@@ -10,7 +9,7 @@ Design: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 | Plugin | Skills | Use |
 |---|---|---|
-| `memex` | `log`, `knowledge`, `retro` | Memory that writes itself: a session log from transcripts, linked knowledge filed from it, an encrypted backup; `/retro`, a weekly report on what slowed sessions down and what the week cost at API prices |
+| `memex` | `log`, `retro` | Memory that writes itself: a session log from transcripts, searched with `/log`, and an encrypted backup; `/retro`, a weekly report on what slowed sessions down and what the week cost at API prices |
 | `memo` | `todo`, `note` | Each project's goals and their tasks in a managed `TODO.md` (a heading per goal, `?` questions and `!` actions for the user, optional `due` dates; `/todo goals` proposes the grouping) and the machine's focus list (your order of projects, across owners, `~/.config/mneme/focus`), checked after every edit by a hook; working notes, written only on request, until turned into docs |
 | `debrief` | `debrief`, `triage` | `/debrief [machine\|now\|<repository>] [period] [detail]`: one read-only report. On the machine, the overview: Running, Waits on you (what blocks a goal), Changed since you last looked, and At risk when something is wrong; `/debrief now`: the focus list's projects with their goals, then the others active this week. With `detail`, a period or a repository: Done, Running, Waiting on you. `/triage`: what waits on you, one item at a time, answers recorded with `/todo`. |
 
@@ -20,7 +19,7 @@ Each works alone; enable the ones you want.
 
 ```
 claude plugin marketplace add nodataxyz/mneme
-claude plugin install memex@mneme     # memory: log, knowledge, retro, backup
+claude plugin install memex@mneme     # memory: log, retro, backup
 claude plugin install memo@mneme      # open items and notes
 claude plugin install debrief@mneme   # the report
 ```
@@ -82,6 +81,9 @@ Once per host, from the clone (details: `ARCHITECTURE.md` › Migration):
 - `migrate/memex-dir.sh`, once the release is on main (it checks) and with no
   session writing: moves `~/log` and `~/knowledge` under `~/memex`, then the next
   backup packs them again.
+- memex's knowledge is retired: nothing writes or reads `~/memex/knowledge` any
+  more. Its entries are sorted once into the owners' notes; the folder stays in the
+  backups.
 
 ## Develop
 

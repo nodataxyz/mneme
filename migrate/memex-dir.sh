@@ -65,19 +65,6 @@ for store in "$BASE/log" "$BASE/knowledge"; do
 done
 echo "migrate: the next backup packs the moved stores under their new paths"
 
-# The store's rules name its path; refresh them, committed, since the next
-# writer stashes any uncommitted change as an interrupted run.
-STORE_RULES="$REPO/plugins/memex/skills/knowledge/store/CLAUDE.md"
-readonly STORE_RULES KNOWLEDGE="$BASE/knowledge"
-if [[ -d $KNOWLEDGE/.git ]]; then
-  cp "$STORE_RULES" "$KNOWLEDGE/CLAUDE.md"
-  git -C "$KNOWLEDGE" add CLAUDE.md
-  if ! git -C "$KNOWLEDGE" diff --cached --quiet -- CLAUDE.md; then
-    git -C "$KNOWLEDGE" commit -q -m "Move the store to ~/memex/knowledge"
-    echo "migrate: $KNOWLEDGE/CLAUDE.md refreshed"
-  fi
-fi
-
 cat <<'EOF'
 migrate: done. Order on a host, once the release is on main: stop every Claude
 session, run this script, update the plugin (claude plugin marketplace update
