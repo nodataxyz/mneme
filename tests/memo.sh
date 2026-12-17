@@ -49,7 +49,7 @@ cat >"$work/TODO.md" <<'TODO'
 - [ ] Not a deadline either: the report due 2020-01-01 was late.
 - [x] Done, its date gone by. due 2020-01-03.
 
-## Upkeep
+## Other work
 - [ ] A month counts from its first day. due 2020-01
 TODO
 run_todo check "$work/TODO.md"
@@ -69,23 +69,24 @@ check "todo: a goal's date before its note link" contains $'Goals past due:\n  4
 cat >"$work/TODO.md" <<'TODO'
 <!-- managed by /todo -->
 # TODO
-- [ ] Before any goal.
+- [ ] A task of no goal.
 
-## Upkeep
-- [ ] Upkeep first.
+## A goal
+- [ ] Its task.
 
-## A goal below Upkeep
-## A goal below Upkeep
+## A goal
   indented detail after a heading
 Plain text.
 TODO
 run_todo check "$work/TODO.md"
 check "todo: errors exit 1" exits 1 "$status"
-check "todo: an item before any goal" contains ":3: item before any goal" "$output"
-check "todo: Upkeep comes last" contains ':8: "Upkeep" comes last' "$output"
-check "todo: a goal twice" contains ":9: goal already on line 8" "$output"
-check "todo: detail without an item" contains ":10: indented detail without an item above it" "$output"
-check "todo: plain text" contains ':11: expected "## <goal>"' "$output"
+check "todo: a task of no goal, above the goals, is no error" lacks ":3:" "$output"
+check "todo: a goal twice" contains ":8: goal already on line 5" "$output"
+check "todo: detail without an item" contains ":9: indented detail without an item above it" "$output"
+check "todo: plain text" contains ':10: expected "## <goal>"' "$output"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '- [ ] One task.' '- [ ] ? A question?' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "todo: a list with no goal passes" exits 0 "$status"
 
 # TODO.md: answers written by the user at the end of a question or an action.
 cat >"$work/TODO.md" <<'TODO'
@@ -147,7 +148,8 @@ check "todo: the former format is checked too" contains $'Answered, to act on an
 rm "$work/TODO.md"
 run_todo init "$work/TODO.md"
 check "todo: init creates" contains "created" "$output"
-check "todo: the template holds Upkeep only" contains $'# TODO\n\n## Upkeep' "$(cat "$work/TODO.md")"
+check "todo: init writes the marker and the title only" \
+  exits $'<!-- managed by /todo -->\n# TODO' "$(cat "$work/TODO.md")"
 run_todo check "$work/TODO.md"
 check "todo: the template passes" exits 0 "$status"
 

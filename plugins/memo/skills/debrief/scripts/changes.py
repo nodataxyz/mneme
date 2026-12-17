@@ -140,7 +140,7 @@ def clip(text: str) -> str:
 
 def list_tasks_done(project: Project, look: LastLook, head: str) -> list[str]:
     """One line per goal with tasks done since the look, "<project> › <goal>: <n> done:
-    <titles>", then one for the tasks of no goal (upkeep, the former format's)."""
+    <titles>", then one for the tasks of no goal (the former format's included)."""
     repository = project.home.parent  # a notebook is a folder of its repository
     path = f"{project.home.name}/{TODO_FILE}"
     if not head:

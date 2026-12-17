@@ -1,6 +1,6 @@
 ---
 name: todo
-description: Track the current project's goals and tasks in its TODO.md, kept in the folder's folio notebook, outside the repo - init, convert, goals (group a TODO's tasks into goals, proposed by Claude, corrected by the user), what's next, add, answer, finish, reorder, check and fix - and the machine's focus list, the user's order of projects across owners (focus). Use whenever work leaves something open (a task, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends, when the user asks "what's next", when they want a project's work grouped into goals, when they state a deadline, or when they say which projects they focus on, in which order, or drop one from their focus. Acts only on files managed by /todo. Argument, if any, is an optional `@path/TODO.md` then what to do (e.g. "init", "goals", "add ...", "check", "focus ...").
+description: Track the current project's tasks in its TODO.md, kept in the folder's folio notebook, outside the repo, grouped into goals only when the user wants - init, convert, goals (group a TODO's tasks into goals, proposed by Claude, corrected by the user, only on the user's word), what's next, add, answer, finish, reorder, check and fix - and the machine's focus list, the user's order of projects across owners (focus). Use whenever work leaves something open (a task, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends, when the user asks "what's next", when they want a project's work grouped into goals, when they state a deadline, or when they say which projects they focus on, in which order, or drop one from their focus. Acts only on files managed by /todo. Argument, if any, is an optional `@path/TODO.md` then what to do (e.g. "init", "goals", "add ...", "check", "focus ...").
 argument-hint: "[@path/TODO.md] [init|convert|goals|check|fix|add ...|focus ...]"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/todo.sh *), Bash(folio --dir), Read(~/*/*/notebooks/**), Edit(~/*/*/notebooks/**), Write(~/*/*/notebooks/**), Read(~/**/notes/**), Edit(~/**/notes/**), Write(~/**/notes/**), Read(~/.config/mneme/**), Edit(~/.config/mneme/**), Write(~/.config/mneme/**)
 ---
@@ -37,12 +37,16 @@ exit 2, relay its message and stop: it names the command to run (`/todo init`,
 
 ## Format
 
-A project's work is grouped into **goals**: a functionality for the project's user,
-made of tasks. Several are open at once, in no order between them.
+A `TODO.md` is a list of tasks. When it grows, or when the user wants it, its tasks
+can be grouped into **goals**: a functionality for the project's user, made of tasks.
+Goals are never required: most projects have none. Several are open at once, in no
+order between them.
 
 ```markdown
 <!-- managed by /todo -->
 # TODO
+
+- [ ] Run the tests on staging.
 
 ## A dixie session can query the library through the desk · [[desk]] due 2027-01-15
 - [ ] The desk for dixie and `<hostname>`.
@@ -53,15 +57,14 @@ made of tasks. Several are open at once, in no order between them.
 ## The harvester feeds the library
 - [ ] ! A storage sub-account restricted to `harvest/`.
 - [ ] Build the harvester, academic first.
-
-## Upkeep
-- [ ] Run the tests on staging.
 ```
 
+- The tasks that serve no goal come first, right under `# TODO`: in a project with no
+  goal, all of them.
 - One heading per goal: `## <goal>`, naming what the user gets, then optionally
   ` · [[<note>]]` (its note: the user story, decisions, design) and ` due
-  YYYY-MM-DD`. Goals in any order; `## Upkeep` last, for the tasks that serve no goal.
-- Tasks under their goal, in order: the first is next. One line each, as an
+  YYYY-MM-DD`. Goals in any order, after the tasks of no goal.
+- Tasks in order, under their goal if any: the first is next. One line each, as an
   instruction or a question. Longer detail goes in a detail file under `todo/` next
   to `TODO.md`, linked from the task by its relative path (`todo/<slug>.md`).
 - When adding a task, the user may name an existing note it relates to: link it from
@@ -85,7 +88,7 @@ made of tasks. Several are open at once, in no order between them.
   (a local `notes/` keeps no history). A goal with no task left is finished: ask the
   user, then delete its heading.
 - A file in the former format (sections `You`, `Now`, `Next`, `Later`) reads as goals
-  so named; `/debrief` says it is in the former format. Convert it with `goals`.
+  so named; `/debrief` says it is in the former format. Convert it with `convert`.
 
 ## Projects and the focus list
 
@@ -114,28 +117,33 @@ acme/website
 
 ## Operations
 
-- **Init:** `todo.sh init [--local|file]`. Refuses an existing file. The template
-  holds `## Upkeep` only: goals come from `goals`.
-- **Goals:** group the project's tasks into goals, in one proposal, no questionnaire:
+- **Init:** `todo.sh init [--local|file]`. Refuses an existing file. It holds the
+  marker and the title, no task and no goal.
+- **Goals** (only when the user asks, or agrees when a list has grown long: never
+  proposed unasked otherwise): group the project's tasks into goals, in one proposal,
+  no questionnaire:
   1. Read `TODO.md` (any format) and, briefly, the project's notes and `README.md`.
   2. Propose the goals, a few at most: each named by what its user gets, with the
-     tasks it gathers (their wording kept), and the rest under `Upkeep`. Show the full
+     tasks it gathers (their wording kept), and the rest above them, serving no goal.
+     Show the full
      resulting file.
   3. The user corrects it (rename, merge, split, move a task); show it again until
      they approve it. Then write it and run `check` until it passes.
-- **Convert** an existing unmanaged `TODO.md` (the target, or one the user names,
-  e.g. in a repo) into the managed target in the notebook: read it, then do as
-  `goals` does, its done items dropped; content that is not a task (prose, unclear
+- **Convert** an existing unmanaged `TODO.md`, or one in the former format (sections
+  `You`, `Now`, `Next`, `Later`), into the managed target in the notebook: its open
+  tasks in a plain list, wording kept, in its order (You, Now, Next, Later), its done
+  items dropped, no goal unless the user asks; content that is not a task (prose, unclear
   status): ask the user where it goes, or move it to a detail file in `todo/`. A
   source file in a repo is left for the user to remove.
 - **What's next** (only when asked, never at session start): first the answered and
   ticked items `check` lists, to act on (answers recorded elsewhere wait there); then
-  one line per goal (its open tasks, what waits on the user, its due date) with its
-  next task under it, `Upkeep` last as a count; then ask which goal. Once the user
-  picks one, read that goal's note and its next task's detail, nothing more.
-  Nothing open: say so.
+  with no goal, the first tasks (what waits on the user first) and how many more;
+  with goals, the tasks of no goal as a count, then one line per goal (its open
+  tasks, what waits on the user, its due date) with its next task under it, and ask
+  which goal. Once the user picks one, read that goal's note and its next task's
+  detail, nothing more. Nothing open: say so.
 - **Add:** when work leaves something open, add it under its goal (a new goal only
-  with the user), else under `Upkeep`, before moving on. An unanswered question is
+  with the user), else with the tasks of no goal, before moving on. An unanswered question is
   written before the session ends.
 - **Answer:** the user answers on the item's line (` → yes`, see Format), ticks it
   (`[x]`), or answers in the session. Act on it, then delete the item. Answered

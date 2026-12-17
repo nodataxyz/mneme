@@ -4,8 +4,8 @@
 Usage: collect.py [machine|<repository>] [period] [detail] [--session <id>]
        collect.py now | needs-you
   (none)        inside a clone, that clone's repository; elsewhere, machine
-  machine       the machine's overview: Running, Waits on you (waiting.py: what
-                blocks a goal), Changed since you last looked (changes.py), and At
+  machine       the machine's overview: Running, Waits on you (waiting.py: the
+                questions and actions), Changed since you last looked (changes.py), and At
                 risk (projects.py's risks and Health's problems) when something is
                 wrong; with detail, Done, Running, Waiting on you, Health. Outside
                 clones only
