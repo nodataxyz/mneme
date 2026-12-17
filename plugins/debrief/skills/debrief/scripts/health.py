@@ -26,9 +26,9 @@ from repositories import shorten_home
 # logbook's paths, owned by its log/scripts/common.sh.
 LOG_ENTRIES = Path.home() / "logbook/log/entries.jsonl"
 LOGBOOK_STATE = "~/.cache/logbook/log"
-# The log before memex became logbook (common.sh's OLD_ENTRIES), where logbook's
+# The log before memex became logbook (common.sh's OLD_LOG_DIR), where logbook's
 # guard refuses to write while it is there. Removed with migrate/logbook-dir.sh.
-OLD_ENTRIES = "~/memex/log/entries.jsonl"
+OLD_LOG_DIR = "~/memex/log"
 LAST_BACKUP_FILE = Path(LOGBOOK_STATE, "last-backup").expanduser()
 RUN_LOG = f"{LOGBOOK_STATE}/run.log"
 # The sweep backs up daily; one missed day is not news.
@@ -115,10 +115,13 @@ def check_logbook_layout(is_log_moved: bool) -> list[str]:
     if is_log_moved:
         return ["ok"]
     if LOG_ENTRIES.exists():
-        why = "an old memex wrote it after the move"
+        why = (
+            "an old memex wrote it after the move: restart every Claude process"
+            " (Remote Control servers too), then move it to ~/tmp"
+        )
     else:
         why = "logbook writes nothing until mneme's migrate/logbook-dir.sh runs"
-    return [f"{OLD_ENTRIES} still there: {why} (ARCHITECTURE.md, Migration)"]
+    return [f"{OLD_LOG_DIR} still there: {why} (ARCHITECTURE.md, Migration)"]
 
 
 def read_health() -> list[tuple[str, str]]:
@@ -126,7 +129,7 @@ def read_health() -> list[tuple[str, str]]:
     # Why the store or tool a check needs is absent; None when it is there.
     no_folio = None if shutil.which("folio") else "folio is not installed"
     no_systemd = None if shutil.which("systemctl") else "no systemctl on this host"
-    is_log_moved = not Path(OLD_ENTRIES).expanduser().exists()
+    is_log_moved = not Path(OLD_LOG_DIR).expanduser().exists()
     no_log = None if LOG_ENTRIES.exists() else "no logbook log on this host"
     # A log not moved yet: its backup check waits for the migration.
     is_backup_checked = is_log_moved or no_log is None

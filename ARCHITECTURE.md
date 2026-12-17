@@ -488,12 +488,13 @@ From the previous layout, once per host, with the scripts in `migrate/`.
   (2026-12-17): `~/memex/{log,retro}` → `~/logbook/{log,retro}`, `~/.cache/memex` →
   `~/.cache/logbook`, the files' ctime touched so the next backup packs them under
   their new paths. Nothing writes or reads `~/memex/knowledge` any more: it stays
-  in `~/memex` until its entries are sorted into the owners' notes, then is deleted
-  (the backups keep it). Order, once the release is on main (the script checks
+  in `~/memex`, no longer backed up (the archives keep it as it was), until its
+  entries are sorted into the owners' notes, then is deleted. A host still on a
+  layout older than `~/memex` runs `memex-dir.sh` from the history first. Order, once the release is on main (the script checks
   that main holds logbook): stop every session, migrate, swap `memex@mneme` for
   `logbook@mneme` and `MEMEX_BACKUP_*` for `LOGBOOK_BACKUP_*` in the settings,
   update the plugins, restart every Claude process. logbook refuses to write while
-  `~/memex/log/entries.jsonl` exists, and `/debrief`'s Health says so; should an
+  `~/memex/log` exists, and `/debrief`'s Health says so; should an
   old memex write it after the move, restart what still runs it, then move it to
   `~/tmp` (the log rebuilds it from the transcripts).
 - `memex-dir.sh` (removed, in the history before 2026-12-17): `~/log` →

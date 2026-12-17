@@ -348,15 +348,15 @@ rm -r "$HOME/logbook/log"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
 check "logbook absent: not set up, not a failure" contains "- backup: not set up: no logbook log on this host"
 check "logbook layout ok" contains "- logbook layout: ok"
-mkdir -p "$HOME/memex/log" && touch "$HOME/memex/log/entries.jsonl"
+mkdir -p "$HOME/memex/log"  # no entry yet: still not moved
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
 check "the log still in memex's folder: a problem, not not set up" \
-  contains "- logbook layout: ~/memex/log/entries.jsonl still there: logbook writes nothing until mneme's migrate/logbook-dir.sh runs"
+  contains "- logbook layout: ~/memex/log still there: logbook writes nothing until mneme's migrate/logbook-dir.sh runs"
 check "the log still in memex's folder: the backup check left out" lacks "- backup:"
 mkdir -p "$HOME/logbook/log" && touch "$HOME/logbook/log/entries.jsonl"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
 check "old log written after the move: restart the Claude processes, not migrate" \
-  contains "- logbook layout: ~/memex/log/entries.jsonl still there: an old memex wrote it after the move"
+  contains "- logbook layout: ~/memex/log still there: an old memex wrote it after the move: restart every Claude process"
 rm -r "$HOME/memex" "$HOME/logbook/log"
 output=$(PATH=/usr/bin:/bin signed_out python3 "$COLLECT" detail 2>&1) && code=0 || code=$?
 check "folio absent: exit 0, not set up" test "$code" -eq 0 -a \
