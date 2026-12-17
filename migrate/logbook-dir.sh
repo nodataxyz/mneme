@@ -22,8 +22,9 @@ readonly SANDBOX_MARKER="$HOME/.mneme-sandbox"  # sandbox.sh's
 
 # Prints a message, its paths under HOME written from ~.
 say() {
-  local tilde='~'
-  echo "migrate: ${1//"$HOME"/$tilde}"
+  # shellcheck disable=SC2088 # a literal ~ for display
+  local tilde='~/'
+  echo "migrate: ${1//"$HOME/"/$tilde}"
 }
 
 fail() { say "$1" >&2; exit 1; }
