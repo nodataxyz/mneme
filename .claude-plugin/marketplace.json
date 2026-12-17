@@ -13,12 +13,12 @@
     {
       "name": "memo",
       "source": "./plugins/memo",
-      "description": "Authored notes: each project's goals and tasks in a managed TODO.md, each owner's project order and deadlines, and working notes, kept in folio notebooks outside every repo."
+      "description": "Authored notes: each project's goals and tasks in a managed TODO.md, the user's focus list, and working notes, kept in folio notebooks outside every repo."
     },
     {
       "name": "debrief",
       "source": "./plugins/debrief",
-      "description": "One read-only report: the projects' goals and what is at risk on one screen, what runs now, what waits on the user, the health of dixie's own stores, and in detail what was done; /triage goes through what waits on the user, one item at a time."
+      "description": "One read-only report: the overview (what runs, what waits on the user, what changed since they last looked, what is wrong), what now (the focus list's projects and their goals), the health of dixie's own stores, and in detail what was done; /triage goes through what waits on the user, one item at a time."
     }
   ]
 }

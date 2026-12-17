@@ -1,39 +1,35 @@
-"""The Projects section of /debrief's one screen and its At risk lines (the machine only).
+"""The projects of /debrief now, and the overview's risks (the machine only).
 
-Projects are computed, not listed by hand (memo's todo SKILL.md, Projects): in each
-notebook store of DEBRIEF_OWNERS, every notebook folder and every reference note
-tagged #project at the store's root. The store's PROJECTS.md adds what no data
-shows: a project's section (Active: shown even when quiet, in the file's order;
-Paused, Done: hidden), its due date, what a paused project waits for. A project's
-goals are the headings of its notebook's TODO.md (memo's todo SKILL.md, Format).
+A project is a notebook of an owner of DEBRIEF_OWNERS: a folder of its notebook store,
+or a clone's own notebook (folio's `init --local`: <clone>/notes); a store's wins
+over a clone's of the same name. Its goals are the headings of its TODO.md (memo's
+todo SKILL.md, Format). The user's order is the focus list (memo's `/todo focus`):
+~/.config/mneme/focus, one <owner>/<name> per line, across owners; a project left out
+of it is not dropped, only not in focus.
 
 Per project, read-only:
   - activity, counted in calendar days, the latest of:
       - with a clone, its commits (local and remote branches, bots and the stash
         left out) and its sessions of work (transcripts.is_work: prompted, typed
         or relayed, two minutes or longer), in the clone or any of its worktrees;
-      - its notebook work: the notebook store's commits touching its home (its
-        notebook or its note) and no other project's. A commit touching several
-        (a note moved across notebooks, a sync of edits made in several) is no
-        one's; file times are never read: a pull or a move rewrites them;
+      - its notebook work: the notebook store's commits touching its notebook and
+        no other project's. A commit touching several (a note moved across
+        notebooks, a sync of edits made in several) is no one's; file times are
+        never read: a pull or a move rewrites them;
   - each goal's open tasks, its unanswered questions and actions on the user; a
     TODO.md still in the former format (You / Now / Next / Later) has no goals;
   - CI: each workflow's latest run on the clone's default branch (gh), shown
     projects only.
 
-Shown: per project listed Active, in PROJECTS.md's order, one line with its goals
-(open tasks, those on the user), or saying it has none; then, on one line, the
-projects not listed worked on in the last QUIET_DAYS days (latest first), and the
-paused on another.
+Shown (/debrief now): the focus list's projects, in its order, one line each with
+its goals (open tasks, those on the user, a due date), or saying it has none; the
+focus list's lines naming no project; then, on one line, the projects not in it
+worked on in the last ACTIVE_DAYS days (latest first): Others active this week.
 
-At risk: a goal due within DUE_SOON_DAYS days with open tasks; past-due projects,
-goals and items; a project the user committed to (listed Active)
-with no activity for QUIET_DAYS days; a failed CI run; a PROJECTS.md line naming
-no home, or a clone's notebook another store's PROJECTS.md lists first.
+At risk, only what is wrong, of the shown projects: past-due goals and items, failed CI.
 """
 
 import json
-import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -43,47 +39,31 @@ from health import run_command
 from repositories import (
     COMMIT_REFS,
     GITHUB_REMOTE,
-    NOTEBOOK_MARKER,
+    STORE_MARKER,
     clones_named,
-    local_notebooks,
-    shorten_home,
 )
 from transcripts import latest_work
 from waiting import (
-    STORE_TODO_FILES,
     TODO_FILE,
     TODO_MARKER,
+    find_notebooks,
     find_stores,
+    list_goals,
     no_store,
+    parse_due,
+    parse_goal,
+    parse_todo,
     read_setting,
-    read_todo,
 )
 
-QUIET_DAYS = 7  # also how recent a project not listed must be to be shown
-DUE_SOON_DAYS = 7
+ACTIVE_DAYS = 7  # how recent a project not in focus must be to be shown
+# memo's todo.sh owns the focus list's format: <owner>/<name> lines, "#" comments.
+FOCUS_FILE = ".config/mneme/focus"  # under home
 # Runs read per repository: enough to hold each workflow's latest.
 RUNS_READ = 20
-# memo's todo.sh owns these formats; this reads them as its check does.
-PROJECTS_FILE = "PROJECTS.md"
-PROJECT_TAG = re.compile(r"(^|\s)#project(\s|$)")
-PROJECT_LINE = re.compile(r"^- ([A-Za-z0-9._-]+)(?:: (.+))?$")
-DUE = re.compile(
-    r"(?:^|\s)due\s+(\d{4}-\d{2})(-\d{2})?\.?\s*(?:→.*)?$"
-)  # an answer after
-# A goal's note link, after its name in its heading: " · [[<note>]]".
-GOAL_NOTE = re.compile(r"\s+·\s+\[\[[^]]*\]\]")
-# The heading of a TODO.md's tasks that serve no goal, last.
-UPKEEP = "Upkeep"
-# The sections of the former TODO.md format, shown as such until converted (/todo
-# goals); to delete once every TODO.md is.
-OLD_TODO_SECTIONS = {"You", "Now", "Next", "Later"}
-HIDDEN_SECTIONS = ("Paused", "Done")
 # A workflow run's conclusions that mean it failed (not success, skipped, neutral,
 # cancelled, or waiting for an approval).
 FAILED_CONCLUSIONS = ("failure", "timed_out", "startup_failure")
-# Commits and transcripts read back first for a project's last activity; a clone's
-# whole history is read only when it has no commit in that time.
-ACTIVITY_LOOKBACK_DAYS = 90
 BOT_SUFFIX = "[bot]"  # a bot's author name, as GitHub's apps sign
 
 
@@ -99,29 +79,23 @@ class Goal:
 class Project:
     owner: str
     name: str
-    home: Path  # its notebook folder or its note
+    home: Path  # its notebook folder
     clone: Path | None
-    section: str | None = None  # in PROJECTS.md; None: not listed
-    purpose: str = ""  # PROJECTS.md's: what a paused project waits for, else its aim
-    due: date | None = None
     goals: list[Goal] | None = field(default_factory=list)  # None: former format
-    listed_at: int = 0  # its line's number in PROJECTS.md
-    listed_in: Path | None = None  # the store whose PROJECTS.md lists it
+    todo_command: str = ""  # the /todo command that gives it goals, if it has none
+    past_due: list[str] = field(default_factory=list)  # its items past due
     last_activity: datetime | None = None
-    failed_run: str = ""
+    failed_run: str = ""  # a sentence: which workflows fail, on which branch
     ci_not_read: str = ""  # why gh could not be read
 
-    def is_committed(self) -> bool:
-        """The user said it matters: listed Active."""
-        return self.section == "Active"
+    @property
+    def label(self) -> str:
+        """<owner>/<name>, as the focus list names it."""
+        return f"{self.owner}/{self.name}"
 
-    def is_shown(self, now: datetime) -> bool:
-        """Listed Active, or not listed and active in QUIET_DAYS days."""
-        return self.is_committed() or (
-            self.section is None
-            and self.last_activity is not None
-            and days_since(self.last_activity, now) < QUIET_DAYS
-        )
+    def is_local(self) -> bool:
+        """A clone's own notebook: its activity is the clone's."""
+        return self.home.parent == self.clone
 
 
 def days_since(moment: datetime, now: datetime) -> int:
@@ -130,27 +104,9 @@ def days_since(moment: datetime, now: datetime) -> int:
     return max(0, days)  # a commit dated ahead (another clock) is today's
 
 
-def parse_due(text: str) -> tuple[str, date | None]:
-    """(text without its due date and final period, the date); a month is its 1st."""
-    match = DUE.search(text)
-    day = None
-    if match:
-        try:
-            day = date.fromisoformat(match[1] + (match[2] or "-01"))
-            text = text[: match.start()]
-        except ValueError:
-            pass  # memo's check reports it
-    return text.rstrip(" ."), day
-
-
 def format_due(day: date, today: date) -> str:
     """'due <day> (<days left> d)'."""
     return f"due {day} ({(day - today).days} d)"
-
-
-def count(number: int, noun: str) -> str:
-    """'1 <noun>', '<number> <noun>s'."""
-    return f"{number} {noun}{'' if number == 1 else 's'}"
 
 
 def git(clone: Path, *arguments: str) -> str:
@@ -165,104 +121,44 @@ def find_clone(owner: str, name: str) -> Path | None:
     return clones[0] if len(clones) == 1 else None
 
 
-def is_project_note(note: Path) -> bool:
-    """Tagged #project on the first non-blank line after its title, as memo reads it."""
+def find_projects(owner: str, stores: list[Path]) -> list[Project]:
+    """The owner's projects: its notebooks (find_notebooks), each with its clone."""
+    return [
+        Project(owner, name, notebook, find_clone(owner, name))
+        if (notebook.parent / STORE_MARKER).exists()
+        else Project(owner, name, notebook, notebook.parent)  # a clone's own notebook
+        for name, notebook in find_notebooks(owner, stores).items()
+    ]
+
+
+def read_goals(project: Project, today: date) -> None:
+    """Set its goals, with their open tasks, its past-due items, and the /todo command
+    that gives it goals, from its TODO.md."""
+    todo_file = project.home / TODO_FILE
     try:
-        lines = note.read_text(encoding="utf-8", errors="replace").splitlines()
-    except OSError:  # a broken link, or gone since the glob
-        return False
-    titles = [number for number, line in enumerate(lines) if line.startswith("# ")]
-    after_title = (
-        [line for line in lines[titles[0] + 1 :] if line.strip()] if titles else []
-    )
-    return bool(after_title) and bool(PROJECT_TAG.search(after_title[0]))
-
-
-def find_projects(owner: str, store: Path, local: set[str]) -> dict[str, Project]:
-    """The store's notebooks and #project notes, by name; no note of a local name."""
-    projects: dict[str, Project] = {}
-    for marker in sorted(store.glob(f"*/{NOTEBOOK_MARKER}")):
-        name = marker.parent.name
-        projects[name] = Project(owner, name, marker.parent, find_clone(owner, name))
-    for note in sorted(store.glob("*.md")):
-        if note.name == PROJECTS_FILE or note.stem in projects or note.stem in local:
-            continue
-        if is_project_note(note):
-            projects[note.stem] = Project(owner, note.stem, note, None)
-    return projects
-
-
-def read_projects_file(store: Path, projects: dict[str, Project]) -> list[str]:
-    """Apply PROJECTS.md; return the risks of its lines not shown."""
-    path = store / PROJECTS_FILE
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        text = todo_file.read_text(encoding="utf-8")
     except FileNotFoundError:
-        return []  # a store with nothing to add
-    except (OSError, UnicodeDecodeError) as error:
-        return [f"{path}: not read: {error}"]
-    if not lines or lines[0] != TODO_MARKER:
-        return []
-    unshown: list[str] = []
-    section, project = "", None
-    for number, line in enumerate(lines, 1):
-        if line.startswith("## "):
-            section, project = line[3:].strip(), None
-        elif match := PROJECT_LINE.match(line):
-            project = projects.get(match[1])
-            if project is not None and project.listed_in not in (None, store):
-                unshown.append(  # a local notebook: the owner's, in any store's file
-                    f"{path}: {match[1]} already listed in"
-                    f" {project.listed_in / PROJECTS_FILE}: its line is not shown"
-                )
-                continue
-            if project is None:
-                if section != "Done":  # a done project's home may be gone
-                    unshown.append(
-                        f"{path}: {match[1]} has neither a notebook nor a #project"
-                        " note: its line is not shown"
-                    )
-                continue
-            project.section, project.listed_at = section, number
-            project.listed_in = store
-            project.purpose, project.due = parse_due(match[2] or "")
-        elif not line.startswith((" ", "\t")):
-            project = None
-    return unshown
-
-
-def read_items(
-    todo_files: list[Path], projects: dict[str, Project], today: date
-) -> list[str]:
-    """Read each project's goals from its notebook's TODO.md, with their open tasks;
-    return the past-due items."""
-    past_due = []
-    by_file = {project.home / TODO_FILE: project for project in projects.values()}
-    for todo_file in todo_files:
-        try:
-            headings, items = read_todo(todo_file)
-        except (OSError, UnicodeDecodeError):
-            continue  # the Waiting on you section reports it
-        project = by_file.get(todo_file)
-        # Former format: every heading one of its sections (a goal may be named so).
-        is_old = bool(headings) and set(headings) <= OLD_TODO_SECTIONS
-        goals = {
-            heading: Goal(*parse_due(GOAL_NOTE.sub("", heading)))
-            for heading in headings
-            if not is_old and heading != UPKEEP
-        }
-        # A paused or done project's items wait with it.
-        is_waiting = project is not None and project.section in HIDDEN_SECTIONS
-        for item in items:
-            if goal := goals.get(item.section):
-                goal.open_tasks += 1
-                goal.on_user += item.is_on_user()
-            text, due = parse_due(item.title)  # on its own line, as memo reads it
-            if due and due < today and not is_waiting:
-                past_due.append(f"item due {due}: {text} · {todo_file}:{item.line}")
-        if project:
-            project.goals = None if is_old else list(goals.values())
-    return past_due
+        project.todo_command = "/todo init"
+        return
+    except (OSError, UnicodeDecodeError):
+        return  # Waits on you reports it
+    if text.partition("\n")[0] != TODO_MARKER:  # as memo's todo.sh reads it
+        project.todo_command = "/todo convert"
+        return
+    project.todo_command = "/todo goals"
+    headings, items = parse_todo(text)
+    names = list_goals(headings)
+    goals = {name: Goal(*parse_goal(name)) for name in names or []}
+    for item in items:
+        if goal := goals.get(item.section):
+            goal.open_tasks += 1
+            goal.on_user += item.is_on_user()
+        text, due = parse_due(item.title)  # on its own line, as memo reads it
+        if due and due < today:
+            goal = goals.get(item.section)
+            where = f"{project.label} › {goal.name}" if goal else project.label
+            project.past_due.append(f"{where}: “{text}” was due on {due}.")
+    project.goals = None if names is None else list(goals.values())
 
 
 def read_latest_commit(clone: Path, *limits: str) -> datetime | None:
@@ -277,17 +173,12 @@ def read_latest_commit(clone: Path, *limits: str) -> datetime | None:
     return max(times, default=None)  # --all lists by date, not strictly
 
 
-def latest_commit(clone: Path, since: datetime) -> datetime | None:
-    """Its latest commit: since first; a clone quiet longer reads its whole history."""
-    recent = read_latest_commit(clone, f"--since={since.isoformat()}")
-    return recent or read_latest_commit(clone)
-
-
 def read_notebook_work(
-    store: Path, projects: dict[str, Project]
+    store: Path, projects: dict[str, Project], since: datetime
 ) -> dict[str, datetime]:
-    """Per project name, the store's latest commit touching its home and no other's."""
-    # A home by the first part of a path in the store: a notebook folder, or <name>.md.
+    """Per project name, the store's latest commit since, touching its notebook and no
+    other's."""
+    # A notebook by the first part of a path in the store, its folder.
     names = {project.home.name: name for name, project in projects.items()}
     log = git(
         store,
@@ -297,6 +188,7 @@ def read_notebook_work(
         "--no-renames",
         "--name-only",
         "--format=%x1e%cI",
+        f"--since={since.isoformat()}",
     )
     latest: dict[str, datetime] = {}
     # filter: git() strips the output, the first \x1e with it (whitespace to Python).
@@ -305,34 +197,37 @@ def read_notebook_work(
         touched = {
             names[home] for path in paths if (home := path.split("/")[0]) in names
         }
-        if len(touched) == 1:  # not PROJECTS.md, other notes or folio's markers alone
+        if len(touched) == 1:  # not root notes or folio's markers alone
             name = touched.pop()
             when = datetime.fromisoformat(moment)
             latest[name] = max(latest.get(name, when), when)
     return latest
 
 
-def read_activity(every: list[Project], now: datetime) -> None:
-    """Set the last activity of every project neither paused nor done, every store's
-    at once; the others' homes still make a store commit no one's."""
-    since = now - timedelta(days=ACTIVITY_LOOKBACK_DAYS)
-    projects = [p for p in every if p.section not in HIDDEN_SECTIONS]
+def read_activity(projects: list[Project], now: datetime) -> None:
+    """Set the last activity of every project, every store's at once."""
+    since = now - timedelta(days=ACTIVE_DAYS)
     clones = sorted({project.clone for project in projects if project.clone})
     stores: dict[Path, dict[str, Project]] = {}
-    for project in every:  # a home is its store's folder or note
-        if project.home.parent != project.clone:  # a local notebook: the clone's work
+    for project in projects:  # a store's notebook is a folder of it
+        if not project.is_local():  # a clone's own notebook: the clone's work
             stores.setdefault(project.home.parent, {})[project.name] = project
     # Mostly waiting on git: one pool for every store and clone.
     with ThreadPoolExecutor() as pool:
         sessions = pool.submit(latest_work, set(clones), since)
         work = {
-            store: pool.submit(read_notebook_work, store, named)
+            store: pool.submit(read_notebook_work, store, named, since)
             for store, named in stores.items()
         }
         commits = dict(
             zip(
                 clones,
-                pool.map(lambda clone: latest_commit(clone, since), clones),
+                pool.map(
+                    lambda clone: read_latest_commit(
+                        clone, f"--since={since.isoformat()}"
+                    ),
+                    clones,
+                ),
                 strict=True,
             )
         )
@@ -380,67 +275,32 @@ def read_failed_run(project: Project) -> None:
         if run["status"] == "completed":  # one in progress hides nothing
             latest.setdefault(run["workflowName"], run)
     failed = [run for run in latest.values() if run["conclusion"] in FAILED_CONCLUSIONS]
-    project.failed_run = ", ".join(
-        f"{run['workflowName']} failed on {branch} · {run['url']}" for run in failed
-    )
+    if failed:
+        names = ", ".join(run["workflowName"] for run in failed)
+        project.failed_run = f"its CI fails on {branch} ({names})."
 
 
-def assess_risks(project: Project, now: datetime) -> list[str]:
-    """Its deadlines near or past, its silence if committed, its failed CI."""
-    today = now.date()
-    label = f"{project.owner}/{project.name}"
-    risks = []
-    if project.due and project.due < today:
-        risks.append(f"{label}: past due since {project.due}")
-    for goal in project.goals or []:
-        if not goal.due:
-            continue
-        left = (goal.due - today).days
-        if left < 0:
-            risks.append(f"{label} › {goal.name}: past due since {goal.due}")
-        elif left <= DUE_SOON_DAYS and goal.open_tasks:
-            risks.append(
-                f"{label} › {goal.name}: due in {left} d,"
-                f" {count(goal.open_tasks, 'open task')}"
-            )
-    if project.is_committed():
-        if project.last_activity is None:
-            risks.append(f"{label}: no activity found")
-        elif (quiet_days := days_since(project.last_activity, now)) >= QUIET_DAYS:
-            risks.append(f"{label}: no activity for {quiet_days} d")
+def assess_risks(project: Project, today: date) -> list[str]:
+    """What is wrong: its goals and items past due, its failed CI."""
+    risks = [
+        f"{project.label} › {goal.name}: this goal was due on {goal.due}, still open."
+        for goal in project.goals or []
+        if goal.due and goal.due < today
+    ]
+    risks += project.past_due
     if project.failed_run:
-        risks.append(f"{label}: CI {project.failed_run}")
+        risks.append(f"{project.label}: {project.failed_run}")
     return risks
 
 
-def todo_command(home: Path) -> str:
-    """The /todo command that gives a project goals: ": `/todo <op>`", or nothing for a
-    #project note alone (no TODO.md)."""
-    if not home.is_dir():
-        return ""
-    todo_file = home / TODO_FILE
-    try:
-        first_line = todo_file.read_text(encoding="utf-8").partition("\n")[0]
-    except FileNotFoundError:
-        return ": `/todo init`"
-    except (OSError, UnicodeDecodeError):
-        return ""  # the Waiting on you section reports it
-    return ": `/todo goals`" if first_line == TODO_MARKER else ": `/todo convert`"
-
-
 def describe(project: Project, today: date) -> str:
-    """A listed project's line: its goals (open tasks, those on the user, a due date),
-    or why it has none."""
-    name = project.name
-    if project.due:
-        name += f" ({format_due(project.due, today)})"
-    # A goal is a heading of a notebook's TODO.md: a #project note alone has none.
-    convert = todo_command(project.home)
+    """A project's line: its goals (open tasks, those on the user, a due date), or why
+    it has none."""
+    convert = f": `{project.todo_command}`" if project.todo_command else ""
     if project.goals is None:
-        return f"- {name} · TODO.md in the former format{convert}"
+        return f"- {project.label} · TODO.md in the former format{convert}"
     if not project.goals:
-        purpose = f": {project.purpose}" if project.purpose else ""
-        return f"- {name}{purpose} · no goals{convert}"
+        return f"- {project.label} · no goals{convert}"
     goals = []
     for goal in project.goals:
         details = [f"{goal.open_tasks} open"] if goal.open_tasks else ["done?"]
@@ -449,114 +309,86 @@ def describe(project: Project, today: date) -> str:
         if goal.due:
             details.append(format_due(goal.due, today))
         goals.append(f"{goal.name} ({', '.join(details)})")
-    return f"- {name}: " + " · ".join(goals)
+    return f"- {project.label}: " + " · ".join(goals)
 
 
-def render_store(
-    owner: str, store: Path, projects: list[Project], now: datetime
-) -> tuple[list[str], list[str], list[str]]:
-    """One store's Projects lines, its projects' risks, and the shown ones'
-    <owner>/<name> in the lines' order."""
-    listed = sorted(
-        (project for project in projects if project.is_committed()),
-        key=lambda project: project.listed_at,
-    )
-    unlisted = sorted(
-        (p for p in projects if not p.is_committed() and p.is_shown(now)),
-        key=lambda p: p.last_activity or now,  # shown: active, so dated
-        reverse=True,
-    )
-    lines = [f"**{owner}** · {shorten_home(str(store))}"]
-    lines += [describe(project, now.date()) for project in listed]
-    if unlisted:
-        lines.append("- Not listed, worked on: " + ", ".join(p.name for p in unlisted))
-    paused = [
-        f"{p.name} ({p.purpose})" if p.purpose else p.name
-        for p in projects
-        if p.section == "Paused"
-    ]
-    if paused:
-        lines.append("- Paused: " + ", ".join(paused))
-    shown = listed + unlisted
-    risks = [risk for project in shown for risk in assess_risks(project, now)]
-    return lines, risks, [f"{owner}/{project.name}" for project in shown]
+def read_focus() -> list[str] | None:
+    """The focus list's <owner>/<name> lines, in order; None when there is none."""
+    try:
+        lines = (Path.home() / FOCUS_FILE).read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return None
+    stripped = (line.strip() for line in lines)
+    return [line for line in stripped if line and not line.startswith("#")]
 
 
 @dataclass
 class ProjectsReport:
-    """The Projects section's lines, the risks of At risk, the shown projects'
-    <owner>/<name> in the lines' order (Needs you follows it), and the paused and
-    done ones' (Needs you puts their items last: they wait with them)."""
+    """/debrief now's lines, the overview's risks, the shown projects' <owner>/<name>
+    in the lines' order (Waits on you follows it), and every project (Changed reads
+    their TODO.md's history)."""
 
     lines: list[str]
     risks: list[str] = field(default_factory=list)
     order: list[str] = field(default_factory=list)
-    hidden: frozenset[str] = frozenset()
+    projects: list[Project] = field(default_factory=list)
 
 
 def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
-    """The Projects section and its risks, as of now; without CI (a failed run),
-    when only the order is wanted."""
+    """/debrief now's lines and the overview's risks, as of now; without CI (a failed
+    run), when only the order is wanted."""
     owners = read_setting("DEBRIEF_OWNERS")
     if not owners:
-        return ProjectsReport(["# Projects", "- not set up: DEBRIEF_OWNERS is not set"])
+        return ProjectsReport(["# Focus", "- not set up: DEBRIEF_OWNERS is not set"])
     now = datetime.now().astimezone()
-    stores: list[tuple[str, Path | None, list[Project]]] = []
-    risks: list[str] = []
+    every: list[Project] = []
+    not_set_up: list[str] = []
     for owner in owners:
-        found = find_stores(owner)
-        if not found:
-            stores.append((owner, None, []))
-        local = {
-            name: Project(owner, name, notebook, notebook.parent)
-            for name, notebook in local_notebooks(owner, found).items()
-        }
-        # Every PROJECTS.md read before any item: a local notebook, the owner's, may be
-        # listed in any of its stores; it is shown with that one, else the first.
-        in_stores = [
-            (store, find_projects(owner, store, set(local))) for store in found
-        ]
-        for store, projects in in_stores:
-            risks += read_projects_file(store, {**local, **projects})
-        for index, (store, projects) in enumerate(in_stores):
-            projects.update(
-                (name, project)
-                for name, project in local.items()
-                if project.listed_in == store or (not project.listed_in and index == 0)
-            )
-            todo_files = sorted(store.glob(STORE_TODO_FILES))
-            todo_files += [
-                project.home / TODO_FILE
-                for project in projects.values()
-                if project.name in local
-            ]
-            risks += read_items(todo_files, projects, now.date())
-            stores.append((owner, store, list(projects.values())))
-    every = [project for _, _, projects in stores for project in projects]
+        stores = find_stores(owner)
+        every += find_projects(owner, stores)
+        if not stores:
+            not_set_up.append(f"- {owner}: {no_store(owner)}")
+    for project in every:
+        read_goals(project, now.date())
     read_activity(every, now)
+    by_label = {project.label: project for project in every}
+    focus = read_focus()
+    in_focus = [by_label[label] for label in focus or [] if label in by_label]
+    unknown = [label for label in focus or [] if label not in by_label]
+    active = sorted(
+        (
+            p
+            for p in every
+            if p not in in_focus
+            and p.last_activity is not None
+            and days_since(p.last_activity, now) < ACTIVE_DAYS
+        ),
+        key=lambda p: p.last_activity or now,  # active, so dated
+        reverse=True,
+    )
+    shown = in_focus + active
     if is_ci_read:
         with ThreadPoolExecutor() as pool:  # mostly waiting on gh
-            list(pool.map(read_failed_run, [p for p in every if p.is_shown(now)]))
-    lines = ["# Projects"]
-    order: list[str] = []
-    for owner, store, projects in stores:
-        if store is None:
-            lines += [f"**{owner}**", f"- {no_store(owner)}"]
-            continue
-        store_lines, store_risks, store_order = render_store(
-            owner, store, projects, now
-        )
-        lines += store_lines
-        risks += store_risks
-        order += store_order
-    unread = [p for p in every if p.ci_not_read]
+            list(pool.map(read_failed_run, shown))
+    lines = ["# Focus"]
+    if focus is None:
+        lines.append("- no focus list yet: `/todo focus`")
+    lines += [describe(project, now.date()) for project in in_focus]
+    if unknown:
+        lines.append(f"- no such project: {', '.join(unknown)}: `/todo focus`")
+    lines += not_set_up
+    lines.append("# Others active this week")
+    lines.append("- " + ", ".join(p.label for p in active) if active else "- none")
+    # The shown projects' only: one left out of focus and quiet stays out of sight.
+    risks = [risk for project in shown for risk in assess_risks(project, now.date())]
     reasons: dict[str, list[str]] = {}
-    for project in unread:  # one line per reason, not per project
-        reasons.setdefault(project.ci_not_read, []).append(
-            f"{project.owner}/{project.name}"
-        )
-    risks += [f"CI not read for {', '.join(n)}: {why}" for why, n in reasons.items()]
-    hidden = frozenset(
-        f"{p.owner}/{p.name}" for p in every if p.section in HIDDEN_SECTIONS
+    for project in shown:  # one line per reason, not per project
+        if project.ci_not_read:
+            reasons.setdefault(project.ci_not_read, []).append(project.label)
+    risks += [
+        f"{', '.join(n)}: CI could not be read ({why.rstrip('.')})."
+        for why, n in reasons.items()
+    ]
+    return ProjectsReport(
+        lines, [f"- {risk}" for risk in risks], [p.label for p in shown], every
     )
-    return ProjectsReport(lines, [f"- {risk}" for risk in risks], order, hidden)

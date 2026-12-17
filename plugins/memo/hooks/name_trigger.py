@@ -41,7 +41,6 @@ STORE_MARKER = ".folio"  # folio's marker of a notebook store
 NOTEBOOK_MARKER = ".notebook"  # and of a notebook
 LOCAL_NOTEBOOK = "notes"  # a folder's own notebook (folio's `init --local`)
 STORE_FOLDER = "notebooks"  # a store: ~/<host or notes>/<owner>/notebooks
-PROJECTS_FILE = "PROJECTS.md"
 INDEX_FILE = "index.md"
 TODO_FILE = "TODO.md"
 ALIASES = re.compile(r"^aliases:\s*(.+)$", re.IGNORECASE)
@@ -132,7 +131,7 @@ def index_owner(
         if (entry / NOTEBOOK_MARKER).exists():
             target = Target(owner, entry.name, notebook=entry)
             alias_source = entry / INDEX_FILE
-        elif entry.suffix == ".md" and entry.name != PROJECTS_FILE and entry.is_file():
+        elif entry.suffix == ".md" and entry.is_file():
             target = Target(owner, entry.stem, note=entry)
             alias_source = entry
         else:

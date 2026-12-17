@@ -14,12 +14,13 @@ without the other, and the backup is optional) or `not read` (a failure):
   - notebooks: `folio check` (notebooks gone astray, stores that do not sync);
   - folio-sync: the systemd user unit that syncs the notebook stores;
   - user services: other systemd user units that failed.
-Infrastructure health is not checked here. On the one screen, its problems join At
+Infrastructure health is not checked here. On the overview, its problems join At
 risk (health_problems).
 """
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -46,6 +47,10 @@ RUN_LOG = f"{MEMEX_STATE}/run.log"
 # The sweep backs up daily; one missed day is not news.
 BACKUP_MAX_AGE_DAYS = 2
 FOLIO_SYNC_UNIT = "folio-sync.service"
+STORE_FOLDER = "notebooks"  # folio's: a store is ~/<host or notes>/<owner>/notebooks
+# A problem's pointer to where to look (", see <log>", ", in `<command>`"): the
+# detail's, not the overview's.
+POINTER = re.compile(r",\s+(?:see|in)\s+.*$")
 SECONDS_PER_DAY = 24 * 60 * 60
 
 
@@ -242,27 +247,39 @@ def is_problem(state: str) -> bool:
     return not (state == "ok" or state.startswith(("ok, ", "not set up:", "not read:")))
 
 
+def name_folio_path(path: str) -> str:
+    """A path folio check reports, named as the overview names notebooks:
+    <owner>/<notebook>, <owner>'s store, else the path from home."""
+    folder = Path(path)
+    if folder.parent.name == STORE_FOLDER:
+        return f"{folder.parent.parent.name}/{folder.name}"
+    if folder.name == STORE_FOLDER:
+        return f"{folder.parent.name}'s store"
+    return shorten_home(path)
+
+
 def health_problems(findings: list[tuple[str, str]]) -> list[str]:
-    """The one screen's At risk lines for Health: each problem, `folio check`'s by
+    """The overview's At risk lines for Health, "<what>: <sentence>": each problem
+    without its pointer to where to look (the detail keeps it), `folio check`'s by
     kind; then one line naming the checks not set up, one those not read."""
     lines: list[str] = []
     notebooks: dict[str, list[str]] = {}  # folio check's findings by kind
     for name, state in findings:
         if not is_problem(state):
             continue
-        # "<path>: <kind>, <detail>" or "<path>: <kind>": the path, home-relative.
+        # "<path>: <kind>, <detail>" or "<path>: <kind>".
         path, _, finding = state.partition(": ")
         if name == "notebooks" and finding:
-            kind = finding.split(",")[0]
-            notebooks.setdefault(kind, []).append(shorten_home(path))
+            kind = finding.split(",")[0].replace(": ", " — ")
+            notebooks.setdefault(kind, []).append(name_folio_path(path))
         else:
-            lines.append(f"- {name}: {state}")
+            lines.append(f"- {name}: {POINTER.sub('', state).rstrip('.')}.")
     lines += [
-        f"- notebooks: {kind} ({len(paths)}): {', '.join(paths)}; `folio check`"
-        for kind, paths in notebooks.items()
+        f"- {', '.join(names)}: {kind}, says `folio check`."
+        for kind, names in notebooks.items()
     ]
     for word in ("not set up", "not read"):
         names = list(dict.fromkeys(n for n, s in findings if s.startswith(word + ":")))
         if names:
-            lines.append(f"- {word}: {', '.join(names)}: `/debrief detail`")
+            lines.append(f"- {', '.join(names)}: {word} (`/debrief detail`).")
     return lines
