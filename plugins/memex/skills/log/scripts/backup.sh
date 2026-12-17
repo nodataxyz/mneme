@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Encrypted backup of memex's folder (the log, the retro's reports) and Claude Code's
-# auto memory; what and why: ARCHITECTURE.md > Backup. Packs the files changed since
+# Encrypted backup of memex's folder (~/memex, all of it) and Claude Code's auto
+# memory; what and why: ARCHITECTURE.md > Backup. Packs the files changed since
 # the last backup into one archive, compresses it and encrypts it to the configured age
 # recipients on this machine, then commits and pushes it to the backup clone as
 # <host>/<UTC time>.tar.zst.age. Only the date and size are visible outside: file
