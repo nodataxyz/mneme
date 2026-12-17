@@ -5,7 +5,7 @@
 set -euo pipefail
 
 REPO_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
-readonly SCRIPTS="$REPO_DIR/plugins/memex/skills/retro/scripts"
+readonly SCRIPTS="$REPO_DIR/plugins/logbook/skills/retro/scripts"
 
 readonly REAL_HOME=$HOME  # uv and its cache, for summarize.py
 # Not under /tmp: retro takes sessions there for tests.

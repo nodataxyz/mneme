@@ -3,12 +3,12 @@
   "owner": {
     "name": "dixie6502"
   },
-  "description": "An agent's information system: a session log derived from transcripts (memex), authored goals, tasks and notes (memo), and one report over all of it (debrief).",
+  "description": "An agent's information system: a session log derived from transcripts (logbook), authored goals, tasks and notes (memo), and one report over all of it (debrief).",
   "plugins": [
     {
-      "name": "memex",
-      "source": "./plugins/memex",
-      "description": "Memory that writes itself: a session log from transcripts, a weekly retro report, and an encrypted backup."
+      "name": "logbook",
+      "source": "./plugins/logbook",
+      "description": "The record of dixie's sessions, written by itself from transcripts: a session log, log search, a weekly retro report, and an encrypted backup."
     },
     {
       "name": "memo",

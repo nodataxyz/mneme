@@ -6,7 +6,7 @@ from functools import cache
 from pathlib import Path
 
 TRANSCRIPTS_DIR = Path.home() / ".claude/projects"
-# A clone, in either home layout (memex's CLONE_ROOTS in log/scripts/common.sh):
+# A clone, in either home layout (logbook's CLONE_ROOTS in log/scripts/common.sh):
 # ~/src/<Host>/<owner>/<name> or ~/<Host>/<owner>/<name>.
 CLONE_PATTERNS = ("src/*/{owner}/{name}", "*/{owner}/{name}")
 # The commits a report reads: every ref but the stash (its commits are no work done).

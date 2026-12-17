@@ -9,7 +9,7 @@ Design: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 | Plugin | Skills | Use |
 |---|---|---|
-| `memex` | `log`, `retro` | Memory that writes itself: a session log from transcripts, searched with `/log`, and an encrypted backup; `/retro`, a weekly report on what slowed sessions down and what the week cost at API prices |
+| `logbook` | `log`, `retro` | The record that writes itself: a session log from transcripts, searched with `/log`, and an encrypted backup; `/retro`, a weekly report on what slowed sessions down and what the week cost at API prices |
 | `memo` | `todo`, `note` | Each project's goals and their tasks in a managed `TODO.md` (a heading per goal, `?` questions and `!` actions for the user, optional `due` dates; `/todo goals` proposes the grouping) and the machine's focus list (your order of projects, across owners, `~/.config/mneme/focus`), checked after every edit by a hook; working notes, written only on request, until turned into docs |
 | `debrief` | `debrief`, `triage` | `/debrief [machine\|now\|<repository>] [period] [detail]`: one read-only report. On the machine, the overview: Running, Waits on you (what blocks a goal), Changed since you last looked, and At risk when something is wrong; `/debrief now`: the focus list's projects with their goals, then the others active this week. With `detail`, a period or a repository: Done, Running, Waiting on you. `/triage`: what waits on you, one item at a time, answers recorded with `/todo`. |
 
@@ -19,7 +19,7 @@ Each works alone; enable the ones you want.
 
 ```
 claude plugin marketplace add nodataxyz/mneme
-claude plugin install memex@mneme     # memory: log, retro, backup
+claude plugin install logbook@mneme   # the record: log, retro, backup
 claude plugin install memo@mneme      # open items and notes
 claude plugin install debrief@mneme   # the report
 ```
@@ -28,14 +28,14 @@ Or in `~/.claude/settings.json`: the marketplace under `extraKnownMarketplaces`
 (`{"source": {"source": "github", "repo": "nodataxyz/mneme"}}`) and the plugins
 under `enabledPlugins` (`"memo@mneme": true`, …).
 
-`memex` writes its log to `~/memex/log` and its state to `~/.cache/memex/`. It expects
+`logbook` writes its log to `~/logbook/log` and its state to `~/.cache/logbook/`. It expects
 clones at `~/<Host>/<owner>/<repo>`, or `~/src/<Host>/<owner>/<repo>` (code and
 notes apart); both layouts give the same scopes and log entries. `retro`
-writes its reports to `~/memex/retro` and needs `uv` (its summary runs polars
+writes its reports to `~/logbook/retro` and needs `uv` (its summary runs polars
 through `uv run --script`) and `gitleaks`.
 
-Backup (optional, needs `age` and `zstd`): set `MEMEX_BACKUP_DIR` (a git clone to
-push encrypted archives to) and `MEMEX_BACKUP_RECIPIENTS` (an age recipients file
+Backup (optional, needs `age` and `zstd`): set `LOGBOOK_BACKUP_DIR` (a git clone to
+push encrypted archives to) and `LOGBOOK_BACKUP_RECIPIENTS` (an age recipients file
 holding public keys only) in the `env` of your Claude Code settings. Design and
 restore: `ARCHITECTURE.md` › Backup.
 
@@ -65,7 +65,7 @@ section needs, in the `env` of your Claude Code settings:
 - `DEBRIEF_GO_REPOSITORIES` (optional): repositories whose every open pull
   request waits for your go.
 
-Its Health section reads what is there (memex's state, `folio`, systemd user
+Its Health section reads what is there (logbook's state, `folio`, systemd user
 units) and says what is not set up.
 
 Tests: `tests/home-layouts.sh`, `tests/debrief.sh`, `tests/retro.sh`, `tests/memo.sh`
@@ -78,12 +78,13 @@ Once per host, from the clone (details: `ARCHITECTURE.md` › Migration):
 - `memo@toolshed` and `debrief@toolshed` moved here: swap them for `memo@mneme`
   and `debrief@mneme` in one settings change, with the `DEBRIEF_*` variables.
   `/waiting` is now `/debrief`'s Waiting on you.
-- `migrate/memex-dir.sh`, once the release is on main (it checks) and with no
-  session writing: moves `~/log` and `~/knowledge` under `~/memex`, then the next
-  backup packs them again.
-- memex's knowledge is retired: nothing writes or reads `~/memex/knowledge` any
-  more. Its entries are sorted once into the owners' notes; the folder stays in the
-  backups.
+- `memex@mneme` is now `logbook@mneme`, and its knowledge store is retired.
+  `migrate/logbook-dir.sh`, once the release is on main (it checks) and with no
+  session running: moves the log and the retro's reports from `~/memex` to
+  `~/logbook`, and `~/.cache/memex` to `~/.cache/logbook`; then, in one settings
+  change, swap the plugin and the `MEMEX_BACKUP_*` variables for `LOGBOOK_BACKUP_*`.
+  `~/memex` keeps only the retired `knowledge/`: delete it once its entries are
+  sorted into the owners' notes (the backups keep it).
 
 ## Develop
 
@@ -97,5 +98,5 @@ Check the manifests with `claude plugin validate .`.
 
 To try a change on today's real data without touching it, run `/mneme-sandbox` from a
 session in the clone. It starts Claude with this working tree's plugins on fresh copies
-of the notebooks and memex. What it copies, links and turns off is described in the
+of the notebooks and logbook's data. What it copies, links and turns off is described in the
 header of `.claude/skills/mneme-sandbox/scripts/sandbox.sh`.

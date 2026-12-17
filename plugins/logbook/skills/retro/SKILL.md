@@ -3,7 +3,7 @@ name: retro
 description: Weekly retrospective over Claude Code transcripts and the session log - what blocked sessions, what works well, and repeated work worth a script, skill, rule, hook or allowlist - written as a report with stable finding ids, a counts table and the week's cost at API list prices. Every fix is a proposal; it applies none. Use when the user asks for a retro or retrospective, or what slowed sessions down in a week. Arguments, all optional - an ISO week (YYYY-Www; default the last complete week), --subagents to include subagent transcripts.
 argument-hint: "[YYYY-Www] [--subagents]"
 disable-model-invocation: true
-allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/extract.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/summarize.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/price.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/spot.py *), Bash(jq *), Bash(gitleaks dir *), Read(~/.cache/memex/retro/**), Read(~/memex/retro/**), Write(~/memex/retro/**)
+allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/extract.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/summarize.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/price.py *), Bash(${CLAUDE_SKILL_DIR}/scripts/spot.py *), Bash(jq *), Bash(gitleaks dir *), Read(~/.cache/logbook/retro/**), Read(~/logbook/retro/**), Write(~/logbook/retro/**)
 ---
 
 # Retro
@@ -19,12 +19,12 @@ command text or a prompt's words into the report; describe them.
 ## 1. Extract and summarize
 
 The week: the one given (`YYYY-Www`), else the last complete ISO week. Its report
-is `~/memex/retro/<YYYY-Www>.md`; if that file exists, stop and ask the user
+is `~/logbook/retro/<YYYY-Www>.md`; if that file exists, stop and ask the user
 whether to update it.
 
 ```
-${CLAUDE_SKILL_DIR}/scripts/extract.py --week <YYYY-Www> --out ~/.cache/memex/retro/<YYYY-Www> --exclude-session ${CLAUDE_SESSION_ID} [--subagents]
-${CLAUDE_SKILL_DIR}/scripts/summarize.py ~/.cache/memex/retro/<YYYY-Www>
+${CLAUDE_SKILL_DIR}/scripts/extract.py --week <YYYY-Www> --out ~/.cache/logbook/retro/<YYYY-Www> --exclude-session ${CLAUDE_SESSION_ID} [--subagents]
+${CLAUDE_SKILL_DIR}/scripts/summarize.py ~/.cache/logbook/retro/<YYYY-Www>
 ${CLAUDE_SKILL_DIR}/scripts/price.py --week <YYYY-Www>
 ```
 
@@ -40,7 +40,7 @@ prompts) stay in: mention them if they skew a count.
 ## 2. Join with the log
 
 ```
-jq -c --arg since <Monday> --arg until <next Monday> 'select(.end >= $since and .start < $until) | {session, start, topic, repos, found, decided}' ~/memex/log/entries.jsonl
+jq -c --arg since <Monday> --arg until <next Monday> 'select(.end >= $since and .start < $until) | {session, start, topic, repos, found, decided}' ~/logbook/log/entries.jsonl
 ```
 
 - `found`: blocker candidates, including what transcripts cannot show (crashes,
@@ -70,7 +70,7 @@ Known noise, per signal:
 
 ## 4. Write the report
 
-Read the last report in `~/memex/retro/` first: reuse its finding ids for the same
+Read the last report in `~/logbook/retro/` first: reuse its finding ids for the same
 finding, and follow up its decisions.
 
 ```
@@ -121,7 +121,7 @@ are how later reports read the trend.>
 Then scan it and fix anything found before reporting:
 
 ```
-gitleaks dir ~/memex/retro/<YYYY-Www>.md --no-banner --redact
+gitleaks dir ~/logbook/retro/<YYYY-Www>.md --no-banner --redact
 ```
 
 ## 5. Report

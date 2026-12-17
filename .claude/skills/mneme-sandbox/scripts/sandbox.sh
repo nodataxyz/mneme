@@ -11,11 +11,11 @@
 # refuse pushes, so nothing syncs back. A folder's local notes/ notebook (unsynced) is
 # not copied: it stays real, inside its linked folder. Only the data is isolated: ~/src,
 # ~/.claude and the rest of ~/.config are the real ones, so the sandbox's transcripts
-# land in the real ~/.claude/projects, where the real memex sweep logs them like any
+# land in the real ~/.claude/projects, where the real logbook sweep logs them like any
 # other session. mneme's state (~/.cache/mneme: the name trigger's records, the
 # overview's last look) and its focus list (~/.config/mneme) are copies.
 # Claude loads plugins/ from the working tree with settings.json: the installed mneme
-# plugins off, memex's backup unset (its sweep would push the sandbox's log).
+# plugins off, logbook's backup unset (its sweep would push the sandbox's log).
 set -euo pipefail
 shopt -s dotglob nullglob
 
@@ -27,13 +27,15 @@ readonly SANDBOX_HOME="$HOME/tmp/mneme-sandbox/home"
 readonly SANDBOX_MARKER=.mneme-sandbox
 # Paths under HOME always copied, not linked: the data mneme's plugins write, besides
 # the notebook stores (copied_paths). A nested one's parent becomes a folder linking
-# its other entries.
-readonly DATA_PATHS=(notes memex .cache/memex .cache/mneme .config/mneme)
+# its other entries. memex's are a host's not migrated yet (migrate/logbook-dir.sh,
+# which can then be tried on the copies).
+readonly DATA_PATHS=(notes logbook .cache/logbook memex .cache/memex .cache/mneme .config/mneme)
 # A notebook store beside the clones, in folio's layout by host: <host>/<owner>/notebooks.
 readonly STORE_MARKERS_GLOB='*/*/notebooks/.folio'
-# Touched in the copy: memex's daily sweep then waits a day, instead of re-logging the
-# real transcripts into the copy, and paying for it, at the first start.
-readonly LAST_SWEEP_PATH=.cache/memex/log/last-sweep
+# Touched in the copy: logbook's daily sweep then waits a day, instead of re-logging
+# the real transcripts into the copy, and paying for it, at the first start; memex's
+# too, which a migration in the sandbox moves to logbook's.
+readonly LAST_SWEEP_PATHS=(.cache/logbook/log/last-sweep .cache/memex/log/last-sweep)
 # Left out of the sandbox HOME: ~/tmp holds the sandbox itself.
 readonly LEFT_OUT_PATH=tmp
 # Push URL given to every remote of the copies: no git helper reads it, so a push fails.
@@ -129,9 +131,12 @@ command_build() {
   touch "$SANDBOX_HOME/$SANDBOX_MARKER"
   mapfile -t COPIED_PATHS < <(copied_paths)
   mirror ""
-  if [[ -d $SANDBOX_HOME/${LAST_SWEEP_PATH%/*} ]]; then
-    touch "$SANDBOX_HOME/$LAST_SWEEP_PATH"
-  fi
+  local last_sweep
+  for last_sweep in "${LAST_SWEEP_PATHS[@]}"; do
+    if [[ -d $SANDBOX_HOME/${last_sweep%/*} ]]; then
+      touch "$SANDBOX_HOME/$last_sweep"
+    fi
+  done
   echo "$SANDBOX_HOME"
 }
 
@@ -179,7 +184,7 @@ command_start() {
   prompt="This is mneme's sandbox. HOME is $SANDBOX_HOME: ${listed[*]} are copies whose \
 git remotes refuse pushes, rebuilt at each start, so write to them freely. Every other \
 entry of HOME links to the real one (~/src, ~/.claude, ~/.config): change nothing there. \
-mneme's plugins load from $REPO_DIR/plugins; memex's backup is off."
+mneme's plugins load from $REPO_DIR/plugins; logbook's backup is off."
   claude_command=$(printf 'claude --remote-control %q --plugin-dir %q --settings %q --append-system-prompt %q' \
     "$SESSION_NAME" "$REPO_DIR/plugins" "$SKILL_DIR/settings.json" "$prompt")
   # An interactive shell first, so the bashrc (mise, direnv) loads, with the sandbox HOME.

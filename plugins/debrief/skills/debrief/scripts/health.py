@@ -1,12 +1,12 @@
 """The health of dixie's own stores and user services: the Health section of /debrief.
 
 Checks, read-only, one line each: `ok`, the problem, `not set up` (the store or
-tool is absent from this host, or unconfigured: memo and memex each work
+tool is absent from this host, or unconfigured: memo and logbook each work
 without the other, and the backup is optional) or `not read` (a failure):
-  - memex layout: memex's stores in an older layout, where memex writes nothing;
+  - logbook layout: the log still in memex's folder, where logbook writes nothing;
     then the backup check is left out while the log is missing (it would only
     say `not set up` until the migration);
-  - backup: memex's last pushed backup, stale past BACKUP_MAX_AGE_DAYS;
+  - backup: logbook's last pushed backup, stale past BACKUP_MAX_AGE_DAYS;
   - notebooks: `folio check` (notebooks gone astray, stores that do not sync);
   - folio-sync: the systemd user unit that syncs the notebook stores;
   - user services: other systemd user units that failed.
@@ -23,18 +23,14 @@ from pathlib import Path
 
 from repositories import shorten_home
 
-# memex's paths, owned by its log/scripts/common.sh.
-LOG_ENTRIES = Path.home() / "memex/log/entries.jsonl"
-MEMEX_STATE = "~/.cache/memex/log"
-# memex's stores in an older layout, in the order of the guard in memex's
-# log/scripts/common.sh, which refuses to write while one is there.
-OLD_LAYOUT = (
-    ("~/log/entries.jsonl", Path.exists),
-    ("~/knowledge/.git", Path.is_dir),
-    ("~/memex/.git", Path.is_dir),
-)  # common.sh's -e, -d, -d
-LAST_BACKUP_FILE = Path(MEMEX_STATE, "last-backup").expanduser()
-RUN_LOG = f"{MEMEX_STATE}/run.log"
+# logbook's paths, owned by its log/scripts/common.sh.
+LOG_ENTRIES = Path.home() / "logbook/log/entries.jsonl"
+LOGBOOK_STATE = "~/.cache/logbook/log"
+# The log before memex became logbook (common.sh's OLD_ENTRIES), where logbook's
+# guard refuses to write while it is there.
+OLD_ENTRIES = "~/memex/log/entries.jsonl"
+LAST_BACKUP_FILE = Path(LOGBOOK_STATE, "last-backup").expanduser()
+RUN_LOG = f"{LOGBOOK_STATE}/run.log"
 # The sweep backs up daily; one missed day is not news.
 BACKUP_MAX_AGE_DAYS = 2
 FOLIO_SYNC_UNIT = "folio-sync.service"
@@ -59,10 +55,10 @@ def run_command(command: list[str], cwd: Path | None = None) -> tuple[bool, str,
 
 
 def check_backup() -> list[str]:
-    """The age of memex's last pushed backup."""
-    if not os.environ.get("MEMEX_BACKUP_DIR"):
+    """The age of logbook's last pushed backup."""
+    if not os.environ.get("LOGBOOK_BACKUP_DIR"):
         return [
-            "not set up: no MEMEX_BACKUP_DIR, memex's stores and auto memory exist only on this host"
+            "not set up: no LOGBOOK_BACKUP_DIR, logbook's stores and auto memory exist only on this host"
         ]
     if not LAST_BACKUP_FILE.exists():
         return [f"no success yet, see {RUN_LOG}"]
@@ -113,10 +109,9 @@ def check_user_services() -> list[str]:
     ]
 
 
-def check_memex_layout() -> list[str]:
-    """memex's stores in an older layout: memex refuses to write until they move."""
-    old = [path for path, test in OLD_LAYOUT if test(Path(path).expanduser())]
-    if not old:
+def check_logbook_layout() -> list[str]:
+    """The log still in memex's folder: logbook refuses to write until it moves."""
+    if not Path(OLD_ENTRIES).expanduser().exists():
         return ["ok"]
     if LOG_ENTRIES.exists():
         fix = (
@@ -124,8 +119,8 @@ def check_memex_layout() -> list[str]:
             " Claude process (Remote Control servers too), move it to ~/tmp"
         )
     else:
-        fix = "memex writes nothing until mneme's migrate/memex-dir.sh runs"
-    return [f"{', '.join(old)} in an older layout: {fix} (ARCHITECTURE.md, Migration)"]
+        fix = "logbook writes nothing until mneme's migrate/logbook-dir.sh runs"
+    return [f"{OLD_ENTRIES} in an older layout: {fix} (ARCHITECTURE.md, Migration)"]
 
 
 def read_health() -> list[tuple[str, str]]:
@@ -133,12 +128,12 @@ def read_health() -> list[tuple[str, str]]:
     # Why the store or tool a check needs is absent; None when it is there.
     no_folio = None if shutil.which("folio") else "folio is not installed"
     no_systemd = None if shutil.which("systemctl") else "no systemctl on this host"
-    layout = check_memex_layout()
-    no_log = None if LOG_ENTRIES.exists() else "no memex log on this host"
+    layout = check_logbook_layout()
+    no_log = None if LOG_ENTRIES.exists() else "no logbook log on this host"
     # A log not moved yet: its backup check waits for the migration.
     is_backup_checked = layout == ["ok"] or no_log is None
     checks = [
-        ("memex layout", lambda: layout, None),
+        ("logbook layout", lambda: layout, None),
         *([("backup", check_backup, no_log)] if is_backup_checked else []),
         ("notebooks", check_notebooks, no_folio),
         ("folio-sync", check_folio_sync, no_folio or no_systemd),
