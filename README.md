@@ -72,15 +72,9 @@ and `tests/sandbox.sh` (also run by `pre-commit`).
 
 ## Migrate
 
-Once per host, from the clone (details: `ARCHITECTURE.md` › Migration):
-
-- `memo@toolshed` and `debrief@toolshed` moved here: swap them for `memo@mneme` in
-  one settings change, with the `DEBRIEF_*` variables.
-  `/waiting` is now `/debrief`'s Waiting on you.
-- `debrief@mneme` is now part of `memo@mneme`: drop it from the settings before
-  updating the marketplace (its skills become `memo:debrief`, `memo:triage`).
-- `memex@mneme` is now `logbook@mneme`, and its knowledge store is retired: run
-  `migrate/logbook-dir.sh` once the release is on main; it says what to do next.
+From `memo@toolshed` and `debrief@toolshed`: replace both with `memo@mneme` in one
+settings change (never both copies at once), keeping the `DEBRIEF_*` variables. Older
+names and layouts: `ARCHITECTURE.md` › Earlier layouts.
 
 ## Develop
 
