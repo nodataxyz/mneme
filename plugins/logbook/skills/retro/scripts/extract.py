@@ -494,6 +494,20 @@ def extract_file(
             }
         )
 
+    def emit_peer(sender: dict, ts: str | None, line: int) -> None:
+        """Another session's message (ARCHITECTURE.md, Typed prompts: relayed): its
+        sender's name and the time, never the body. A subagent's hand-back, a bare
+        agent id, is not another session."""
+        scheme, is_address, _ = str(sender.get("from") or "").partition(":")
+        if is_address:
+            emit(
+                "peer",
+                ts,
+                line,
+                category=scheme,
+                target=redact(str(sender.get("name") or "?"), 60),
+            )
+
     for n, raw in enumerate(read_lines(path), 1):
         try:
             r = json.loads(raw)
@@ -566,6 +580,11 @@ def extract_file(
             elif agent == "main" and is_typed_prompt(r):
                 m["human_prompts"] += 1
                 emit("prompt", ts, n)
+            elif (
+                a.get("type") == "queued_command"
+                and (a.get("origin") or {}).get("kind") == "peer"
+            ):
+                emit_peer(a["origin"], ts, n)  # sent while Claude worked
         elif typ == "assistant":
             msg = r.get("message") or {}
             turn_open = True
@@ -606,13 +625,7 @@ def extract_file(
             sender = r.get("origin") or {}
             origin = sender.get("kind")
             if origin == "peer":
-                # Another session's message (ARCHITECTURE.md, Typed prompts:
-                # relayed): its sender's name and the time, never the body. A
-                # subagent's hand-back, a bare agent id, is not another session.
-                scheme, is_address, _ = str(sender.get("from") or "").partition(":")
-                if is_address:
-                    name = redact(str(sender.get("name") or "?"), 60)
-                    emit("peer", ts, n, category=scheme, target=name)
+                emit_peer(sender, ts, n)
                 continue
             # A subagent's prompts come from its parent, not from the user.
             if agent == "main" and is_typed_prompt(r):
