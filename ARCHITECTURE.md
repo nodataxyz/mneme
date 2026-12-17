@@ -322,7 +322,7 @@ waits on the user with them. On the machine, two short screens:
 `detail`, or one repository, gives Done, Running, Waiting on you (and Health on the
 machine). One script, `skills/debrief/scripts/collect.py`, prints each screen
 rendered: sorted, grouped (a repository's Dependabot pull requests as one item,
-`folio check`'s findings by kind), capped, dated; the skill only shortens its items
+`folio check`'s findings in one line, by kind), capped, dated; the skill only shortens its items
 and recaps. The detail is a compact dump the skill turns into the report.
 
 ```

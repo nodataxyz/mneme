@@ -170,8 +170,9 @@ def name_folio_path(path: str) -> str:
 
 def health_problems(findings: list[tuple[str, str]]) -> list[str]:
     """The overview's At risk lines for Health, "<what>: <sentence>": each problem
-    without its pointer to where to look (the detail keeps it), `folio check`'s by
-    kind; then one line naming the checks not set up, one those not read."""
+    without its pointer to where to look (the detail keeps it), `folio check`'s in
+    one line, by kind; then one line naming the checks not set up, one those not
+    read."""
     lines: list[str] = []
     notebooks: dict[str, list[str]] = {}  # folio check's findings by kind
     for name, state in findings:
@@ -184,10 +185,11 @@ def health_problems(findings: list[tuple[str, str]]) -> list[str]:
             notebooks.setdefault(kind, []).append(name_folio_path(path))
         else:
             lines.append(f"- {name}: {POINTER.sub('', state).rstrip('.')}.")
-    lines += [
-        f"- {', '.join(names)}: {kind}, says `folio check`."
-        for kind, names in notebooks.items()
-    ]
+    if notebooks:
+        kinds = "; ".join(
+            f"{', '.join(names)} {kind}" for kind, names in notebooks.items()
+        )
+        lines.append(f"- notebooks (`folio check`): {kinds}.")
     for word in ("not set up", "not read"):
         names = list(dict.fromkeys(n for n, s in findings if s.startswith(word + ":")))
         if names:

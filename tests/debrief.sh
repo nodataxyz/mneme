@@ -142,8 +142,8 @@ check "needs-you: what blocks a goal first, then the other questions and actions
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "at risk: health's problems, a sentence each, where to look left to the detail" \
   contains "- backup: last success 3 d ago."
-check "at risk: folio check's findings by kind" \
-  contains "- nodataxyz/binary, nodataxyz/unmanaged: stray folder, says \`folio check\`."
+check "at risk: folio check's findings in one line, by kind" \
+  contains "- notebooks (\`folio check\`): nodataxyz/binary, nodataxyz/unmanaged stray folder; nodataxyz/broken, nodataxyz/goals, nodataxyz/project orphan; nodataxyz's store not a git repository."
 check "at risk: health's ok lines left out" screen_lacks "- logbook layout: ok"
 check "at risk: a failed unit named ok… is a problem" python3 -I -c '
 import sys
