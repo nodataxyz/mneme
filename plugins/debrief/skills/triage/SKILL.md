@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Go through what waits on the user - every item, those blocking a goal first, numbered as /debrief's overview numbers them - one item at a time, and record their answers to TODO questions and actions with memo's /todo (` → <answer>` on the item's line), for the project's session to act on. Pull requests are summarized with their link and left to the user on GitHub; knowledge proposals to /knowledge dream. Never merges, approves, comments or acts on an answer. Use when the user asks to triage, to go through what waits on them, or to answer their open questions one by one. Outside clones only (~/ops, home, scratch). Argument, optional - the item number to start from.
+description: Go through what waits on the user - every item, those blocking a goal first, numbered as /debrief's overview numbers them - one item at a time, and record their answers to TODO questions and actions with memo's /todo (` → <answer>` on the item's line), for the project's session to act on. Pull requests are summarized with their link and left to the user on GitHub. Never merges, approves, comments or acts on an answer. Use when the user asks to triage, to go through what waits on them, or to answer their open questions one by one. Outside clones only (~/ops, home, scratch). Argument, optional - the item number to start from.
 argument-hint: "[item number]"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/../debrief/scripts/collect.py needs-you), Bash(gh pr view *)
 ---
@@ -22,12 +22,11 @@ ${CLAUDE_SKILL_DIR}/../debrief/scripts/collect.py needs-you
 
 It prints `# Needs you`, then every item numbered as `/debrief`'s overview numbers
 them: first the questions and actions that block a goal, `<text> · <owner>/<name> ›
-<goal> · <link>`, then the pull requests (`<text> · your <review|merge|go> · <link>`),
-the knowledge proposals and the other questions and actions (`<text> · <link>`); and
-maybe a last line naming what was not read. Exit 1
-(inside a clone): relay the message and stop. `Nothing waits on you.`: say so and
-stop. Otherwise say how many items there are, and start at the first (or at the
-number given).
+<goal> · <link>`, then the pull requests (`<text> · your <review|merge|go> · <link>`)
+and the other questions and actions (`<text> · <link>`); and maybe a last line naming
+what was not read. Exit 1 (inside a clone): relay the message and stop. `Nothing
+waits on you.`: say so and stop. Otherwise say how many items there are, and start at
+the first (or at the number given).
 
 ## 2. One item at a time
 
@@ -41,14 +40,13 @@ link), then, by kind:
   title,body,author,baseRefName,reviewDecision,statusCheckRollup,additions,deletions`;
   say in two to four lines what it changes, what it waits for (the item says) and its
   checks, with its link. The user acts on GitHub.
-- **Knowledge proposals**: the user decides them with `/knowledge dream [owner]`.
 - **A question** (`? …`): ask it with `AskUserQuestion`: its recommended answer first
   (when it has one), other plausible answers, and `Skip`; the user may answer in
   their own words.
 - **An action** (`! …`): ask whether it is `Done`, `Not yet` (skip), or answered
   otherwise in their own words (declined, done differently).
 
-After a pull request or proposals, ask `Next` or `Stop`. An answer other than a skip
+After a pull request, ask `Next` or `Stop`. An answer other than a skip
 is recorded at once with memo's `/todo` (its Answer rule, answered outside the
 project's session): `@<the TODO.md path of the link> answer <the item's first words>
 → <answer>` (`done` for an action done). Without memo's `todo` skill: say so and stop

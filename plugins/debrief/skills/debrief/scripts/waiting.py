@@ -27,8 +27,6 @@ Sources, read-only:
     ~/*/<owner>/notebooks, marked by folio's .folio and .notebook, and their clones'
     own), or the repository's own notebook (`folio --dir` in its clone); questions
     first; ticked and answered items are left out: they wait on Claude.
-  - On the machine, open dream proposals in dixie's knowledge store
-    (health.describe_open_proposals): they need no DEBRIEF_OWNERS.
 
 A setting or store missing is a `not set up` line in its group; a source that
 cannot be read, a `not read` line: neither is raised.
@@ -44,7 +42,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
-from health import DREAM_COMMAND, describe_open_proposals, run_command
+from health import run_command
 from repositories import (
     LOCAL_NOTEBOOK,
     NOTEBOOK_MARKER,
@@ -75,7 +73,6 @@ OLD_TODO_SECTIONS = {"You", "Now", "Next", "Later"}
 # Items shown on the overview; the rest are counted, for /triage.
 WAITS_ON_YOU_SHOWN = 5
 DEPENDABOT = "dependabot"  # in its login: dependabot[bot], app/dependabot
-PROPOSALS_GROUP = "## Knowledge proposals, waiting for your decision"
 # " → <answer>" right after the end of an item's text (its final punctuation or due
 # date), on its last line.
 TODO_ANSWER = re.compile(r"([.?!]|(?:^|\s)due\s+\d{4}-\d{2}(-\d{2})?)\s+→\s+\S")
@@ -393,8 +390,6 @@ class Waiting:
     pull_request_note: str = ""  # no GitHub remote of DEBRIEF_OWNERS
     pull_requests: list[Group] = field(default_factory=list)
     todo_files: list[Group] = field(default_factory=list)  # "### …" groups, or notes
-    # The machine's open dream proposals, described ("" none); None: a repository's.
-    proposals: str | None = None
 
 
 def read_waiting(root: Path | None, names: set[str]) -> Waiting:
@@ -402,7 +397,7 @@ def read_waiting(root: Path | None, names: set[str]) -> Waiting:
     login = os.environ.get("DEBRIEF_USER_LOGIN", "").strip()
     go_repositories = read_setting("DEBRIEF_GO_REPOSITORIES")
     owners = read_setting("DEBRIEF_OWNERS")
-    waiting = Waiting(proposals=None if root else describe_open_proposals())
+    waiting = Waiting()
     if not owners:
         waiting.note = "not set up: DEBRIEF_OWNERS is not set"
         return waiting
@@ -443,10 +438,6 @@ def collect_waiting(waiting: Waiting) -> list[str]:
             lines += [group.heading] if group.heading else []
             lines += [f"- {group.note}"] if group.note else []
             lines += [f"- {item.text}" for item in group.items]
-    if waiting.proposals is not None:
-        lines.append(PROPOSALS_GROUP)
-    if waiting.proposals:
-        lines.append(f"- {waiting.proposals}: {DREAM_COMMAND}")
     return lines
 
 
@@ -485,7 +476,7 @@ def order_items(waiting: Waiting, order: list[str]) -> tuple[list[str], int]:
     """Every item, "<text> · <link>", in /triage's order, and how many block a goal:
     those first (questions first, the projects' in <order> (<owner>/<name>), then the
     others'), then the pull requests by group ("<text> · your <what it waits for> ·
-    <link>"), the open proposals, the other questions and actions."""
+    <link>"), the other questions and actions."""
     rank = {name: index for index, name in enumerate(order)}
     files = sorted(
         (group for group in waiting.todo_files if group.items),
@@ -503,8 +494,6 @@ def order_items(waiting: Waiting, order: list[str]) -> tuple[list[str], int]:
     others = [
         item for group in waiting.pull_requests for item in pull_request_items(group)
     ]
-    if waiting.proposals:
-        others.append(f"Knowledge proposals: {waiting.proposals} · {DREAM_COMMAND}")
     others += [
         f"{item.text} · {shorten_home(item.link)}"
         for _, item in todo_items

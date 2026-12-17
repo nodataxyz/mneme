@@ -33,11 +33,8 @@ trap 'rm -f "$digest"' EXIT
 prompts=$(jq '[.messages[] | select(.who == "user")] | length' "$digest")
 relayed=$(jq '[.messages[] | select(.who == "relayed")] | length' "$digest")
 commits=$(jq '.commits | length' "$digest")
-remembers=$(jq '.remember | length' "$digest")
-# A part holding a knowledge "remember" is always logged, so the fact reaches knowledge.
-readonly REMEMBER_ONLY='{"skip":false,"topic":"Remember","done":[],"found":[],"decided":[]}'
 # A part holding a relayed message always goes to the model (ARCHITECTURE.md, Writer).
-if ((prompts < MIN_PROMPTS_WITHOUT_COMMIT && relayed == 0 && commits == 0 && remembers == 0)); then
+if ((prompts < MIN_PROMPTS_WITHOUT_COMMIT && relayed == 0 && commits == 0)); then
   mark_skipped "$to_line" "trivial: $prompts prompts, no commit"
   exit 0
 fi
@@ -62,11 +59,8 @@ for model in sonnet haiku; do
   echo "$session: refused by $model" >&2
 done
 if is_refused "$reply"; then
-  if ((remembers == 0)); then
-    mark_skipped "$to_line" "refused by both models: lines $from_line-$to_line not logged"
-    exit 0
-  fi
-  reply=$(jq -c --argjson only "$REMEMBER_ONLY" '.output = $only' <<<"$reply")
+  mark_skipped "$to_line" "refused by both models: lines $from_line-$to_line not logged"
+  exit 0
 fi
 result=$(jq -c '.output' <<<"$reply")
 if [[ $result == null || -z $result ]]; then
@@ -74,11 +68,8 @@ if [[ $result == null || -z $result ]]; then
   exit 1
 fi
 if [[ $(jq '.skip' <<<"$result") == true ]]; then
-  if ((remembers == 0)); then
-    mark_skipped "$to_line" "model: nothing worth logging"
-    exit 0
-  fi
-  result=$REMEMBER_ONLY
+  mark_skipped "$to_line" "model: nothing worth logging"
+  exit 0
 fi
 
 # Keep only links that exist in the digest: the model cannot invent a commit.
@@ -99,8 +90,7 @@ entry=$(jq -c --slurpfile digest "$digest" --arg cwd_key "$cwd_key" '
      | map(select(. != "")) | unique),
    done: [$done[] | .issues |= known($d.issues)],
    found: [.found[] | .issues |= known($d.issues) | .memory |= known($d.memory)],
-   decided: .decided,
-   remember: $d.remember}' <<<"$result")
+   decided: .decided}' <<<"$result")
 
 end_time=$(jq -r '.end' <<<"$entry")
 day=$(date -d "$end_time" +%F)
@@ -114,8 +104,7 @@ day_file="$LOG_DIR/$day.md"
       as $r | if $r == "" then "" else " (\($r))" end;
     (.done[] | "- Done: \(.text)\(refs(.commits + .issues))"),
     (.found[] | "- Found: \(.text)\(refs(.issues + (.memory | map("[[\(.)]]"))))"),
-    (.decided[] | "- Decided: \(.)"),
-    (.remember[] | "- Remember: \(.)")' <<<"$entry" |
+    (.decided[] | "- Decided: \(.)")' <<<"$entry" |
     while IFS= read -r line; do
       fold -s -w "$WRAP_WIDTH" <<<"$line" | sed -e 's/ *$//' -e '2,$s/^/  /'
     done

@@ -32,7 +32,7 @@ readonly DATA_PATHS=(notes memex .cache/memex .cache/mneme .config/mneme)
 # A notebook store beside the clones, in folio's layout by host: <host>/<owner>/notebooks.
 readonly STORE_MARKERS_GLOB='*/*/notebooks/.folio'
 # Touched in the copy: memex's daily sweep then waits a day, instead of re-logging the
-# real transcripts and paying for knowledge runs on the copies at the first start.
+# real transcripts into the copy, and paying for it, at the first start.
 readonly LAST_SWEEP_PATH=.cache/memex/log/last-sweep
 # Left out of the sandbox HOME: ~/tmp holds the sandbox itself.
 readonly LEFT_OUT_PATH=tmp
