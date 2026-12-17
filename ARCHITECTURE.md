@@ -105,7 +105,8 @@ alone: a user with notebooks and no logbook enables `memo` only.
   store; memo's name trigger and logbook's `owner_of` (`common.sh`) each state that
   rule, the price of each plugin working alone. Outside owners' folders (`~/ops`,
   home, scratch) every owner is seen: `/debrief`'s machine report (the user's
-  overview), `/log` across owners, the name trigger's pointers to every store.
+  overview), `/log` across owners, `/retro` (which refuses inside an owner's
+  folder), the name trigger's pointers to every store.
 
 
 ## log
@@ -122,7 +123,7 @@ missed.
   host, not versioned; backed up encrypted (see Backup).
 - `log` answers "when did we…", "why did we…" from the entries, falling back to
   raw transcripts for detail. Inside an owner's folder, that owner's sessions only
-  (entries whose folder and commits are all its, transcripts started in its
+  (entries whose folder and commits' clones are all its, transcripts started in its
   folders; the markdown days, naming no owner, left out); elsewhere every owner's.
 
 ### One skill, reader and writer

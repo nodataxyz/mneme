@@ -49,13 +49,28 @@ home_key() {
   done
 }
 
+# The first folders under home whose content is no owner's: hidden ones, scratch
+# topics, test runs.
+NO_OWNER_HOSTS='^([.].*|scratch|tmp)$'
+
+# Prints the owner named by a path's home key (<Host>/<owner>/…), whether or not it
+# exists; nothing for ~/ops, home, scratch topics, test runs.
+key_owner() {
+  local host owner
+  IFS=/ read -r host owner _ <<<"$(home_key "$(realpath -m "$1")")"
+  [[ -n $owner && ! $host =~ $NO_OWNER_HOSTS ]] && echo "$owner"
+  return 0
+}
+
 # Prints the owner whose folder a path is in: ~/[src/]<Host>/<owner>/… where the
 # owner has a clone or a notebook store (memo's name trigger draws the same line);
 # nothing elsewhere (~/ops, home, scratch topics, test runs).
 owner_of() {
   local host owner root
-  IFS=/ read -r host owner _ <<<"$(home_key "$(realpath -m "$1")")"
-  [[ -n $owner && $host != .* && $host != scratch && $host != tmp ]] || return 0
+  owner=$(key_owner "$1")
+  [[ -n $owner ]] || return 0
+  host=$(home_key "$(realpath -m "$1")")
+  host=${host%%/*}
   for root in "${CLONE_ROOTS[@]}"; do
     if compgen -G "$root/*/$owner/*/.git" >/dev/null || [[ -e $root/$host/$owner/notebooks/.folio ]]; then
       echo "$owner"

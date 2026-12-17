@@ -425,16 +425,22 @@ def result_text(content) -> str:
     return " ".join(x.get("text", "") for x in content or [] if isinstance(x, dict))
 
 
-def is_typed_prompt(r: dict) -> bool:
-    """A prompt the user typed (ARCHITECTURE.md, Typed prompts): a user record, or one
-    queued while Claude worked, from a human; not a `claude -p` run's."""
+def sender_of(r: dict) -> dict | None:
+    """Who sent a prompt (its origin) when the record is one: a user record not from
+    a `claude -p` run, or one queued while Claude worked; None for any other."""
     if r.get("type") == "attachment":
         r = r.get("attachment") or {}
         if r.get("type") != "queued_command":
-            return False
+            return None
     elif r.get("type") != "user" or r.get("promptSource") == "sdk":
-        return False
-    return (r.get("origin") or {}).get("kind") == "human"
+        return None
+    return r.get("origin") or {}
+
+
+def is_typed_prompt(r: dict) -> bool:
+    """A prompt the user typed (ARCHITECTURE.md, Typed prompts): a user record, or one
+    queued while Claude worked, from a human; not a `claude -p` run's."""
+    return (sender_of(r) or {}).get("kind") == "human"
 
 
 def text_blocks(content) -> str:
@@ -580,11 +586,8 @@ def extract_file(
             elif agent == "main" and is_typed_prompt(r):
                 m["human_prompts"] += 1
                 emit("prompt", ts, n)
-            elif (
-                a.get("type") == "queued_command"
-                and (a.get("origin") or {}).get("kind") == "peer"
-            ):
-                emit_peer(a["origin"], ts, n)  # sent while Claude worked
+            elif (sender := sender_of(r)) and sender.get("kind") == "peer":
+                emit_peer(sender, ts, n)  # sent while Claude worked
         elif typ == "assistant":
             msg = r.get("message") or {}
             turn_open = True

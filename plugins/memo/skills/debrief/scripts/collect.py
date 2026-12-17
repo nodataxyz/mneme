@@ -793,11 +793,10 @@ def collect_overview(session_id: str | None) -> list[str]:
         in_order = sorted(report.projects, key=lambda p: rank.get(p.label, len(rank)))
         commits: dict[str, str] = {}
         try:
-            changes, commits, is_complete = collect_changes(
-                in_order, look, merged_lines
-            )
+            changes, read_commits = collect_changes(in_order, look, merged_lines)
             lines += changes
-            is_read_in_full = is_read_in_full and is_complete
+            is_read_in_full = is_read_in_full and read_commits is not None
+            commits = read_commits or {}
         except Exception as error:  # noqa: BLE001
             lines.append(f"- not read: {describe_failure(error)}")
             is_read_in_full = False

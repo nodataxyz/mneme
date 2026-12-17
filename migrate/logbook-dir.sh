@@ -9,8 +9,9 @@
 # main would write to ~/memex/log again; except in mneme's sandbox (its marker in
 # HOME), where the copies can be migrated before the release.
 # Delete once every host is migrated, with what exists only for it (each marked
-# "removed with migrate/logbook-dir.sh"): the guard in logbook's common.sh, debrief's
-# logbook layout check, the sandbox's memex paths and its memex@mneme setting.
+# "removed with migrate/logbook-dir.sh"): the guard in logbook's common.sh and
+# hook.sh, search.sh's reading of ~/memex/log, debrief's logbook layout check, the
+# sandbox's memex paths and its memex@mneme setting.
 set -euo pipefail
 
 readonly OLD="$HOME/memex" NEW="$HOME/logbook"

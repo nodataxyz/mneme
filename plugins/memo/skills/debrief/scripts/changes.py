@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from health import describe_exit
 from projects import Project
 from waiting import (
     SEARCH_LIMIT,
@@ -77,10 +78,11 @@ class GitError(Exception):
     """git could not read a repository: its Changed is not read."""
 
 
-def git(
+def read_git(
     repository: Path, *arguments: str, accepted: tuple[int, ...] = (0,)
 ) -> tuple[int, str]:
-    """(git's exit code in repository, its output); GitError on a code not accepted."""
+    """(git's exit code in repository, its output); GitError on a code not accepted
+    (unlike projects.git, which reads a failure as no output)."""
     try:
         result = subprocess.run(
             ["git", "-C", str(repository), *arguments],
@@ -91,8 +93,7 @@ def git(
     except OSError as error:  # git is missing
         raise GitError(str(error)) from error
     if result.returncode not in accepted:
-        lines = (result.stderr or result.stdout).strip().splitlines()
-        raise GitError(lines[0] if lines else f"git exit {result.returncode}")
+        raise GitError(describe_exit(result))
     return result.returncode, result.stdout
 
 
@@ -101,7 +102,7 @@ def find_head(repository: Path) -> str:
     reports a store that is no repository) or an empty repository."""
     if not (repository / ".git").exists():
         return ""
-    code, commit = git(
+    code, commit = read_git(
         repository, "rev-parse", "--verify", "--quiet", "HEAD", accepted=(0, 1)
     )
     return commit.strip() if code == 0 else ""
@@ -109,7 +110,7 @@ def find_head(repository: Path) -> str:
 
 def find_commit_before(repository: Path, moment: datetime) -> str:
     """The repository's last commit dated before moment; "" when none."""
-    _, commit = git(
+    _, commit = read_git(
         repository, "rev-list", "-1", f"--before={moment.isoformat()}", "HEAD"
     )
     return commit.strip()
@@ -117,7 +118,7 @@ def find_commit_before(repository: Path, moment: datetime) -> str:
 
 def has_commit(repository: Path, commit: str) -> bool:
     """Whether the repository still holds commit (a rebase can drop it)."""
-    code, _ = git(
+    code, _ = read_git(
         repository, "cat-file", "-e", f"{commit}^{{commit}}", accepted=(0, 1, 128)
     )
     return code == 0
@@ -125,7 +126,7 @@ def has_commit(repository: Path, commit: str) -> bool:
 
 def read_at(repository: Path, commit: str, path: str) -> str:
     """The file's text at commit, which exists; "" when the file did not exist there."""
-    code, output = git(
+    code, output = read_git(
         repository, "show", f"{commit}:./{path}", accepted=(0, 128)
     )  # as diff reads it
     return output if code == 0 else ""
@@ -148,7 +149,7 @@ def list_tasks_done(project: Project, look: LastLook, head: str) -> list[str]:
         then = find_commit_before(repository, look.time)
     if not then or then == head:
         return []
-    code, _ = git(
+    code, _ = read_git(
         repository, "diff", "--quiet", then, head, "--", path, accepted=(0, 1)
     )
     if code == 0:  # unchanged
@@ -206,62 +207,39 @@ def read_merged_pull_requests(owners: list[str], since: datetime) -> list[str]:
     return lines
 
 
-def read_head(repository: Path) -> str | GitError:
-    """find_head, its failure returned rather than raised."""
+def read_changes(project: Project, look: LastLook) -> tuple[str, list[str]] | str:
+    """(the project's repository's latest commit, its tasks done since the look), or
+    the line saying git could not read it."""
     try:
-        return find_head(repository)
+        head = find_head(project.home.parent)
+        return head, list_tasks_done(project, look, head)
     except GitError as error:
-        return error
-
-
-def read_tasks_done(
-    project: Project, look: LastLook, head: str | GitError
-) -> list[str] | GitError:
-    """list_tasks_done, a failure (its repository's or its own) returned rather than raised."""
-    if isinstance(head, GitError):
-        return head
-    try:
-        return list_tasks_done(project, look, head)
-    except GitError as error:
-        return error
+        return f"- {project.label}: not read: {error}"
 
 
 def collect_changes(
     projects: list[Project], look: LastLook, merged: list[str]
-) -> tuple[list[str], dict[str, str], bool]:
+) -> tuple[list[str], dict[str, str] | None]:
     """The section's lines after its heading (the tasks done per goal, projects in the
     given order, then the merged pull requests' lines, read apart; the first
-    CHANGES_SHOWN, the others named on one more), each notebook repository's latest
-    commit, for the next look, and whether every repository was read."""
-    repositories = sorted({project.home.parent for project in projects})
+    CHANGES_SHOWN, the others named on one more), and each notebook repository's
+    latest commit, for the next look; None when a repository was not read."""
     with ThreadPoolExecutor() as pool:  # mostly waiting on git
-        heads = dict(zip(repositories, pool.map(read_head, repositories), strict=True))
-        done = list(
-            pool.map(
-                lambda project: read_tasks_done(
-                    project, look, heads[project.home.parent]
-                ),
-                projects,
-            )
-        )
+        results = list(pool.map(lambda project: read_changes(project, look), projects))
     lines: list[str] = []
-    for project, project_lines in zip(projects, done, strict=True):
-        if isinstance(project_lines, GitError):
-            lines.append(f"- {project.label}: not read: {project_lines}")
-        else:
-            lines += project_lines
-    is_complete = not any(isinstance(result, GitError) for result in done)
-    commits = {
-        str(repository): head
-        for repository, head in heads.items()
-        if isinstance(head, str) and head
-    }
+    commits: dict[str, str] | None = {}
+    for project, result in zip(projects, results, strict=True):
+        if isinstance(result, str):  # not read: the look waits
+            lines.append(result)
+            commits = None
+            continue
+        head, done = result
+        lines += done
+        if commits is not None and head:
+            commits[str(project.home.parent)] = head
     lines += merged
-    if not lines:
-        return ["Nothing changed."], commits, is_complete
     rest = lines[CHANGES_SHOWN:]
     if rest:  # named, since the next look starts after them
         names = dict.fromkeys(line[2:].split(":")[0] for line in rest)
-        rest_line = f"… and {len(rest)} more: {', '.join(names)}"
-        return [*lines[:CHANGES_SHOWN], rest_line], commits, is_complete
-    return lines, commits, is_complete
+        lines = [*lines[:CHANGES_SHOWN], f"… and {len(rest)} more: {', '.join(names)}"]
+    return lines or ["Nothing changed."], commits
