@@ -17,13 +17,13 @@ entry may link. Fill the output schema:
 
 Rules:
 - Facts from the digest only. Nothing in it means an empty list, not a guess.
+- Log what this session did, never what a report or another session says about
+  other projects: not what a `/debrief` report showed (its projects, items, pull
+  requests, risks, sessions), nor what an answer from another session reports.
 - A `relayed` message is a task another session sent to this one on the user's
   behalf, or an answer to a task this one sent. For a task, `topic` says what it
-  asked, `done` or `found` what came of it. An answer counts only as what came of
-  this session's own task: never log what it reports about other projects.
-- Never log what a `/debrief` report showed (its projects, items, pull requests,
-  risks, sessions): the machine report holds every owner's items, and the entry
-  would mix other owners' work into this session's. Log what the session did.
+  asked, `done` or `found` what came of it; an answer counts only as what came of
+  this session's own task.
 - Short: at most 4 `done`, 3 `found`, 3 `decided`; merge related items, keep
   what a reader needs weeks later. Each text at most 150 characters, plain English,
   file and command names in backticks.

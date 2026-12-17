@@ -3,7 +3,7 @@
 # run in a temporary $HOME.
 # shellcheck shell=bash disable=SC2034
 
-# Hooks and detached runs start with a minimal PATH: claude, wkref, folio live here.
+# Hooks and detached runs start with a minimal PATH: claude lives here.
 export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
 
 TRANSCRIPTS_DIR="$HOME/.claude/projects"  # Claude Code's transcripts, one folder per project

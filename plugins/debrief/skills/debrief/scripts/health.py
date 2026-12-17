@@ -4,8 +4,8 @@ Checks, read-only, one line each: `ok`, the problem, `not set up` (the store or
 tool is absent from this host, or unconfigured: memo and memex each work
 without the other, and the backup is optional) or `not read` (a failure):
   - memex layout: memex's stores in an older layout, where memex writes nothing;
-    then, of the checks below, those whose store is missing are left out (they
-    would only say `not set up` until the migration);
+    then the backup check is left out while the log is missing (it would only
+    say `not set up` until the migration);
   - backup: memex's last pushed backup, stale past BACKUP_MAX_AGE_DAYS;
   - notebooks: `folio check` (notebooks gone astray, stores that do not sync);
   - folio-sync: the systemd user unit that syncs the notebook stores;
@@ -134,18 +134,12 @@ def read_health() -> list[tuple[str, str]]:
     no_folio = None if shutil.which("folio") else "folio is not installed"
     no_systemd = None if shutil.which("systemctl") else "no systemctl on this host"
     layout = check_memex_layout()
-    memex_checks = [
-        (
-            "backup",
-            check_backup,
-            None if LOG_ENTRIES.exists() else "no memex log on this host",
-        ),
-    ]
-    if layout != ["ok"]:  # a store not moved yet: its checks wait for the migration
-        memex_checks = [check for check in memex_checks if check[2] is None]
+    no_log = None if LOG_ENTRIES.exists() else "no memex log on this host"
+    # A log not moved yet: its backup check waits for the migration.
+    is_backup_checked = layout == ["ok"] or no_log is None
     checks = [
         ("memex layout", lambda: layout, None),
-        *memex_checks,
+        *([("backup", check_backup, no_log)] if is_backup_checked else []),
         ("notebooks", check_notebooks, no_folio),
         ("folio-sync", check_folio_sync, no_folio or no_systemd),
         ("user services", check_user_services, no_systemd),

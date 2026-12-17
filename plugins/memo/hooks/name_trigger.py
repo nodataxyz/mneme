@@ -153,9 +153,8 @@ def locate_session(
     cwd: Path, stores: dict[str, list[Path]]
 ) -> tuple[str | None, str | None]:
     """The owner and project of a session's folder, (None, None) outside them."""
-    # ~/[src/]<host>/<owner>[/<project>] is the owner's where it has a clone, where
-    # its store is, or under ~/src (a repository not cloned yet). Unresolved first:
-    # a sandbox's ~/src links outside its HOME.
+    # The owner's folder: the module's rule. Unresolved first: a sandbox's ~/src
+    # links outside its HOME.
     home = Path.home()
     for folder, base in (
         (Path(os.path.abspath(cwd)), home),

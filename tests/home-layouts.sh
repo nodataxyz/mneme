@@ -47,7 +47,6 @@ home_key() { (source "$SCRIPTS/log/scripts/common.sh" && home_key "$1"); }
 
 make_clone "$HOME/GitHub/beside/repo"
 make_clone "$HOME/src/GitHub/byrole/repo"
-mkdir -p "$HOME/scratch/topic"
 
 expect "key beside the code" "$(home_key "$HOME/GitHub/beside/repo/deep")" GitHub/beside/repo
 expect "key by role" "$(home_key "$HOME/src/GitHub/byrole/repo/deep")" GitHub/byrole/repo

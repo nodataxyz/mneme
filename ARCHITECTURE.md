@@ -7,9 +7,7 @@ Claude Code marketplace with three plugins: `memex` (derived memory), `memo`
 the toolshed marketplace on 2026-12-12, once dixie ran on one host (see
 Migration).
 
-Status: everything is built. memex's knowledge store was retired on 2026-12-17:
-what sessions learn goes to the owners' notes, written by the sessions themselves
-(see memo). See `README.md`.
+Status: everything is built. See `README.md`.
 
 ## Model
 
@@ -75,8 +73,6 @@ notebooks and no memory enables `memo` only.
   session end and compaction; the daily sweep logs what was missed, then backs the
   stores up (see Backup).
 - **One search backend**: `log` searches the log, then raw transcripts.
-- **log → notes**: no path. What a session learns that lasts goes to its notes,
-  written by the session (see memo); the log only records what happened.
 - **log → todo**: log entries never hold next steps; open items go to `TODO.md`.
 - **The `TODO.md` format is an interface** owned by memo's `todo` (see todo);
   `debrief` reads it, never copies it.
@@ -91,9 +87,6 @@ notebooks and no memory enables `memo` only.
   `<Host>/<owner>/<repo>` (`home_key` in `common.sh`, `src/` dropped), and a path
   written in one layout still reads the same in the other. A notebook store moved to
   `~/notes/<owner>/notebooks` is named `notes/<owner>/notebooks` in the log (accepted).
-- **Owner from the working directory**: a session inside `~/[src/]<host>/<owner>/`,
-  where the owner has a clone, is that owner's; scratch topics (`~/scratch/<topic>`),
-  test runs (`~/tmp/<topic>`) and home are no owner's (memo's name trigger).
 - **Typed prompts**: what the user typed to Claude is a `user` record whose
   `origin.kind` is `human`, its content a string or blocks (text beside an image),
   or a `queued_command` attachment of that origin (a prompt sent while Claude
@@ -306,9 +299,8 @@ flags only folders there.
   two owners share goes to the session's owner, then the agent's; a path's part is
   none, a slug's is) and adds one pointer line per name, never content; Claude reads
   the notebook, the clone's README or the note when the request concerns it. In an
-  owner's folder, `~/[src/]<host>/<owner>/` where it has a clone (Shared
-  conventions, Owner from the working directory), its store, or under `~/src` (a
-  repository not cloned yet), only
+  owner's folder, `~/[src/]<host>/<owner>/` where it has a clone, its store, or
+  under `~/src` (a repository not cloned yet), only
   its store and the agent's own (`MNEME_AGENT_OWNER`) are matched; elsewhere
   (`~/ops`, `~/scratch`, `~/tmp`), every store. Each target once per session, never
   the session's own project, at most three a message. A notebook's
@@ -359,7 +351,7 @@ skills/triage/
 | What now | the focus list's projects, in its order, one line each with its goals (open tasks, those on the user, due dates), or saying it has none or that its `TODO.md` is in the former format; its lines naming no project; then on one line the projects not in it worked on in 7 days (activity in calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its notebook and no other project's), latest first | the notebook stores, the clones' own notebooks, the focus list, `TODO.md`, git (branches; bots and the stash left out; the stores' history), transcripts |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
 | Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the questions and actions (`?`, `!`) of the owners' `TODO.md` files, answered ones left out | `gh search prs`, the notebook stores |
-| Health | memex's stores in an older layout (then the checks of a store not moved yet are left out), backup age, `folio check`, `folio-sync`, failed user units | memex's state, folio, `systemctl --user` |
+| Health | memex's stores in an older layout (then the backup check is left out while the log is missing), backup age, `folio check`, `folio-sync`, failed user units | memex's state, folio, `systemctl --user` |
 
 - **Two scopes: the machine or one repository.** A repository is named
   (`<name>`, `<owner>/<name>` or a path, looked up in both home layouts) or is
@@ -489,6 +481,10 @@ backs up the stores, encrypted, after logging what was missed.
 ## Migration
 
 From the previous layout, once per host, with the scripts in `migrate/`.
+
+- memex's knowledge store, retired on 2026-12-17: nothing writes or reads
+  `~/memex/knowledge` any more; its entries are sorted once into the owners' notes,
+  and the folder stays in the backups.
 
 - `memex-dir.sh`: `~/log` → `~/memex/log`, `~/knowledge` → `~/memex/knowledge`, so
   memex's stores share one folder with `retro`'s reports (`~/memex/retro`). A
