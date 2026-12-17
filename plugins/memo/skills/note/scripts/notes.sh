@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Set up or list the current folder's fleeting notes: the markdown files of its
-# folio notebook, except TODO.md and item details under todo/.
+# folio notebook, except TODO.md, its item details under todo/ and index.md (the
+# notebook's entry).
 #
 # Usage: notes.sh init [--local]   create the notebook if needed (folio init,
 #                                  in the owner's store, or with --local a notes/

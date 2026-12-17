@@ -233,14 +233,14 @@ def read_tasks_done(project: Project, look: LastLook, head: str) -> list[str] | 
 
 
 def collect_changes(
-    projects: list[Project], look: LastLook, merged: list[str] | str
+    projects: list[Project], look: LastLook, merged: list[str], merged_failure: str = ""
 ) -> tuple[list[str], dict[str, str] | None]:
-    """The section's lines after its heading (what git could not read first, so the cut
-    never hides it; then the tasks done per goal, projects in the given order; then
+    """The section's lines after its heading (what could not be read first, so the cut
+    never hides it: what git could not, and merged_failure, the merged pull requests'
+    search failing; then the tasks done per goal, projects in the given order; then
     the merged pull requests' lines, read apart; the first CHANGES_SHOWN, the others
     named on one more), and each notebook repository's latest commit, for the next
-    look; None when something was not read. merged is the pull requests' lines, or
-    the line saying they were not read, shown first too."""
+    look; None when git could not read one."""
     repositories = list(dict.fromkeys(p.home.parent for p in projects))  # one per store
     with ThreadPoolExecutor() as pool:  # mostly waiting on git
         read = dict(zip(repositories, pool.map(read_head, repositories), strict=True))
@@ -260,10 +260,8 @@ def collect_changes(
                 not_read.append(result)
             else:
                 done += result
-    if isinstance(merged, str):
-        not_read.append(merged)
-        merged = []
-    lines = [*not_read, *done, *merged]
+    failures = [*not_read, *([merged_failure] if merged_failure else [])]
+    lines = [*failures, *done, *merged]
     commits = None if not_read else {str(r): head for r, head in heads.items() if head}
     rest = lines[CHANGES_SHOWN:]
     if rest:  # named, since the next look starts after them
