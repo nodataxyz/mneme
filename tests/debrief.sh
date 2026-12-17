@@ -156,16 +156,23 @@ check "needs-you: exit 0, every item, numbered as on the overview" test "$code" 
 check "needs-you: what blocks a goal first, then the proposals, then the other questions and actions" \
   contains $'2. ! Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n3. Knowledge proposals: 2 open (global 1, nodataxyz 1) · `/knowledge dream [owner]`\n4. ? A question in a repository\'s own notebook? · ~/src/GitHub/nodataxyz/docsrepo/notes/TODO.md\n5. ? An upkeep question. · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n6. ? A question for the user, folded'
 output=$(signed_out "$COLLECT" 2>&1) || true
-check "at risk: health's problems" contains "- backup: last success 3 d ago, see ~/.cache/memex/log/run.log"
+check "at risk: health's problems, a sentence each, where to look left to the detail" \
+  contains "- backup: last success 3 d ago."
 check "at risk: folio check's findings by kind" \
-  contains "- notebooks: stray folder (2): ~/GitHub/nodataxyz/notebooks/binary, ~/GitHub/nodataxyz/notebooks/unmanaged; \`folio check\`"
+  contains "- nodataxyz/binary, nodataxyz/unmanaged: stray folder, says \`folio check\`."
 check "at risk: health's ok lines left out" screen_lacks "- memex layout: ok"
 check "at risk: a failed unit named ok… is a problem" python3 -I -c '
 import sys
 sys.path.insert(0, sys.argv[1])
 from health import health_problems
 findings = [("user services", "okta.service failed"), ("backup", "ok, last success 0 d ago")]
-assert health_problems(findings) == ["- user services: okta.service failed"]
+assert health_problems(findings) == ["- user services: okta.service failed."]
+from health import name_folio_path
+from pathlib import Path
+home = str(Path.home())
+assert name_folio_path(f"{home}/notes/acme/notebooks/finn") == "acme/finn"
+assert name_folio_path(f"{home}/notes/acme/notebooks") == "acme\x27s store"
+assert name_folio_path(f"{home}/elsewhere") == "~/elsewhere"
 ' "$(dirname "$COLLECT")"
 # shellcheck disable=SC2016 # Python code: its backquotes are text
 check "waits on you: order, Dependabot grouped, the first 5 blocking a goal, the rest counted" python3 -I -c '
@@ -529,9 +536,9 @@ check "changed: a goal's tasks done since the last look" \
 check "changed: a goal gone, closed" contains "- nodataxyz/project › Spike (goal closed): 1 done: Try it."
 check "changed: a goal given a date is not closed" contains "- nodataxyz/project › Polish: 1 done: Drop it."
 check "changed: an answered task is not done" screen_lacks "Answered? Recommended: yes. → yes"
-check "at risk: past-due goal" contains "- nodataxyz/project › Past due: past due since 2020-01-01"
-check "at risk: past-due item" contains "- item due 2020-01-01: Overdue work · ~/GitHub/nodataxyz/notebooks/project/TODO.md:"
-check "at risk: a clone's own notebook's past-due item" contains "- item due 2020-01-01: Late task"
+check "at risk: past-due goal, a sentence" contains "- nodataxyz/project › Past due: this goal was due on 2020-01-01, still open."
+check "at risk: past-due item, under its goal, no path" contains '- nodataxyz/project › Due soon: “Overdue work” was due on 2020-01-01.'
+check "at risk: a clone's own notebook's past-due item" contains '- nodataxyz/docsrepo: “Late task” was due on 2020-01-01.'
 check "at risk: a project neither in focus nor active stays out of sight" screen_lacks "Held back"
 check "at risk: a goal due soon is not yet wrong" screen_lacks "Due soon: past due"
 output=$(quiet_gh "$COLLECT" 2>&1) || true

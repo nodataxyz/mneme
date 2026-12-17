@@ -41,7 +41,6 @@ from repositories import (
     GITHUB_REMOTE,
     STORE_MARKER,
     clones_named,
-    shorten_home,
 )
 from transcripts import latest_work
 from waiting import (
@@ -86,7 +85,7 @@ class Project:
     todo_command: str = ""  # the /todo command that gives it goals, if it has none
     past_due: list[str] = field(default_factory=list)  # its items past due
     last_activity: datetime | None = None
-    failed_run: str = ""
+    failed_run: str = ""  # a sentence: which workflows fail, on which branch
     ci_not_read: str = ""  # why gh could not be read
 
     @property
@@ -156,8 +155,9 @@ def read_goals(project: Project, today: date) -> None:
             goal.on_user += item.is_on_user()
         text, due = parse_due(item.title)  # on its own line, as memo reads it
         if due and due < today:
-            where = f"{shorten_home(str(todo_file))}:{item.line}"
-            project.past_due.append(f"item due {due}: {text} · {where}")
+            goal = goals.get(item.section)
+            where = f"{project.label} › {goal.name}" if goal else project.label
+            project.past_due.append(f"{where}: “{text}” was due on {due}.")
     project.goals = None if names is None else list(goals.values())
 
 
@@ -275,21 +275,21 @@ def read_failed_run(project: Project) -> None:
         if run["status"] == "completed":  # one in progress hides nothing
             latest.setdefault(run["workflowName"], run)
     failed = [run for run in latest.values() if run["conclusion"] in FAILED_CONCLUSIONS]
-    project.failed_run = ", ".join(
-        f"{run['workflowName']} failed on {branch} · {run['url']}" for run in failed
-    )
+    if failed:
+        names = ", ".join(run["workflowName"] for run in failed)
+        project.failed_run = f"its CI fails on {branch} ({names})."
 
 
 def assess_risks(project: Project, today: date) -> list[str]:
     """What is wrong: its goals and items past due, its failed CI."""
     risks = [
-        f"{project.label} › {goal.name}: past due since {goal.due}"
+        f"{project.label} › {goal.name}: this goal was due on {goal.due}, still open."
         for goal in project.goals or []
         if goal.due and goal.due < today
     ]
     risks += project.past_due
     if project.failed_run:
-        risks.append(f"{project.label}: CI {project.failed_run}")
+        risks.append(f"{project.label}: {project.failed_run}")
     return risks
 
 
@@ -385,7 +385,9 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
     for project in shown:  # one line per reason, not per project
         if project.ci_not_read:
             reasons.setdefault(project.ci_not_read, []).append(project.label)
-    risks += [f"CI not read for {', '.join(n)}: {why}" for why, n in reasons.items()]
+    risks += [
+        f"{', '.join(n)}: CI could not be read ({why})." for why, n in reasons.items()
+    ]
     return ProjectsReport(
         lines, [f"- {risk}" for risk in risks], [p.label for p in shown], every
     )
