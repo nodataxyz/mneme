@@ -146,6 +146,8 @@ def index_owner(
             local = clone / LOCAL_NOTEBOOK  # folio's `init --local`, in the repository
             if target.notebook is None and (local / NOTEBOOK_MARKER).exists():
                 target.notebook = local
+                for alias in read_aliases(local / INDEX_FILE):
+                    aliases.setdefault(alias.lower(), target)
     return names, aliases
 
 

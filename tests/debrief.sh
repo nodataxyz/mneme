@@ -126,7 +126,9 @@ check "waits on you: what blocks a goal, questions first, the rest counted" cont
 check "waits on you: groups not read, one line" contains $'\n- not read: '
 check "changed: the first look reads a day back" \
   contains "# Changed since you last looked ($(date -d '1 day ago' +%F) "
-check "changed: pull requests not read, said" contains "- pull requests merged: not read: "
+check "changed: pull requests not read, said first, so the cut never hides it" \
+  test "$(sed -n '/^# Changed since/{n;p}' <<<"$output" | cut -d: -f1-2)" = \
+  "- pull requests merged: not read"
 check "overview: a look with pull requests not read is not recorded" \
   test ! -e "$HOME/.cache/mneme/last-looked"
 quiet_gh "$COLLECT" >/dev/null 2>&1 || true  # GitHub read in full

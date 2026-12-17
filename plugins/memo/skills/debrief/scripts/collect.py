@@ -785,9 +785,9 @@ def collect_overview(session_id: str | None) -> list[str]:
         try:
             merged_lines = merged.result()
         except Exception as error:  # noqa: BLE001
-            merged_lines = [
+            merged_lines = (
                 f"- pull requests merged: not read: {describe_failure(error)}"
-            ]
+            )
             is_read_in_full = False
         rank = {label: index for index, label in enumerate(report.order)}
         in_order = sorted(report.projects, key=lambda p: rank.get(p.label, len(rank)))

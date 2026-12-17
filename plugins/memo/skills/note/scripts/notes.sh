@@ -44,7 +44,7 @@ list_notes() {
   notebook=$(folio --dir) || exit 2
   now=$(date +%s)
   find "$notebook" -mindepth 1 -name '.*' -prune -o -name '_*' -prune -o -path "$notebook/todo" -prune \
-    -o -type f -name '*.md' ! -path "$notebook/TODO.md" -print | while IFS= read -r note; do
+    -o -type f -name '*.md' ! -path "$notebook/TODO.md" ! -path "$notebook/index.md" -print | while IFS= read -r note; do
     created=$(created_date "$note")
     age=$(((now - $(date -d "$created" +%s)) / SECONDS_PER_DAY))
     printf '%s\t%s\t%s\t%s\n' "$note" "$created" "$age" \
