@@ -49,7 +49,7 @@ cat >"$work/TODO.md" <<'TODO'
 - [ ] Not a deadline either: the report due 2020-01-01 was late.
 - [x] Done, its date gone by. due 2020-01-03.
 
-## Upkeep
+## Other work
 - [ ] A month counts from its first day. due 2020-01
 TODO
 run_todo check "$work/TODO.md"
@@ -69,23 +69,28 @@ check "todo: a goal's date before its note link" contains $'Goals past due:\n  4
 cat >"$work/TODO.md" <<'TODO'
 <!-- managed by /todo -->
 # TODO
-- [ ] Before any goal.
+- [ ] A task of no goal.
 
-## Upkeep
-- [ ] Upkeep first.
+## A goal
+- [ ] Its task.
 
-## A goal below Upkeep
-## A goal below Upkeep
+## A goal
   indented detail after a heading
 Plain text.
 TODO
 run_todo check "$work/TODO.md"
 check "todo: errors exit 1" exits 1 "$status"
-check "todo: an item before any goal" contains ":3: item before any goal" "$output"
-check "todo: Upkeep comes last" contains ':8: "Upkeep" comes last' "$output"
-check "todo: a goal twice" contains ":9: goal already on line 8" "$output"
-check "todo: detail without an item" contains ":10: indented detail without an item above it" "$output"
-check "todo: plain text" contains ':11: expected "## <goal>"' "$output"
+check "todo: a task of no goal, above the goals, is no error" lacks ":3:" "$output"
+check "todo: a goal twice" contains ":8: goal already on line 5" "$output"
+check "todo: detail without an item" contains ":9: indented detail without an item above it" "$output"
+check "todo: plain text" contains ':10: expected "## <goal>"' "$output"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '- [ ] One task.' '- [ ] ? A question?' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "todo: a list with no goal passes" exits 0 "$status"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Upkeep' '- [ ] A task.' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "todo: no Upkeep heading: tasks of no goal go above the goals" \
+  contains ':4: no "Upkeep" heading: tasks of no goal go above the first goal' "$output"
 
 # TODO.md: answers written by the user at the end of a question or an action.
 cat >"$work/TODO.md" <<'TODO'
@@ -104,7 +109,7 @@ cat >"$work/TODO.md" <<'TODO'
 - [ ] ? Answered, then a line of spaces? → yes
 
 
-## Upkeep
+## Other work
 - [ ] Not a question. → no
 TODO
 run_todo check "$work/TODO.md"
@@ -122,20 +127,20 @@ check "answers: only questions and actions are answered" lacks "Not a question" 
 # A question or action an answer cannot follow: its last line ends without . ? ! or a
 # due date.
 # shellcheck disable=SC2016 # a backquoted path, as text
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Upkeep' \
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' \
   '- [ ] ! Add the token (see todo/token.md) → done' '- [ ] ? Ends well?' '  `~/.env`' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
 check "answers: an item an answer cannot follow is an error" contains \
-  '5: a question or action ends with ".", "?", "!" or a due date' "$output"
-check "answers: its last line counts" contains '6: a question or action ends with' "$output"
+  '4: a question or action ends with ".", "?", "!" or a due date' "$output"
+check "answers: its last line counts" contains '5: a question or action ends with' "$output"
 check "answers: an unreadable answer is not listed as one" lacks "Answered" "$output"
 check "answers: such an item fails the check" exits 1 "$status"
 
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Upkeep' '- [ ] Bad. due 2026-02-30' \
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '- [ ] Bad. due 2026-02-30' \
   '- [ ] Bad month. due 2026-13' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
-check "todo: impossible date is an error" contains "5: not a date: due 2026-02-30" "$output"
-check "todo: impossible month is an error" contains "6: not a date: due 2026-13" "$output"
+check "todo: impossible date is an error" contains "4: not a date: due 2026-02-30" "$output"
+check "todo: impossible month is an error" contains "5: not a date: due 2026-13" "$output"
 check "todo: impossible date exits 1" exits 1 "$status"
 
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## You' '- [ ] ? Old, answered. → yes' \
@@ -147,7 +152,8 @@ check "todo: the former format is checked too" contains $'Answered, to act on an
 rm "$work/TODO.md"
 run_todo init "$work/TODO.md"
 check "todo: init creates" contains "created" "$output"
-check "todo: the template holds Upkeep only" contains $'# TODO\n\n## Upkeep' "$(cat "$work/TODO.md")"
+check "todo: init writes the marker and the title only" \
+  exits $'<!-- managed by /todo -->\n# TODO' "$(cat "$work/TODO.md")"
 run_todo check "$work/TODO.md"
 check "todo: the template passes" exits 0 "$status"
 
@@ -226,7 +232,7 @@ check "hook: the focus list's errors exit 2" exits 2 "$status"
 check "hook: the focus list's errors shown" contains "already listed" "$output"
 hook "$work/focus-bad"
 check "hook: another file named focus ignored" exits 0 "$status"
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Upkeep' 'Plain text.' >"$work/TODO.md"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' 'Plain text.' >"$work/TODO.md"
 hook "$work/TODO.md"
 check "hook: TODO.md errors exit 2" exits 2 "$status"
 hook "$work/README.md"

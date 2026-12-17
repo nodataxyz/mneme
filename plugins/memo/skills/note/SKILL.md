@@ -46,7 +46,7 @@ corrected.
 Claude to a notebook or a reference note when the user's message names it (its folder
 or file name, or an alias). So:
 - A project notebook's entry is its `index.md`: one line per note, `- [[<slug>]]: when
-  it matters`, `TODO.md` first (`- [[TODO]]: its goals and tasks.`). Every note of
+  it matters`, `TODO.md` first (`- [[TODO]]: its tasks.`). Every note of
   the notebook is listed there; a note no other note links to is an orphan.
 - Optional aliases, other names the user may use: an `aliases: <a>, <b>` line among
   the first lines of a reference note or of a notebook's `index.md`

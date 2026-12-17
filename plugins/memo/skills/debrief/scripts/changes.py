@@ -5,7 +5,7 @@ Changed was read in full, and the latest commit then of each notebook repository
 store, or a clone holding its own notebook). The first time: a day ago, no commit.
 
 What changed since, read-only:
-  - per goal, the tasks done (questions and actions included): the open items of a
+  - the tasks done, per goal if any (questions and actions included): the open items of a
     project's TODO.md at its repository's commit of the last look (a repository not
     recorded: its last commit dated before the look) that are open nowhere in it at
     its latest commit, ticked or deleted. Commits, not file edits: folio-sync commits
@@ -33,6 +33,7 @@ from waiting import (
     TODO_FILE,
     flag_each,
     list_goals,
+    name_place,
     parse_todo,
     search_pull_requests,
     strip_answer,
@@ -140,7 +141,7 @@ def clip(text: str) -> str:
 
 def list_tasks_done(project: Project, look: LastLook, head: str) -> list[str]:
     """One line per goal with tasks done since the look, "<project> › <goal>: <n> done:
-    <titles>", then one for the tasks of no goal (upkeep, the former format's)."""
+    <titles>", then one for the tasks of no goal (the former format's included)."""
     repository = project.home.parent  # a notebook is a folder of its repository
     path = f"{project.home.name}/{TODO_FILE}"
     if not head:
@@ -169,7 +170,7 @@ def list_tasks_done(project: Project, look: LastLook, head: str) -> list[str]:
     for goal in sorted(done, key=lambda goal: not goal):  # the goals' first
         titles = done[goal]
         name = strip_goal_title(goal)
-        where = f"{project.label} › {name}" if goal else project.label
+        where = name_place(project.label, name)
         is_closed = goal and name not in new_goals
         named = "; ".join(clip(title) for title in titles[:TASKS_NAMED])
         more = len(titles) - TASKS_NAMED
@@ -237,7 +238,7 @@ def collect_changes(
 ) -> tuple[list[str], dict[str, str] | None]:
     """The section's lines after its heading (what could not be read first, so the cut
     never hides it: what git could not, and merged_failure, the merged pull requests'
-    search failing; then the tasks done per goal, projects in the given order; then
+    search failing; then the tasks done, per goal if any, projects in the given order; then
     the merged pull requests' lines, read apart; the first CHANGES_SHOWN, the others
     named on one more), and each notebook repository's latest commit, for the next
     look; None when git could not read one."""

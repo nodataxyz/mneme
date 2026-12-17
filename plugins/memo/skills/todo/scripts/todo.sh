@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Create or check the files managed by the todo skill: a notebook's TODO.md (its
-# project's goals and their tasks) and the machine's focus list (the user's order of
+# project's tasks, grouped into goals when the user wants) and the machine's focus list (the user's order of
 # projects, across owners).
 #
-# Usage: todo.sh init  [--local|file]     create a TODO.md from the template
+# Usage: todo.sh init  [--local|file]     create an empty TODO.md
 #        todo.sh check [file]             check its format, list what needs acting on
 #        todo.sh focus check [file]       check the focus list's format
 #                                         (the lists: the skill's SKILL.md)
@@ -21,8 +21,10 @@ set -euo pipefail
 
 readonly MANAGED_MARKER="<!-- managed by /todo -->"
 readonly TODO_TITLE="# TODO"
-# A TODO.md's headings: one per goal, in any order, then the project's other tasks.
-readonly UPKEEP=Upkeep
+# A TODO.md's tasks: first those of no goal, then a heading per goal (optional, in any
+# order) with its tasks. No heading gathers the tasks of no goal: they stand above the
+# goals (an "Upkeep" heading was that, before 2026-12-17).
+readonly NO_GOAL_HEADING=Upkeep
 # A goal's heading: "## <name>" (its note link and due date, if any, part of it).
 readonly GOAL_PATTERN='^## ([^[:space:]].*[^[:space:]]|[^[:space:]])$'
 # A deadline ends a goal's heading or an item's line: "due YYYY-MM-DD",
@@ -65,7 +67,7 @@ is_managed() {
   [[ $first_line == "$MANAGED_MARKER" ]]
 }
 
-# Creates TODO.md <file> from the template: the marker, the title, then Upkeep.
+# Creates TODO.md <file>: the marker and the title, no task, no goal.
 # Refuses to overwrite.
 init_file() {
   local managed_file="$1"
@@ -77,7 +79,7 @@ init_file() {
     fi
     exit 2
   fi
-  printf '%s\n%s\n\n## %s\n' "$MANAGED_MARKER" "$TODO_TITLE" "$UPKEEP" >"$managed_file"
+  printf '%s\n%s\n' "$MANAGED_MARKER" "$TODO_TITLE" >"$managed_file"
   echo "$managed_file: created"
 }
 
@@ -94,8 +96,8 @@ require_managed() {
   fi
 }
 
-# State shared by the checks below: the file, its errors, the current section.
-checked_file="" error_count=0 section=""
+# State shared by the checks below: the file and its errors.
+checked_file="" error_count=0
 
 report_error() { echo "$checked_file:$1: $2"; error_count=$((error_count + 1)); }
 
@@ -175,10 +177,9 @@ check_todo() {
           continue
         fi
         goal=${BASH_REMATCH[1]}
-        if [[ $section == "$UPKEEP" ]]; then
-          report_error "$line_number" "\"$UPKEEP\" comes last: goals go above it"
+        if [[ $goal == "$NO_GOAL_HEADING" ]]; then
+          report_error "$line_number" "no \"$NO_GOAL_HEADING\" heading: tasks of no goal go above the first goal"
         fi
-        section=$goal
         if [[ -n ${goals[$goal]:-} ]]; then
           report_error "$line_number" "goal already on line ${goals[$goal]}"
         fi
@@ -188,7 +189,6 @@ check_todo() {
         ;;
       "- [ ] "* | "- [x] "*)
         end_asked_item
-        [[ -n $section ]] || report_error "$line_number" "item before any goal"
         text=${line:6}
         if [[ $line == "- [x] "* ]]; then
           ticked_items+=("$line_number: $text")

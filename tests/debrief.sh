@@ -46,26 +46,25 @@ cat >"$store/project/TODO.md" <<'TODO'
 - [ ] The agent's own item.
 TODO
 printf '\377\376 not UTF-8\n' | tee "$store/binary/TODO.md" >"$store/broken/TODO.md"
-# A notebook with goals: what blocks one waits on the user first.
+# A notebook with a goal: its questions and actions wait on the user before the others.
 mkdir -p "$store/goals" && touch "$store/goals/.notebook"
 cat >"$store/goals/TODO.md" <<'TODO'
 <!-- managed by /todo -->
 # TODO
 
+- [ ] ? A question of no goal.
+
 ## Ship the desk · [[desk]] due 2099-01-01
 - [ ] Write the spec.
 - [ ] ! Grant the desk's token.
 - [ ] ? Which port? Recommended: 8080.
-
-## Upkeep
-- [ ] ? An upkeep question.
 TODO
 # A private repository keeping its own notebook (folio's init --local: <clone>/notes).
 docs_repo=$HOME/src/GitHub/nodataxyz/docsrepo
 mkdir -p "$docs_repo/notes"
 git init -q "$docs_repo"
 touch "$docs_repo/notes/.notebook"
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Upkeep' \
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' \
   '- [ ] ? A question in a repository'"'"'s own notebook?' >"$docs_repo/notes/TODO.md"
 cat >"$store/unmanaged/TODO.md" <<'TODO'
 # TODO
@@ -118,11 +117,11 @@ check "overview: exit 0" test "$code" -eq 0
 check "overview: its sections, in order" \
   test "$(sections)" = $'# Debrief\n# Running\n# Waits on you\n# Changed since you last looked\n# At risk'
 check "overview: dated title" contains "# Debrief, $(hostname), now ($(date +%F) "
-# Signed out: the pull requests are not read. What blocks a goal, questions first,
-# with its project and goal; the rest (upkeep and former-format items)
-# counted; answered and ticked ones left out.
-check "waits on you: what blocks a goal, questions first, the rest counted" contains \
-  $'# Waits on you\n1. ? Which port? Recommended: 8080. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n2. ! Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n… and 5 more: `/triage`\n'
+# Signed out: the pull requests are not read. Every question, then every action, with
+# its project (and goal: those of a goal first); the rest counted; answered and ticked
+# ones left out.
+check "waits on you: questions then actions, each by project (focus, then the others), a goal's first in one" contains \
+  $'# Waits on you\n1. ? A question in a repository\'s own notebook? · nodataxyz/docsrepo · ~/src/GitHub/nodataxyz/docsrepo/notes/TODO.md\n2. ? Which port? Recommended: 8080. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n3. ? A question of no goal. · nodataxyz/goals · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n4. ? A question for the user, folded onto one line. Recommended: yes. · nodataxyz/project · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n5. ! Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n… and 2 more: `/triage`\n'
 check "waits on you: groups not read, one line" contains $'\n- not read: '
 check "changed: the first look reads a day back" \
   contains "# Changed since you last looked ($(date -d '1 day ago' +%F) "
@@ -139,8 +138,8 @@ check "changed: since the last look" contains "# Changed since you last looked (
 output=$(signed_out "$COLLECT" needs-you 2>&1) && code=0 || code=$?
 check "needs-you: exit 0, every item, numbered as on the overview" test "$code" -eq 0 -a \
   "$(sections)" = "# Needs you" -a "$(grep -c '^[0-9]*\. ' <<<"$output")" -eq 7
-check "needs-you: what blocks a goal first, then the other questions and actions" \
-  contains $'2. ! Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n3. ? A question in a repository\'s own notebook? · ~/src/GitHub/nodataxyz/docsrepo/notes/TODO.md\n4. ? An upkeep question. · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n5. ? A question for the user, folded'
+check "needs-you: the overview's order, the actions after the questions" \
+  contains $'5. ! Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n6. ! An action only the user can do. · nodataxyz/project · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n7. ! Open Settings → Users: an arrow inside the text.'
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "at risk: health's problems, a sentence each, where to look left to the detail" \
   contains "- backup: last success 3 d ago."
@@ -163,7 +162,7 @@ assert name_some(["a", "b"]) == "a, b"
 assert name_some([str(n) for n in range(7)]) == "0, 1, 2, 3, 4 and 2 more"
 ' "$(dirname "$COLLECT")"
 # shellcheck disable=SC2016 # Python code: its backquotes are text
-check "waits on you: order, Dependabot grouped, the first 5 blocking a goal, the rest counted" python3 -I -c '
+check "waits on you: order, Dependabot grouped, the first 5 questions, the rest counted" python3 -I -c '
 import sys
 sys.path.insert(0, sys.argv[1])
 from waiting import Group, Item, Waiting, render_needs_you, render_waits_on_you
@@ -177,7 +176,7 @@ pull_requests = [Group("## Review requested", [
 def todo(project, *items):
     return Group(f"### {project} · p", [Item(text, "p", goal=goal) for text, goal in items], project=project)
 todo_files = [
-    todo("o/other", ("? Other question", "Goal B"), ("? Upkeep question", "")),
+    todo("o/other", ("? Other question", "Goal B"), ("? Question of no goal", "")),
     todo("o/first", *((f"? Question {n}", "Goal A") for n in range(1, 6))),
 ]
 waiting = Waiting(pull_requests=pull_requests, todo_files=todo_files)
@@ -191,13 +190,14 @@ assert lines[1:] == [
 every = render_needs_you(waiting, ["o/first"])  # collect.py needs-you
 assert every[1:6] == lines[1:6] and every[6:] == [
     "6. ? Other question · o/other › Goal B · p",
-    "7. o/a#1 Fix · your review · u1",
-    "8. o/b: 2 Dependabot pull requests (#2, #4) · your review · https://github.com/o/b/pulls/app%2Fdependabot",
-    "9. o/c#3 Doc · your review · u3",
-    "10. ? Upkeep question · p",
+    "7. ? Question of no goal · o/other · p",
+    "8. o/a#1 Fix · your review · u1",
+    "9. o/b: 2 Dependabot pull requests (#2, #4) · your review · https://github.com/o/b/pulls/app%2Fdependabot",
+    "10. o/c#3 Doc · your review · u3",
 ], every
-nothing_blocks = Waiting(pull_requests=pull_requests)
-assert render_waits_on_you(nothing_blocks, [])[1:] == ["Nothing blocks a goal.", "… and 3 more: `/triage`"]
+pull_requests_only = Waiting(pull_requests=pull_requests)
+assert render_waits_on_you(pull_requests_only, [])[1:] == [
+    "No question or action: pull requests only.", "… and 3 more: `/triage`"]
 assert render_waits_on_you(Waiting(), [])[1:] == ["Nothing waits on you."]
 assert render_needs_you(Waiting(), [])[1:] == ["Nothing waits on you."]
 ' "$(dirname "$COLLECT")"
@@ -327,7 +327,7 @@ mkdir -p "$HOME/notes/nodataxyz" "$HOME/Other/nodataxyz/notebooks/unmarked"
 cp -r "$store" "$HOME/notes/nodataxyz/notebooks"
 mkdir -p "$HOME/notes/nodataxyz/notebooks/moved"
 touch "$HOME/notes/nodataxyz/notebooks/moved/.notebook"
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Upkeep' '- [ ] ? Moved already?' \
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '- [ ] ? Moved already?' \
   >"$HOME/notes/nodataxyz/notebooks/moved/TODO.md"
 cp "$store/project/TODO.md" "$HOME/Other/nodataxyz/notebooks/unmarked/TODO.md"
 output=$(signed_out "$COLLECT" detail 2>&1) || true
@@ -363,7 +363,7 @@ soon=$(date -d '+3 days' +%F)
 mkdir -p "$HOME/.config/mneme" "$HOME/notes/nodataxyz/notebooks/onlythere"
 touch "$HOME/notes/nodataxyz/notebooks/onlythere/.notebook"  # in the other layout's store only
 printf '%s\n' '# My order' nodataxyz/project nodataxyz/ancient nodataxyz/ghost nodataxyz/onlythere \
-  nodataxyz/docsrepo >"$HOME/.config/mneme/focus"
+  nodataxyz/docsrepo nodataxyz/broken >"$HOME/.config/mneme/focus"
 printf -- '---\ncreated: 2026-12-01\n---\n# Client X\n\n#client\n\nWhat we know.\n' >"$store/client-x.md"
 # Commit <paths...> to the store <days> ago: its notebook work.
 commit_notes() {
@@ -380,6 +380,9 @@ cat >"$store/project/TODO.md" <<TODO
 <!-- managed by /todo -->
 # TODO
 
+- [ ] ! An action only the user can do.
+- [ ] Bump the dependencies.
+
 ## Due soon · [[due-soon]] due $soon
 - [ ] A task for the goal.
 - [ ] ! An action for the goal.
@@ -394,13 +397,13 @@ cat >"$store/project/TODO.md" <<TODO
 - [ ] Keep it.
 - [ ] Drop it.
 
-## Upkeep
-- [ ] ! An action only the user can do.
 TODO
 commit_notes 2 project/TODO.md
 cat >"$store/project/TODO.md" <<TODO
 <!-- managed by /todo -->
 # TODO
+
+- [ ] ! An action only the user can do.
 
 ## Due soon · [[due-soon]] due $soon
 - [ ] ! An action for the goal.
@@ -414,8 +417,6 @@ cat >"$store/project/TODO.md" <<TODO
 ## Polish due 2099-01-01
 - [ ] Keep it.
 
-## Upkeep
-- [ ] ! An action only the user can do.
 TODO
 mkdir -p "$store/old" "$store/tool" "$store/held"
 touch "$store/held/.notebook"
@@ -498,6 +499,7 @@ output=$(quiet_gh "$COLLECT" 2>&1) || true  # GitHub read in full: the look reco
 check "changed: a goal's tasks done since the last look" \
   contains "- nodataxyz/project › Due soon: 1 done: A task for the goal."
 check "changed: a goal gone, closed" contains "- nodataxyz/project › Spike (goal closed): 1 done: Try it."
+check "changed: a task of no goal done, on the project's own line" contains "- nodataxyz/project: 1 done: Bump the dependencies."
 check "changed: a goal given a date is not closed" contains "- nodataxyz/project › Polish: 1 done: Drop it."
 check "changed: an answered task is not done" screen_lacks "Answered? Recommended: yes. → yes"
 check "at risk: past-due goal, a sentence" contains "- nodataxyz/project › Past due: this goal was due on 2020-01-01, still open."
@@ -531,10 +533,10 @@ past_due = [i.line for i in items if (due := parse_due(i.title)[1]) and due < to
 goals = [d for g in list_goals(headings) or [] if (d := parse_goal(g)[1]) and d < today]
 print(",".join(map(str, answered)), ",".join(map(str, past_due)), len(goals))' "$(dirname "$COLLECT")" "$1"
 }
-for file in "$store/project/TODO.md" "$store/goals/TODO.md"; do
+for file in "$store/project/TODO.md" "$store/goals/TODO.md" "$docs_repo/notes/TODO.md"; do
   goals_past_due=$(todo_sh_lines 'Goals past due' "$file")
   parity_lines=$(python_lines "$file")
-  check "parity: ${file#"$store/"} read alike by todo.sh and debrief" test "$parity_lines" = \
+  check "parity: ${file#"$HOME/"} read alike by todo.sh and debrief" test "$parity_lines" = \
     "$(todo_sh_lines Answered "$file") $(todo_sh_lines 'Past due' "$file") $(wc -w <<<"${goals_past_due//,/ }")"
   [[ $file == "$store/project/TODO.md" ]] && project_lines=$parity_lines
 done
@@ -565,11 +567,13 @@ output=$(signed_out "$COLLECT" now 2>&1) && code=0 || code=$?
 check "now: exit 0, its sections" test "$code" -eq 0 -a \
   "$(sections)" = $'# Debrief\n# Focus\n# Others active this week'
 check "now: titled what now" contains "# Debrief, $(hostname), what now ($(date +%F) "
-check "now: the focus list's projects in its order, a line each with its goals" \
-  contains $'# Focus\n- nodataxyz/project: Due soon (3 open, 1 on you, due '"$soon"$' (3 d)) · Past due (done?, due 2020-01-01 ('
+check "now: the focus list's projects in its order, a line each: its tasks of no goal, then its goals" \
+  contains $'# Focus\n- nodataxyz/project: 1 open, 1 on you · Due soon (3 open, 1 on you, due '"$soon"$' (3 d)) · Past due (done?, due 2020-01-01 ('
 check "now: a project in the former format" \
-  contains $'\n- nodataxyz/ancient · TODO.md in the former format: `/todo goals`\n'
-check "now: a project in the other layout's store, without goals" contains $'\n- nodataxyz/onlythere · no goals: `/todo init`\n'
+  contains $'\n- nodataxyz/ancient · TODO.md in the former format: `/todo convert`\n'
+check "now: a project in the other layout's store, without a TODO.md" contains $'\n- nodataxyz/onlythere · no TODO.md: `/todo init`\n'
+check "now: a project with no goal, its open tasks" contains $'\n- nodataxyz/docsrepo: 2 open, 1 on you\n'
+check "now: a TODO.md not read is not said empty" contains $'\n- nodataxyz/broken · TODO.md not read (Waits on you says why)\n'
 check "now: the focus list's lines naming no project" contains $'\n- no such project: nodataxyz/ghost: `/todo focus`\n'
 check "now: an owner without a store said under Focus, before the others active" \
   contains $'\n- dixie6502: not set up: no notebook store at ~/*/dixie6502/notebooks\n# Others active this week'

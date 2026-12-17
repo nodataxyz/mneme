@@ -1,6 +1,6 @@
 ---
 name: debrief
-description: One read-only report on dixie. On the machine, the overview - Running (the Claude sessions running now, those waiting on the user first), Waits on you (the questions and actions that block a goal, the rest counted for /triage), Changed since you last looked (tasks done per goal, pull requests merged), At risk (only when something is wrong - past-due goals and items, failed CI, health problems); `now` - the focus list's projects with their goals, then the others active this week; with detail, or for one repository, Done (what was done, from git, GitHub events and Claude Code transcripts), Running, Waiting on you. Use when the user asks where they are, what now, what was done, what is running, what is waiting on them, for a debrief, a status (of the machine or of one repository), or a summary of a day or week. Arguments, all optional - machine, now, or a repository (<name>, <owner>/<name> or a path; default: the clone of the current folder, else the machine; inside a clone, only that clone), then a period for Done (today, yesterday, week, YYYY-MM-DD, or YYYY-MM-DD to YYYY-MM-DD; default today; on the machine it gives the detail), then detail for the full report.
+description: One read-only report on dixie. On the machine, the overview - Running (the Claude sessions running now, those waiting on the user first), Waits on you (the questions and actions in the projects' TODO.md files, questions first, in the focus list's order; the rest and the pull requests counted for /triage), Changed since you last looked (tasks done, per goal if any, pull requests merged), At risk (only when something is wrong - past-due goals and items, failed CI, health problems); `now` - the focus list's projects with their tasks and goals, then the others active this week; with detail, or for one repository, Done (what was done, from git, GitHub events and Claude Code transcripts), Running, Waiting on you. Use when the user asks where they are, what now, what was done, what is running, what is waiting on them, for a debrief, a status (of the machine or of one repository), or a summary of a day or week. Arguments, all optional - machine, now, or a repository (<name>, <owner>/<name> or a path; default: the clone of the current folder, else the machine; inside a clone, only that clone), then a period for Done (today, yesterday, week, YYYY-MM-DD, or YYYY-MM-DD to YYYY-MM-DD; default today; on the machine it gives the detail), then detail for the full report.
 argument-hint: "[machine|now|<repository>] [period] [detail]"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/collect.py *)
 ---
@@ -40,7 +40,7 @@ Print it as it is, the title in bold (`**Debrief**, <machine>, now (<time>)`, or
 `what now`) and each other `# ` heading as `## `, changing only:
 
 - each Waits on you item: its text shortened to what the user has to answer or do,
-  keeping its recommendation, its project and goal (`<owner>/<name> › <goal>`) and
+  keeping its recommendation, its project and goal, if any (`<owner>/<name>[ › <goal>]`), and
   its link;
 - each Changed line: its task titles shortened to a few words each;
 - each Running session's recap line: replaced by its next step, appended to the
