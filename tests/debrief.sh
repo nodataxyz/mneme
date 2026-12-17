@@ -517,6 +517,22 @@ check "at risk: a project neither in focus nor active stays out of sight" screen
 check "at risk: a goal due soon is not yet wrong" screen_lacks "Due soon: past due"
 output=$(quiet_gh "$COLLECT" 2>&1) || true
 check "changed: nothing done twice" screen_lacks "done: A task for the goal"
+# A recorded commit gone (a rebase): read from the last commit before the look.
+printf '{"time": "%s", "commits": {"%s": "%s"}}\n' "$(date -d '1 day ago' -Iseconds)" \
+  "$store" "$(printf '%040d' 0)" >"$HOME/.cache/mneme/last-looked"
+output=$(quiet_gh "$COLLECT" 2>&1) || true
+check "changed: a recorded commit gone, read from before the look" \
+  contains "- nodataxyz/project › Due soon: 1 done: A task for the goal."
+# git unable to read a notebook's history: said, and the look not recorded.
+printf '{"time": "%s", "commits": {}}\n' "$(date -d '1 day ago' -Iseconds)" \
+  >"$HOME/.cache/mneme/last-looked"
+look=$(cat "$HOME/.cache/mneme/last-looked")
+chmod 000 "$store/.git/objects"
+output=$(quiet_gh "$COLLECT" 2>&1) || true
+chmod 755 "$store/.git/objects"
+check "changed: a notebook git cannot read, said" contains "- nodataxyz/project: not read: "
+check "changed: a notebook git cannot read, the look not recorded" \
+  test "$(cat "$HOME/.cache/mneme/last-looked")" = "$look"
 output=$(signed_out "$COLLECT" now 2>&1) && code=0 || code=$?
 check "now: exit 0, its sections" test "$code" -eq 0 -a \
   "$(sections)" = $'# Debrief\n# Focus\n# Others active this week'

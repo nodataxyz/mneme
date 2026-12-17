@@ -14,15 +14,18 @@ What changed since, read-only:
     the user's answer left out: a task moved to another goal is still open, a
     reworded one is done. A goal whose name is gone is said closed;
   - the pull requests merged in the owners' repositories (gh search).
+A repository git cannot read is said not read, and the look is then not recorded, so
+the next one reads from the same point; a recorded commit gone (a rebase) falls back
+to the last commit before the look.
 """
 
 import json
+import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from health import run_command
 from projects import Project
 from waiting import (
     SEARCH_LIMIT,
@@ -70,32 +73,62 @@ def record_last_look(look: LastLook) -> None:
     path.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
 
 
-def git(repository: Path, *arguments: str) -> tuple[bool, str]:
-    """(whether git succeeded in repository, its output stripped)."""
-    is_ok, output, _ = run_command(["git", "-C", str(repository), *arguments])
-    return is_ok, output.strip()
+class GitError(Exception):
+    """git could not read a repository: its Changed is not read."""
+
+
+def git(
+    repository: Path, *arguments: str, accepted: tuple[int, ...] = (0,)
+) -> tuple[int, str]:
+    """(git's exit code in repository, its output); GitError on a code not accepted."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(repository), *arguments],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as error:  # git is missing
+        raise GitError(str(error)) from error
+    if result.returncode not in accepted:
+        lines = (result.stderr or result.stdout).strip().splitlines()
+        raise GitError(lines[0] if lines else f"git exit {result.returncode}")
+    return result.returncode, result.stdout
 
 
 def find_head(repository: Path) -> str:
-    """The repository's latest commit; "" when it is none or has none."""
-    is_ok, commit = git(repository, "rev-parse", "--verify", "--quiet", "HEAD")
-    return commit if is_ok else ""
+    """The repository's latest commit; "" when it has none: no git history (folio check
+    reports a store that is no repository) or an empty repository."""
+    if not (repository / ".git").exists():
+        return ""
+    code, commit = git(
+        repository, "rev-parse", "--verify", "--quiet", "HEAD", accepted=(0, 1)
+    )
+    return commit.strip() if code == 0 else ""
 
 
 def find_commit_before(repository: Path, moment: datetime) -> str:
     """The repository's last commit dated before moment; "" when none."""
-    is_ok, commit = git(
+    _, commit = git(
         repository, "rev-list", "-1", f"--before={moment.isoformat()}", "HEAD"
     )
-    return commit if is_ok else ""
+    return commit.strip()
+
+
+def has_commit(repository: Path, commit: str) -> bool:
+    """Whether the repository still holds commit (a rebase can drop it)."""
+    code, _ = git(
+        repository, "cat-file", "-e", f"{commit}^{{commit}}", accepted=(0, 1, 128)
+    )
+    return code == 0
 
 
 def read_at(repository: Path, commit: str, path: str) -> str:
-    """The file's text at commit; "" when it did not exist there."""
-    is_ok, output, _ = run_command(
-        ["git", "-C", str(repository), "show", f"{commit}:./{path}"]  # as diff reads it
-    )
-    return output if is_ok else ""
+    """The file's text at commit, which exists; "" when the file did not exist there."""
+    code, output = git(
+        repository, "show", f"{commit}:./{path}", accepted=(0, 128)
+    )  # as diff reads it
+    return output if code == 0 else ""
 
 
 def clip(text: str) -> str:
@@ -108,13 +141,17 @@ def list_tasks_done(project: Project, look: LastLook, head: str) -> list[str]:
     <titles>", then one for the tasks of no goal (upkeep, the former format's)."""
     repository = project.home.parent  # a notebook is a folder of its repository
     path = f"{project.home.name}/{TODO_FILE}"
-    then = look.commits.get(str(repository)) or find_commit_before(
-        repository, look.time
-    )
-    if not head or not then or then == head:
+    if not head:
         return []
-    is_unchanged, _ = git(repository, "diff", "--quiet", then, head, "--", path)
-    if is_unchanged:
+    then = look.commits.get(str(repository), "")
+    if not then or not has_commit(repository, then):
+        then = find_commit_before(repository, look.time)
+    if not then or then == head:
+        return []
+    code, _ = git(
+        repository, "diff", "--quiet", then, head, "--", path, accepted=(0, 1)
+    )
+    if code == 0:  # unchanged
         return []
     old_headings, old_items = parse_todo(read_at(repository, then, path))
     new_headings, new_items = parse_todo(read_at(repository, head, path))
@@ -169,28 +206,62 @@ def read_merged_pull_requests(owners: list[str], since: datetime) -> list[str]:
     return lines
 
 
+def read_head(repository: Path) -> str | GitError:
+    """find_head, its failure returned rather than raised."""
+    try:
+        return find_head(repository)
+    except GitError as error:
+        return error
+
+
+def read_tasks_done(
+    project: Project, look: LastLook, head: str | GitError
+) -> list[str] | GitError:
+    """list_tasks_done, a failure (its repository's or its own) returned rather than raised."""
+    if isinstance(head, GitError):
+        return head
+    try:
+        return list_tasks_done(project, look, head)
+    except GitError as error:
+        return error
+
+
 def collect_changes(
     projects: list[Project], look: LastLook, merged: list[str]
-) -> tuple[list[str], dict[str, str]]:
+) -> tuple[list[str], dict[str, str], bool]:
     """The section's lines after its heading (the tasks done per goal, projects in the
     given order, then the merged pull requests' lines, read apart; the first
-    CHANGES_SHOWN, the others named on one more), and each notebook repository's
-    latest commit, for the next look."""
+    CHANGES_SHOWN, the others named on one more), each notebook repository's latest
+    commit, for the next look, and whether every repository was read."""
     repositories = sorted({project.home.parent for project in projects})
     with ThreadPoolExecutor() as pool:  # mostly waiting on git
-        heads = dict(zip(repositories, pool.map(find_head, repositories), strict=True))
-        done = pool.map(
-            lambda project: list_tasks_done(project, look, heads[project.home.parent]),
-            projects,
+        heads = dict(zip(repositories, pool.map(read_head, repositories), strict=True))
+        done = list(
+            pool.map(
+                lambda project: read_tasks_done(
+                    project, look, heads[project.home.parent]
+                ),
+                projects,
+            )
         )
-        lines = [line for project_lines in done for line in project_lines]
-    commits = {str(repository): head for repository, head in heads.items() if head}
+    lines: list[str] = []
+    for project, project_lines in zip(projects, done, strict=True):
+        if isinstance(project_lines, GitError):
+            lines.append(f"- {project.label}: not read: {project_lines}")
+        else:
+            lines += project_lines
+    is_complete = not any(isinstance(result, GitError) for result in done)
+    commits = {
+        str(repository): head
+        for repository, head in heads.items()
+        if isinstance(head, str) and head
+    }
     lines += merged
     if not lines:
-        return ["Nothing changed."], commits
+        return ["Nothing changed."], commits, is_complete
     rest = lines[CHANGES_SHOWN:]
     if rest:  # named, since the next look starts after them
         names = dict.fromkeys(line[2:].split(":")[0] for line in rest)
         rest_line = f"… and {len(rest)} more: {', '.join(names)}"
-        return [*lines[:CHANGES_SHOWN], rest_line], commits
-    return lines, commits
+        return [*lines[:CHANGES_SHOWN], rest_line], commits, is_complete
+    return lines, commits, is_complete
