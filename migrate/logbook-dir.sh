@@ -20,7 +20,13 @@ readonly REPO
 readonly RELEASED_FILE=plugins/logbook/.claude-plugin/plugin.json  # on main once released
 readonly SANDBOX_MARKER="$HOME/.mneme-sandbox"  # sandbox.sh's
 
-fail() { echo "migrate: $1" >&2; exit 1; }
+# Prints a message, its paths under HOME written from ~.
+say() {
+  local tilde='~'
+  echo "migrate: ${1//"$HOME"/$tilde}"
+}
+
+fail() { say "$1" >&2; exit 1; }
 
 # Fails when a writer holds the lock file $1.
 require_unlocked() {
@@ -56,12 +62,12 @@ mkdir -p "$NEW" "${NEW_STATE%/*}"
 for source in "${!MOVES[@]}"; do
   if [[ -e $source ]]; then
     mv "$source" "${MOVES[$source]}"
-    echo "migrate: $source → ${MOVES[$source]}"
+    say "$source → ${MOVES[$source]}"
     # A rename keeps the files' ctime, so the incremental backup would never pack
     # them under their new paths. chmod updates ctime only: the next backup does.
     [[ ${MOVES[$source]} == "$NEW"/* ]] && find "${MOVES[$source]}" -type f -exec chmod u+r {} +
   else
-    echo "migrate: $source already moved or absent"
+    say "$source already moved or absent"
   fi
 done
 
