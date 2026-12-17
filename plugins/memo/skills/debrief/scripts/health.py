@@ -3,9 +3,6 @@
 Checks, read-only, one line each: `ok`, the problem, `not set up` (the store or
 tool is absent from this host, or unconfigured: memo and logbook each work
 without the other, and the backup is optional) or `not read` (a failure):
-  - logbook layout: the log still in memex's folder, where logbook writes nothing;
-    then the backup check is left out while the log is missing (it would only
-    say `not set up` until the migration);
   - backup: logbook's last pushed backup, stale past BACKUP_MAX_AGE_DAYS;
   - notebooks: `folio check` (notebooks gone astray, stores that do not sync);
   - folio-sync: the systemd user unit that syncs the notebook stores;
@@ -26,9 +23,6 @@ from repositories import shorten_home
 # logbook's paths, owned by its log/scripts/common.sh.
 LOG_ENTRIES = Path.home() / "logbook/log/entries.jsonl"
 LOGBOOK_STATE = "~/.cache/logbook/log"
-# The log before memex became logbook (common.sh's OLD_LOG_DIR), where logbook's
-# guard refuses to write while it is there. Removed with migrate/logbook-dir.sh.
-OLD_LOG_DIR = "~/memex/log"
 LAST_BACKUP_FILE = Path(LOGBOOK_STATE, "last-backup").expanduser()
 RUN_LOG = f"{LOGBOOK_STATE}/run.log"
 # The sweep backs up daily; one missed day is not news.
@@ -115,33 +109,14 @@ def check_user_services() -> list[str]:
     ]
 
 
-def check_logbook_layout(is_log_moved: bool) -> list[str]:
-    """The log still in memex's folder: logbook refuses to write until it moves.
-    Removed with migrate/logbook-dir.sh, once every host is migrated."""
-    if is_log_moved:
-        return ["ok"]
-    if LOG_ENTRIES.exists():
-        why = (
-            "an old memex wrote it after the move: restart every Claude process"
-            " (Remote Control servers too), then move it to ~/tmp"
-        )
-    else:
-        why = "logbook writes nothing until mneme's migrate/logbook-dir.sh runs"
-    return [f"{OLD_LOG_DIR} still there: {why} (ARCHITECTURE.md, Migration)"]
-
-
 def read_health() -> list[tuple[str, str]]:
     """Every check's findings: (check, state), one per finding."""
     # Why the store or tool a check needs is absent; None when it is there.
     no_folio = None if shutil.which("folio") else "folio is not installed"
     no_systemd = None if shutil.which("systemctl") else "no systemctl on this host"
-    is_log_moved = not Path(OLD_LOG_DIR).expanduser().exists()
     no_log = None if LOG_ENTRIES.exists() else "no logbook log on this host"
-    # A log not moved yet: its backup check waits for the migration.
-    is_backup_checked = is_log_moved or no_log is None
     checks = [
-        ("logbook layout", lambda: check_logbook_layout(is_log_moved), None),
-        *([("backup", check_backup, no_log)] if is_backup_checked else []),
+        ("backup", check_backup, no_log),
         ("notebooks", check_notebooks, no_folio),
         ("folio-sync", check_folio_sync, no_folio or no_systemd),
         ("user services", check_user_services, no_systemd),

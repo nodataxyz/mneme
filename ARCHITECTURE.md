@@ -4,7 +4,7 @@ mneme is the information system of a Claude Code agent (dixie): what happened,
 what is authored, and one report over all of it. It ships as a Claude Code
 marketplace with two plugins: `logbook` (the record, derived from transcripts) and
 `memo` (the work: what is authored, and the report over it). Their history:
-Migration.
+Earlier layouts.
 
 Status: everything is built. See `README.md`.
 
@@ -50,7 +50,7 @@ retro                reads transcripts (scripts: redacted friction records, cost
 | `memo` | the work: authored, and the report over it | todo, note, debrief, triage; hook | folio notebooks, synced; when the user last looked | every user who keeps notebooks; `debrief` and `triage` assume the agent's host |
 
 `logbook` (a dated record kept as things happen) holds what is derived, on the
-host that derived it; it was `memex` until 2026-12-17 (see Migration). `memo`
+host that derived it; it was `memex` until 2026-12-17 (see Earlier layouts). `memo`
 (Latin *memorandum*, "to be remembered") holds what is written by the user or
 Claude, the only data that follows the user from host to host. Each plugin works
 alone: a user with notebooks and no logbook enables `memo` only.
@@ -354,7 +354,7 @@ skills/triage/
 | What now | the focus list's projects, in its order, one line each with its goals (open tasks, those on the user, due dates), or saying it has none or that its `TODO.md` is in the former format; its lines naming no project; then on one line the projects not in it worked on in 7 days (activity in calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its notebook and no other project's), latest first | the notebook stores, the clones' own notebooks, the focus list, `TODO.md`, git (branches; bots and the stash left out; the stores' history), transcripts |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
 | Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the questions and actions (`?`, `!`) of the owners' `TODO.md` files, answered ones left out | `gh search prs`, the notebook stores |
-| Health | the log still in memex's folder (then the backup check is left out while the log is missing), backup age, `folio check`, `folio-sync`, failed user units | logbook's state, folio, `systemctl --user` |
+| Health | backup age, `folio check`, `folio-sync`, failed user units | logbook's state, folio, `systemctl --user` |
 
 - **Two scopes: the machine or one repository.** A repository is named
   (`<name>`, `<owner>/<name>` or a path, looked up in both home layouts) or is
@@ -474,71 +474,36 @@ backs up the stores, encrypted, after logging what was missed.
   done
   ```
 
-  Each layout's archives restore to its own paths (see Migration): `log/` and
+  Each layout's archives restore to its own paths (see Earlier layouts): `log/` and
   `knowledge/` at the home's root, then `memex/` (first the knowledge store itself,
   then `memex/{log,knowledge,retro}`), then `logbook/{log,retro}` from 2026-12-17.
   The first backup after each move packs every moved file again, so the newest
   layout's folders are complete: keep them and delete the older ones (`~/log`,
-  `~/knowledge`, `~/memex`, but `~/memex/knowledge` only once its entries are
-  sorted). Archives from before 2026-12-14 also hold transcripts, restored into
+  `~/knowledge`, `~/memex`). Archives from before 2026-12-14 also hold transcripts, restored into
   `~/.claude/projects`.
 
-## Migration
+## Earlier layouts
 
-From the previous layout, once per host, with the scripts in `migrate/`.
+Every host is migrated (2026-12-17); the scripts are in git history. What an old
+archive, host or setting may still name:
 
-- `logbook-dir.sh`, memex renamed `logbook` and its knowledge store retired
-  (2026-12-17): `~/memex/{log,retro}` → `~/logbook/{log,retro}`, `~/.cache/memex` →
-  `~/.cache/logbook`, the files' ctime touched so the next backup packs them under
-  their new paths. Nothing writes or reads `~/memex/knowledge` any more: it stays
-  in `~/memex`, no longer backed up (the archives keep it as it was), until its
-  entries are sorted into the owners' notes, then is deleted. A host still on a
-  layout older than `~/memex` runs `memex-dir.sh` from the history first. Order, once the release is on main (the script checks
-  that main holds logbook): stop every session, migrate, swap `memex@mneme` for
-  `logbook@mneme` and `MEMEX_BACKUP_*` for `LOGBOOK_BACKUP_*` in the settings,
-  update the plugins, restart every Claude process. logbook refuses to write while
-  `~/memex/log` exists, and `/debrief`'s Health says so; should an
-  old memex write it after the move, restart what still runs it, then move it to
-  `~/tmp` (the log rebuilds it from the transcripts).
-- `memex-dir.sh` (removed, in the history before 2026-12-17): `~/log` →
-  `~/memex/log`, `~/knowledge` → `~/memex/knowledge`, so memex's stores share one
-  folder with `retro`'s reports (`~/memex/retro`). A rename leaves the files'
-  ctime as it was, so it touches their ctime (`chmod`) and the next backup packs
-  them again under their new paths. Order, once the
-  release is on main (the script checks main and refuses before): stop the
-  sessions, migrate, update the plugin, restart every Claude process, Remote
-  Control servers included (a server hands the plugins it started with to each
-  session it starts, so one left running writes `~/log` again); memex refuses to
-  write while a store is in an older layout. Should an old plugin write `~/log` or
-  `~/knowledge` after a move, every hook refuses, and `/debrief`'s Health says so:
-  restart what still runs the old plugin, then move them to `~/tmp`; the log
-  rebuilds what they held from the transcripts (it resumes each session after the
-  last line `~/memex/log` holds).
-- `memex.sh` (removed; run it from a worktree of its last revision, since it finds
-  the store's rules beside it: `git worktree add <dir> cc75fba^`, then
-  `bash <dir>/migrate/memex.sh`): `~/memex` → `~/knowledge`;
-  `~/.cache/recall/` → `~/.cache/memex/`, with the `memex-filed` and
-  `memex-dreamed` markers renamed `knowledge-*`; the store's rules refreshed and
-  committed. Then `RECALL_BACKUP_*` → `MEMEX_BACKUP_*` in Claude Code's `env`
-  settings, and `recall@mneme` replaced by `memex@mneme`.
-- `debrief@mneme` merged into `memo@mneme` (2026-12-17): drop it from the settings
-  before the marketplace update brings memo's copies (same names: the skills would
-  collide). `/debrief`, `/triage` and the `DEBRIEF_*` variables are unchanged; the
-  qualified names become `memo:debrief` and `memo:triage`, so a permission rule or
-  a scheduled prompt naming `debrief:*` changes with them.
-- `memo` and `debrief` went to toolshed on 2026-11-18 and 2026-11-19 (b5ff854,
-  3d7dd9f), when memo ran on every host, and came back on 2026-12-12 (from toolshed
-  a401292), with dixie on one host: one information system in one marketplace.
-  Same data, same formats. Per user, in one change of their settings:
-  `memo@toolshed` and, where used, `debrief@toolshed` → `memo@mneme`, with the
-  `DEBRIEF_*` variables (Waiting on you). Never both
-  copies of a plugin at once: same names, so the skills collide and memo's hook
-  runs twice. toolshed drops its copies once every user has switched.
-- `/waiting` is now the Waiting on you section of `/debrief`. The alerts of
-  mneme's first debrief (stale backup, failed knowledge writes, waiting
-  proposals) are back as its Health section; `~/.cache/debrief/` from that one
-  can go.
-- The move of `TODO.md` and notes out of clones into `~/memo`, then into folio
-  notebooks there, is in git history (`migrate/memo.sh`, `migrate/folio.sh`).
-  The move from `~/memo` to the owners' stores is in folio's git history
-  (`migrate/stores.sh`, `migration.md`).
+- **logbook** was `memex` until 2026-12-17, its data `~/memex/{log,retro}` and
+  `~/.cache/memex`, its settings `MEMEX_BACKUP_*`. memex also kept a knowledge store,
+  `~/memex/knowledge`, facts its sweep inferred from the log: written daily, almost
+  never read, it was sorted once into the owners' notes and deleted. A host still on
+  this layout runs `migrate/logbook-dir.sh` of a59e0ae, from a worktree of it, with
+  every Claude process stopped (its header gives the order).
+- **Before 2026-12-13** the stores were `~/log` and `~/knowledge`
+  (`migrate/memex-dir.sh`), and before that memex was `recall`, with `~/memex` as its
+  knowledge store and `RECALL_BACKUP_*` (`migrate/memex.sh`).
+- **memo** holds debrief since 2026-12-17: `debrief@mneme` is gone, and a permission
+  rule or a scheduled prompt naming `debrief:*` becomes `memo:*`. Both were in toolshed
+  from 2026-11-18 to 2026-12-12 (`memo@toolshed`, `debrief@toolshed`). Two copies of a
+  plugin at once collide: same skill names, and memo's hooks run twice.
+- **`TODO.md` and notes** moved out of the clones into `~/memo`, then into folio's
+  notebooks (`migrate/memo.sh`, `migrate/folio.sh`; `migrate/stores.sh` in folio's
+  history).
+
+A later move of logbook's data must touch the files' ctime (`chmod`): a rename keeps it,
+and the incremental backup would never pack them under their new paths. It must also stop
+Remote Control servers: a server hands the plugins it started with to each session.

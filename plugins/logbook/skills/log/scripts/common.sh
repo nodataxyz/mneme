@@ -18,19 +18,6 @@ LAST_BACKUP_FILE="$STATE_DIR/last-backup" # mtime: start of the last successful 
 BACKUP_DIR="${LOGBOOK_BACKUP_DIR:-}"      # git clone receiving the encrypted archives
 BACKUP_RECIPIENTS="${LOGBOOK_BACKUP_RECIPIENTS:-}"  # age recipients file (public keys)
 WRITER_GUARD=LOGBOOK_WRITER               # set in the writer's own claude run
-OLD_LOG_DIR="$HOME/memex/log"             # the log before memex became logbook
-
-# Succeeds while the log is still in memex's folder: logbook then writes nothing, or
-# a second log would start beside it and the migration could no longer run; reading
-# goes on. Removed with migrate/logbook-dir.sh.
-is_old_layout() { [[ -e $OLD_LOG_DIR ]]; }
-
-# Exits, saying why, while the log is still in memex's folder (is_old_layout).
-refuse_old_layout() {
-  is_old_layout || return 0
-  echo "logbook: the log is still in ~/memex/log: see ARCHITECTURE.md, Migration" >&2
-  exit 1
-}
 
 # Where clones live, deepest first: ~/src/<Host>/<owner>/<repo> (code and notes
 # apart), or ~/<Host>/<owner>/<repo>.

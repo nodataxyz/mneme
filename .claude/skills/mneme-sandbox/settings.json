@@ -1,9 +1,7 @@
 {
   "enabledPlugins": {
-    "memex@mneme": false,
     "logbook@mneme": false,
-    "memo@mneme": false,
-    "debrief@mneme": false
+    "memo@mneme": false
   },
   "env": {
     "LOGBOOK_BACKUP_DIR": "",

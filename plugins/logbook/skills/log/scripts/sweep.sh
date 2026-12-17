@@ -9,7 +9,6 @@ readonly IDLE_MINUTES=60
 SCRIPT_DIR=$(dirname "$(readlink -f "$0")")
 # shellcheck source=common.sh
 source "$SCRIPT_DIR/common.sh"
-refuse_old_layout
 
 find "$TRANSCRIPTS_DIR" -mindepth 2 -maxdepth 2 -name '*.jsonl' \
   -mmin +"$IDLE_MINUTES" -print0 |
