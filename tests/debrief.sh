@@ -160,9 +160,9 @@ sys.path.insert(0, sys.argv[1])
 from health import health_problems
 findings = [("user services", "okta.service failed"), ("backup", "ok, last success 0 d ago")]
 assert health_problems(findings) == ["- user services: okta.service failed."]
-from health import render_problems
-assert render_problems([("backup", "ok, last success 0 d ago")], is_detail=True) == ["- All healthy."]
-assert render_problems([("backup", "ok, last success 0 d ago")], is_detail=False) == []
+from health import detail_problems
+assert detail_problems([("backup", "ok, last success 0 d ago")]) == ["- All healthy."]
+assert health_problems([("backup", "ok, last success 0 d ago")]) == []
 from health import name_folio_path
 from pathlib import Path
 home = str(Path.home())

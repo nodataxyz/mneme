@@ -16,6 +16,8 @@ import re
 import shutil
 import subprocess
 import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from repositories import shorten_home
@@ -31,9 +33,10 @@ FOLIO_SYNC_UNIT = "folio-sync.service"
 STORE_FOLDER = "notebooks"  # folio's: a store is ~/<host or notes>/<owner>/notebooks
 # A problem's pointer to where to look (", see <log>", ", in `<command>`"): the
 # detail's, not the overview's.
-# Where folio check's finding gives its fix (an orphan's: folio mv or folio forget).
-FOLIO_FIX = ": folio "
 POINTER = re.compile(r",\s+(?:see|in)\s+.*$")
+# How folio check's finding starts its fix, after ": " (an orphan's: folio mv or
+# folio forget).
+FOLIO_FIX = "folio "
 SECONDS_PER_DAY = 24 * 60 * 60
 # Notebooks named per kind of `folio check` finding on the overview; the rest counted.
 FOLIO_NAMES_SHOWN = 5
@@ -131,8 +134,8 @@ def read_health() -> list[tuple[str, str]]:
 
 
 def collect_health() -> list[str]:
-    """The detail's Health section: its problems (render_problems, the detail's)."""
-    return ["# Health", *render_problems(read_health(), is_detail=True)]
+    """The detail's Health section: its problems (detail_problems)."""
+    return ["# Health", *detail_problems(read_health())]
 
 
 def is_problem(state: str) -> bool:
@@ -158,53 +161,93 @@ def name_some(names: list[str]) -> str:
     return f"{shown} and {more} more" if more > 0 else shown
 
 
-def health_problems(findings: list[tuple[str, str]]) -> list[str]:
-    """The overview's At risk lines for Health (render_problems, the overview's)."""
-    return render_problems(findings, is_detail=False)
+@dataclass(frozen=True)
+class NotebookFinding:
+    """One `folio check` finding: its kind, its notebook, its fix (a folio command)."""
+
+    kind: str
+    notebook: str
+    fix: str = ""
 
 
-def render_problems(findings: list[tuple[str, str]], *, is_detail: bool) -> list[str]:
-    """The problems among findings, "<what>: <sentence>": each problem, its pointer to
-    where to look kept in the detail only; `folio check`'s in one line, by kind, the
-    detail adding each one's fix; then the checks not set up, then those not read, on
-    one line each, their reasons in the detail. The detail with no line: All healthy."""
-    lines: list[str] = []
-    notebooks: dict[str, list[str]] = {}  # folio check's findings by kind
-    fixes: list[str] = []  # the detail's: "<notebook>: <folio command>"
+@dataclass
+class Problems:
+    """The findings both screens show, grouped once: the problems, then the checks
+    that could not run."""
+
+    others: list[tuple[str, str]] = field(default_factory=list)  # (check, state)
+    notebooks: list[NotebookFinding] = field(default_factory=list)
+    # (check, why) of the checks not set up, then of those not read.
+    missing: dict[str, list[tuple[str, str]]] = field(
+        default_factory=lambda: {"not set up": [], "not read": []}
+    )
+
+
+def group_problems(findings: list[tuple[str, str]]) -> Problems:
+    """The problems among findings, `folio check`'s parsed apart."""
+    problems = Problems()
     for name, state in findings:
+        for word, missing in problems.missing.items():
+            if state.startswith(f"{word}: "):
+                missing.append((name, state.removeprefix(f"{word}: ")))
         if not is_problem(state):
             continue
         # "<path>: <kind>, <detail>" or "<path>: <kind>"; an orphan's detail ends
         # with its fix, ": folio mv …, or folio forget …".
         path, _, finding = state.partition(": ")
         if name == "notebooks" and finding:
-            kind = finding.split(",")[0].replace(": ", " — ")
-            notebooks.setdefault(kind, []).append(name_folio_path(path))
-            _, has_fix, fix = finding.rpartition(FOLIO_FIX)
-            if has_fix:
-                fixes.append(f"  - {name_folio_path(path)}: {FOLIO_FIX[2:]}{fix}")
-        elif is_detail:
-            lines.append(f"- {name}: {state.rstrip('.')}.")
+            _, has_fix, fix = finding.rpartition(f": {FOLIO_FIX}")
+            problems.notebooks.append(
+                NotebookFinding(
+                    kind=finding.split(",")[0].replace(": ", " — "),
+                    notebook=name_folio_path(path),
+                    fix=f"{FOLIO_FIX}{fix}" if has_fix else "",
+                )
+            )
         else:
-            lines.append(f"- {name}: {POINTER.sub('', state).rstrip('.')}.")
-    if notebooks:
-        kinds = "; ".join(
-            f"{kind} ({', '.join(names) if is_detail else name_some(names)})"
-            for kind, names in notebooks.items()
-        )
-        lines += [
-            f"- notebooks (`folio check`): {kinds}.",
-            *(fixes if is_detail else []),
-        ]
-    for word in ("not set up", "not read"):
-        prefix = word + ": "
-        missing = [
-            (n, s.removeprefix(prefix)) for n, s in findings if s.startswith(prefix)
-        ]
-        if is_detail and missing:
+            problems.others.append((name, state))
+    return problems
+
+
+def name_kinds(
+    notebooks: list[NotebookFinding], name: Callable[[list[str]], str]
+) -> str:
+    """`folio check`'s findings by kind, "<kind> (<notebooks, named>); …"."""
+    by_kind: dict[str, list[str]] = {}
+    for finding in notebooks:
+        by_kind.setdefault(finding.kind, []).append(finding.notebook)
+    return "; ".join(f"{kind} ({name(names)})" for kind, names in by_kind.items())
+
+
+def health_problems(findings: list[tuple[str, str]]) -> list[str]:
+    """The overview's At risk lines for Health, "<what>: <sentence>": each problem
+    without its pointer to where to look (the detail keeps it), `folio check`'s in
+    one line, by kind; then one line naming the checks not set up, one those not
+    read."""
+    problems = group_problems(findings)
+    lines = [f"- {n}: {POINTER.sub('', s).rstrip('.')}." for n, s in problems.others]
+    if problems.notebooks:
+        kinds = name_kinds(problems.notebooks, name_some)
+        lines.append(f"- notebooks (`folio check`): {kinds}.")
+    for word, missing in problems.missing.items():
+        if missing:
+            names = ", ".join(dict.fromkeys(name for name, _ in missing))
+            lines.append(f"- {names}: {word} (`/debrief detail`).")
+    return lines
+
+
+def detail_problems(findings: list[tuple[str, str]]) -> list[str]:
+    """The detail's Health lines: the overview's, keeping what it drops (pointers,
+    every notebook named, each one's fix under them, the reasons a check could not
+    run); none: All healthy."""
+    problems = group_problems(findings)
+    lines = [f"- {name}: {state.rstrip('.')}." for name, state in problems.others]
+    if problems.notebooks:
+        kinds = name_kinds(problems.notebooks, ", ".join)
+        lines.append(f"- notebooks (`folio check`): {kinds}.")
+        lines += [f"  - {f.notebook}: {f.fix}" for f in problems.notebooks if f.fix]
+    for word, missing in problems.missing.items():
+        if missing:
             reasons = "; ".join(f"{n} ({why})" for n, why in dict.fromkeys(missing))
             lines.append(f"- {word}: {reasons}.")
-        elif missing:
-            names = ", ".join(dict.fromkeys(n for n, _ in missing))
-            lines.append(f"- {names}: {word} (`/debrief detail`).")
-    return lines or (["- All healthy."] if is_detail else [])
+    return lines or ["- All healthy."]

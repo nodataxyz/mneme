@@ -422,8 +422,8 @@ def collect_waiting(waiting: Waiting) -> list[str]:
             lines.append(group.heading)
             lines += [f"- {group.note}"] if group.note else []
             lines += [
-                f"- {text} · by {author} · {link}"
-                for text, link, author in fold_dependabot(group.items)
+                f"- {item.text} · by {item.author} · {item.link}"
+                for item in fold_dependabot(group.items)
             ]
         lines.append("## Questions and actions in the notebooks")
         for group in waiting.todo_files:
@@ -433,9 +433,9 @@ def collect_waiting(waiting: Waiting) -> list[str]:
     return lines
 
 
-def fold_dependabot(items: list[Item]) -> list[tuple[str, str, str]]:
-    """(text, link, author) per line: a repository's Dependabot pull requests as one,
-    in the place of the first."""
+def fold_dependabot(items: list[Item]) -> list[Item]:
+    """The items, a repository's Dependabot pull requests as one, in the place of the
+    first: its text names their numbers, its link lists them."""
     dependabot: dict[str, list[Item]] = {}  # by repository, in order
     lines: list[Item | list[Item]] = []
     for item in items:
@@ -446,17 +446,17 @@ def fold_dependabot(items: list[Item]) -> list[tuple[str, str, str]]:
         else:
             lines.append(dependabot.setdefault(item.repository, [item]))
     return [
-        (line.text, line.link, line.author)
+        line
         if isinstance(line, Item)
-        else (line[0].text, line[0].link, line[0].author)
+        else line[0]
         if len(line) == 1
-        else (
-            (
+        else replace(
+            line[0],
+            text=(
                 f"{line[0].repository}: {len(line)} Dependabot pull requests"
                 f" ({', '.join(f'#{item.number}' for item in line)})"
             ),
-            f"https://github.com/{line[0].repository}/pulls/app%2Fdependabot",
-            line[0].author,
+            link=f"https://github.com/{line[0].repository}/pulls/app%2Fdependabot",
         )
         for line in lines
     ]
@@ -466,8 +466,8 @@ def pull_request_items(group: Group) -> list[str]:
     """A group's items, "<text> · your <what it waits for> · <link>", Dependabot's
     folded (fold_dependabot)."""
     return [
-        f"{text} · your {group.waits_for} · {link}"
-        for text, link, _ in fold_dependabot(group.items)
+        f"{item.text} · your {group.waits_for} · {item.link}"
+        for item in fold_dependabot(group.items)
     ]
 
 

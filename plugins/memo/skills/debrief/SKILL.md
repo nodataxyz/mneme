@@ -78,8 +78,7 @@ offer to set it (`/todo focus`).
 - [<owner>/<notebook>](<TODO.md path>): ! <action, shortened>
 
 ## Health
-- <check>: <problem, and the command that shows or fixes it>
-  - <notebook>: <its fix>
+<as collected>
 ```
 
 **Done**
@@ -109,12 +108,11 @@ to home (`~/…`); mark this session. Shorten each recap to its next step.
   recommendation.
 - Leave out empty groups. Nothing waiting at all: say so in one line.
 
-**Health** (the machine only): as collected, already the problems only (the
-`folio check` findings on one line, by kind, each fix under it), or `All healthy.`
+**Health** (the machine only): as collected.
 
 - `not set up` (a setting, store or tool absent from this host): one line per
   section naming them. `not read` (a failure) or `incomplete`: say so in one line
-  at the end of its section.
+  at the end of its section. Health's are already so.
 
 All: change nothing (no commits, edits, reviews, merges or comments); the overview
 only records when the user looked (`~/.cache/mneme/last-looked`), for its next
