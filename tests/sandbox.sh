@@ -81,6 +81,22 @@ printf -- '- [ ] A sandbox task.\n' >>"$copy/project/TODO.md"
 check "a write in the sandbox leaves the real file alone" \
   test "$(cat "$store/project/TODO.md")" = "- [ ] A task."
 printf -- '- [ ] A newer task.\n' >>"$store/project/TODO.md"
+check "the marker names the plugins folder the sandbox loads" \
+  test "$(cat "$SANDBOX_HOME/.mneme-sandbox")" = "$REPO_DIR/plugins"
+# A process of the sandbox's plugins (logbook's writer), and a daemon it left.
+HOME=$SANDBOX_HOME bash -c 'exec -a "$1" sleep 30' _ "$REPO_DIR/plugins/logbook/writer" &
+writer=$!
+HOME=$SANDBOX_HOME "$(command -v sleep)" 30 &  # a path in its command line
+daemon=$!
+sleep 0.2  # exec done
+refusal=$("$SANDBOX_SCRIPT" build 2>&1) || true
+check "refuses while a process of its plugins runs" grep -q "processes still run in the sandbox (ps -p $writer)" <<<"$refusal"
+kill "$writer"
+wait "$writer" 2>/dev/null || true
+echo / >"$SANDBOX_HOME/.mneme-sandbox"  # rewritten in the sandbox
+check "a daemon it left does not hold it, even with a rewritten marker" "$SANDBOX_SCRIPT" build
+kill "$daemon"
+wait "$daemon" 2>/dev/null || true
 "$SANDBOX_SCRIPT" build >/dev/null
 check "a rebuild copies today's data, dropping the sandbox's writes" \
   test "$(cat "$copy/project/TODO.md")" = "$(cat "$store/project/TODO.md")"

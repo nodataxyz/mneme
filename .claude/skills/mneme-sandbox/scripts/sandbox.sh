@@ -129,14 +129,16 @@ has_session() {
   tmux has-session -t "=$SESSION_NAME" 2>/dev/null
 }
 
-# Prints the PIDs of the sandbox's processes, one per line: started with its HOME and
-# running the plugins it loads (Claude, by --plugin-dir; its hooks; logbook's writer
-# they detach). Not the daemons a session may leave (an ssh master, gpg-agent), nor
-# the commands Claude ran: they end with it.
+# Prints the PIDs of the sandbox's processes, one per line: started with its HOME, their
+# command line naming the plugins folder it loads (Claude, by --plugin-dir; its hooks;
+# logbook's writer they detach). Not a daemon a session may leave (an ssh master,
+# gpg-agent), nor a command Claude left running in the background.
 sandbox_processes() {
   local pid plugins
   plugins=$(cat "$SANDBOX_HOME/$SANDBOX_MARKER" 2>/dev/null) || true
-  [[ -n $plugins ]] || return 0  # no sandbox
+  # Built before the marker held it, or the marker rewritten in the sandbox: this
+  # checkout's, as one substring must never match every process.
+  [[ $plugins == /*/plugins && $plugins != *$'\n'* ]] || plugins=$REPO_DIR/plugins
   # Other users' files are unreadable: grep fails on them, matches or not.
   { grep -lzxF "HOME=$SANDBOX_HOME" /proc/[0-9]*/environ 2>/dev/null || true; } |
     cut -d/ -f3 | while read -r pid; do
