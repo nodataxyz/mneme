@@ -15,8 +15,8 @@
 # The focus list [file] defaults to ~/.config/mneme/focus.
 # A TODO.md's format, init and check: lib/todo_format.py (dates are listed, never
 # errors: the hook runs the check after every edit).
-# Exit codes: 0 ok, 1 format errors, 2 file missing / not managed / already exists
-# / no store, 64 usage error.
+# Exit codes: 0 ok, 1 format errors, 2 file missing / not read / not managed /
+# already exists / no store, 64 usage error.
 set -euo pipefail
 
 # The TODO.md format, written, read and checked in one place for todo.sh and debrief.
@@ -88,6 +88,11 @@ main() {
   local command="${1:-}" managed_file="${2:-}"
   case $command in
     init | check)
+      (($# <= 2)) || usage
+      if [[ $managed_file == --local && $command == check ]] ||
+        [[ $managed_file == -* && $managed_file != --local ]]; then
+        usage  # an option, not a file: only init's --local
+      fi
       if [[ -z $managed_file || $managed_file == --local ]]; then
         managed_file="$(current_notebook "$command" "$managed_file")/TODO.md"
       fi

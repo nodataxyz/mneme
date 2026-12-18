@@ -44,7 +44,7 @@ from repositories import (
     STORE_MARKER,
     clones_named,
 )
-from todo_format import TODO_FILE, is_managed, parse, parse_due, parse_goal
+from todo_format import TODO_FILE, is_managed, parse, parse_due
 from transcripts import latest_work
 from waiting import (
     find_notebooks,
@@ -146,7 +146,7 @@ def read_goals(project: Project, today: date) -> None:
         project.todo_problem = "TODO.md not managed by /todo: `/todo convert`"
         return
     todo = parse(text)
-    goals = {name: Goal(*parse_goal(name)) for name in todo.goals()}
+    goals = {goal.name: Goal(goal.name, goal.due) for goal in todo.goals}
     for item in todo.open_items():
         goal = goals.get(item.goal, project.no_goal)
         goal.open_tasks += 1

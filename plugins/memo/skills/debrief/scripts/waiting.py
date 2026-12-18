@@ -49,7 +49,7 @@ from repositories import (
     local_notebooks,
     shorten_home,
 )
-from todo_format import TODO_FILE, parse, strip_goal_title
+from todo_format import TODO_FILE, parse
 
 # An owner's notebook stores, as folio finds them: ~/<host>/<owner>/notebooks beside
 # the clones, ~/notes/<owner>/notebooks in its layout by role; folio marks each one.
@@ -209,7 +209,7 @@ def read_user_group(label: str, todo_file: Path) -> Group | None:
             Item(
                 item.text,
                 str(todo_file),
-                goal=strip_goal_title(item.goal),
+                goal=item.goal,
             )
             for item in on_user
         ],

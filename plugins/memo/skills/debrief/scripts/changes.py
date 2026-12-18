@@ -32,7 +32,7 @@ import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format
 from health import describe_exit
 from projects import Project
 from repositories import shorten_home
-from todo_format import TODO_FILE, parse, strip_answer, strip_goal_title
+from todo_format import TODO_FILE, parse, strip_answer
 from waiting import (
     SEARCH_LIMIT,
     flag_each,
@@ -216,7 +216,7 @@ def list_tasks_done(project: Project, look: LastLook, head: str) -> list[str]:
         return []
     old_items = parse(read_at(repository, then, path)).open_items()
     new = parse(read_at(repository, head, path))
-    new_goals = {strip_goal_title(heading) for heading in new.goals()}
+    new_goals = {goal.name for goal in new.goals}
     still_open = {strip_answer(item.title) for item in new.open_items()}
     done: dict[str, list[str]] = {}  # by goal, "" for none
     for item in old_items:
@@ -225,9 +225,8 @@ def list_tasks_done(project: Project, look: LastLook, head: str) -> list[str]:
     lines = []
     for goal in sorted(done, key=lambda goal: not goal):  # the goals' first
         titles = done[goal]
-        name = strip_goal_title(goal)
-        where = name_place(project.label, name)
-        is_closed = goal and name not in new_goals
+        where = name_place(project.label, goal)
+        is_closed = goal and goal not in new_goals
         named = "; ".join(clip(title) for title in titles[:TASKS_NAMED])
         more = len(titles) - TASKS_NAMED
         lines.append(
