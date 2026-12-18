@@ -1,20 +1,17 @@
-"""Clones and the transcripts' folder as the debrief sections find them: one definition each."""
+"""Clones and the transcripts' folder as the debrief sections find them: one definition each
+(where stores, clones and notebooks are: memo's lib/places.py, shared with the name trigger)."""
 
 import re
 import subprocess
 from functools import cache
 from pathlib import Path
 
+import lib_path  # noqa: F401 - memo's lib/ on the path, for places
+from places import count_clones, find_clones
+
 TRANSCRIPTS_DIR = Path.home() / ".claude/projects"
-# A clone, in either home layout (logbook's CLONE_ROOTS in log/scripts/common.sh):
-# ~/src/<Host>/<owner>/<name> or ~/<Host>/<owner>/<name>.
-CLONE_PATTERNS = ("src/*/{owner}/{name}", "*/{owner}/{name}")
 # The commits a report reads: every ref but the stash (its commits are no work done).
 COMMIT_REFS = ("--exclude=refs/stash", "--all")
-# folio's marker of a notebook store (a git clone too, but no repository's).
-STORE_MARKER = ".folio"
-NOTEBOOK_MARKER = ".notebook"  # folio's marker of a notebook
-LOCAL_NOTEBOOK = "notes"  # a folder's own notebook, folio's `init --local`
 GITHUB_REMOTE = re.compile(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$")
 
 
@@ -41,46 +38,11 @@ def find_repo_root(folder: str) -> Path | None:
     return common_dir.parent if common_dir.name == ".git" else common_dir
 
 
-def is_clone(path: Path) -> bool:
-    """A main checkout, outside hidden folders, and not a folio notebook store."""
-    # Its folders under home, not its own name: a .github repository is a clone.
-    # A symlinked clone may resolve outside home: no hidden folder of home then.
-    home = Path.home().resolve()
-    folders = path.parent.relative_to(home).parts if path.is_relative_to(home) else ()
-    hidden = any(part.startswith(".") for part in folders)
-    is_store = (path / STORE_MARKER).exists()  # a notebook store is a git clone too
-    return not hidden and not is_store and find_repo_root(str(path)) == path
-
-
 def clones_named(owner: str, name: str) -> list[Path]:
-    """The clones of <owner>/<name> (owner "*": any), resolved, in either layout."""
-    candidates = {
-        path.resolve()
-        for pattern in CLONE_PATTERNS
-        for path in Path.home().glob(pattern.format(owner=owner, name=name))
-    }
-    return sorted(path for path in candidates if path.is_dir() and is_clone(path))
-
-
-def local_notebooks(owner: str, stores: list[Path]) -> dict[str, Path]:
-    """<owner>'s clones' own notebooks (folio's `init --local`), by clone name."""
-    # A notebook of the same name in one of the owner's stores wins.
-    marker = f"{LOCAL_NOTEBOOK}/{NOTEBOOK_MARKER}"
-    clones = sorted(
-        {
-            found.parent.parent.resolve()
-            for pattern in CLONE_PATTERNS
-            for found in Path.home().glob(
-                f"{pattern.format(owner=owner, name='*')}/{marker}"
-            )
-        }
-    )
-    return {
-        clone.name: clone / LOCAL_NOTEBOOK
-        for clone in clones
-        if is_clone(clone)
-        and not any((store / clone.name / NOTEBOOK_MARKER).exists() for store in stores)
-    }
+    """The clones of <owner>/<name> (owner "*": any) that count, one per repository
+    (memo's places), resolved: as git names them."""
+    counted, _ = count_clones(find_clones(owner, name))
+    return sorted(clone.resolve() for clone in counted.values())
 
 
 def shorten_home(path: str) -> str:

@@ -41,14 +41,10 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format
+import places
 from health import run_command
-from repositories import (
-    LOCAL_NOTEBOOK,
-    NOTEBOOK_MARKER,
-    STORE_MARKER,
-    local_notebooks,
-    shorten_home,
-)
+from places import LOCAL_NOTEBOOK, STORE_MARKER
+from repositories import shorten_home
 from todo_format import TODO_FILE, parse
 
 # An owner's notebook stores, as folio finds them: ~/<host>/<owner>/notebooks beside
@@ -218,12 +214,8 @@ def read_user_group(label: str, todo_file: Path) -> Group | None:
 
 
 def find_stores(owner: str) -> list[Path]:
-    """The owner's notebook stores, in either layout."""
-    pattern = STORE_PATTERN.format(owner=owner)
-    return [
-        marker.parent
-        for marker in sorted(Path.home().glob(f"{pattern}/{STORE_MARKER}"))
-    ]
+    """The owner's notebook stores (memo's places)."""
+    return places.find_stores(owner).get(owner, [])
 
 
 def no_store(owner: str) -> str:
@@ -232,13 +224,14 @@ def no_store(owner: str) -> str:
 
 
 def find_notebooks(owner: str, stores: list[Path]) -> dict[str, Path]:
-    """The owner's projects' notebooks, by name: its stores' (mid-move, a name in two,
-    the first's), then its clones' own (local_notebooks leaves out a store's name)."""
-    notebooks: dict[str, Path] = {}
-    for store in stores:
-        for marker in sorted(store.glob(f"*/{NOTEBOOK_MARKER}")):
-            notebooks.setdefault(marker.parent.name, marker.parent)
-    return notebooks | local_notebooks(owner, stores)
+    """The owner's projects' notebooks, by name (memo's places): a clone's own one
+    resolved, as git names its clone."""
+    return {
+        name: notebook
+        if (notebook.parent / STORE_MARKER).exists()
+        else notebook.resolve()
+        for name, notebook in places.find_notebooks(owner, stores).items()
+    }
 
 
 def read_store_groups(owners: list[str]) -> list[Group]:

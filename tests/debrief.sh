@@ -748,6 +748,18 @@ assert not session("/tmp/run", 5).is_kept(), "/tmp"
 assert not session(str(Path.home() / "tmp/run"), 5).is_kept(), "~/tmp"
 ' "$(dirname "$COLLECT")"
 
+# One repository cloned twice: the ~/src clone counts, the other is said at risk.
+git init -q "$HOME/GitHub/nodataxyz/fresh"
+check "projects: a repository cloned twice, the clone left out at risk" python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from projects import find_clone, name_strays
+from pathlib import Path
+assert find_clone("nodataxyz", "fresh") == (Path.home() / "src/GitHub/nodataxyz/fresh").resolve()
+assert name_strays("nodataxyz") == ["nodataxyz/fresh: cloned twice, ~/GitHub/nodataxyz/fresh left out (~/src/GitHub/nodataxyz/fresh counts)."], name_strays("nodataxyz")
+' "$(dirname "$COLLECT")"
+rm -rf "$HOME/GitHub/nodataxyz/fresh"
+
 if ((failures > 0)); then
   printf '%s check(s) failed; last output:\n%s\n' "$failures" "$output" >&2
   exit 1

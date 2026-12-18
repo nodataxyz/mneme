@@ -212,6 +212,42 @@ run_todo check "$work/TODO.md"
 check "format: a file with CRLF line ends reads as one with LF" exits 0 "$status"
 check "format: its answer still read" contains $'Answered, to act on and delete:\n  5: ? Asked? \xe2\x86\x92 yes' "$output"
 
+# Where stores, clones and notebooks are (lib/places.py), in a private HOME.
+places_home=$work/places-home
+for folder in src/GitHub/o/r GitHub/o/r src/GitHub/o/local GitHub/o/both scratch/o/x tmp/o/y \
+  .hidden/o/z src/GitHub/.o/w; do
+  mkdir -p "$places_home/$folder/.git"
+done
+mkdir -p "$places_home/src/GitHub/o/tree" && echo 'gitdir: elsewhere' >"$places_home/src/GitHub/o/tree/.git"
+ln -s "$places_home/src/GitHub/o/r" "$places_home/GitHub/o/link"
+mkdir -p "$places_home/notes/o/notebooks/both" "$places_home/tmp/o/notebooks" \
+  "$places_home/src/GitHub/o/local/notes" "$places_home/GitHub/o/both/notes"
+touch "$places_home/notes/o/notebooks/.folio" "$places_home/tmp/o/notebooks/.folio" \
+  "$places_home/notes/o/notebooks/both/.notebook" "$places_home/src/GitHub/o/local/notes/.notebook" \
+  "$places_home/GitHub/o/both/notes/.notebook"
+status=0
+output=$(HOME=$places_home python3 -I -c '
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from places import count_clones, find_clones, find_notebooks, find_stores
+home = Path.home()
+def named(paths):
+    return [str(path.relative_to(home)) for path in paths]
+stores = find_stores()
+assert {o: named(s) for o, s in stores.items()} == {"o": ["notes/o/notebooks"]}, stores
+clones = find_clones("o")
+assert named(clones) == ["src/GitHub/o/local", "src/GitHub/o/r", "GitHub/o/both", "GitHub/o/r"], clones
+counted, strays = count_clones(clones)
+assert named(counted.values()) == ["src/GitHub/o/local", "src/GitHub/o/r", "GitHub/o/both"], counted
+assert named(strays) == ["GitHub/o/r"], strays
+notebooks = find_notebooks("o", stores["o"])
+assert {n: str(p.relative_to(home)) for n, p in notebooks.items()} == {
+    "both": "notes/o/notebooks/both", "local": "src/GitHub/o/local/notes"}, notebooks
+' "$REPO_DIR/plugins/memo/lib" 2>&1) || status=$?
+check "places: ~/tmp, ~/scratch, hidden folders, worktrees and links left out; ~/src first; a store's notebook first" \
+  exits 0 "$status"
+
 # The focus list: <owner>/<name> lines, the user's order, in a private HOME.
 focus_home=$work/focus-home
 mkdir -p "$focus_home/.config/mneme"

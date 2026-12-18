@@ -87,6 +87,13 @@ alone: a user with notebooks and no logbook enables `memo` only.
   `<Host>/<owner>/<repo>` (`home_key` in `common.sh`, `src/` dropped), and a path
   written in one layout still reads the same in the other. A notebook store moved to
   `~/notes/<owner>/notebooks` is named `notes/<owner>/notebooks` in the log (accepted).
+- **Where stores, clones and notebooks are**: one rule for every memo screen (the
+  name trigger, debrief), git-free, in memo's `lib/places.py`: no copy under `~/tmp`
+  or `~/scratch` (test runs, the sandbox, scratch topics) nor under a hidden folder
+  counts; a worktree is no clone; a repository cloned in both layouts counts once,
+  `~/src`'s, the other said at risk; a store's notebook wins over a clone's own
+  `notes/` of the same name. logbook (`common.sh`) keeps its own, the price of each
+  plugin working alone.
 - **Typed prompts**: what the user typed to Claude is a `user` record whose
   `origin.kind` is `human`, its content a string or blocks (text beside an image),
   or a `queued_command` attachment of that origin (a prompt sent while Claude
@@ -342,11 +349,12 @@ skills/debrief/
   scripts/collect.py  entry point: the screens, Done and Running, then the modules below
   scripts/projects.py the projects, what now, and At risk
   scripts/changes.py  Changed since you last looked
-  scripts/repositories.py  clones and transcripts' folder: one definition for every section
+  scripts/repositories.py  clones (lib/places.py, resolved) and transcripts' folder
   scripts/transcripts.py   typed prompts and sessions of work, for Done and the projects
   scripts/waiting.py  Waits on you, Waiting on you
   scripts/health.py   Health
-  scripts/lib_path.py puts lib/ on the path: the TODO.md format (todo_format.py)
+  scripts/lib_path.py puts lib/ on the path: the TODO.md format (todo_format.py),
+                      where stores, clones and notebooks are (places.py)
 skills/triage/
   SKILL.md            /triage [item]: what waits, one item at a time (collect.py needs-you)
 ```

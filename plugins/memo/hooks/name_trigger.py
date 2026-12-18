@@ -37,10 +37,19 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-STORE_MARKER = ".folio"  # folio's marker of a notebook store
-NOTEBOOK_MARKER = ".notebook"  # and of a notebook
-LOCAL_NOTEBOOK = "notes"  # a folder's own notebook (folio's `init --local`)
-STORE_FOLDER = "notebooks"  # a store: ~/<host or notes>/<owner>/notebooks
+# memo's lib: where stores, clones and notebooks are, as debrief finds them too.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from places import (
+    CODE_ROOT,
+    LOCAL_NOTEBOOK,
+    NOTEBOOK_MARKER,
+    STORE_FOLDER,
+    count_clones,
+    find_clones,
+    find_stores,
+    is_host,
+)
+
 INDEX_FILE = "index.md"
 TODO_FILE = "TODO.md"
 ALIASES = re.compile(r"^aliases:\s*(.+)$", re.IGNORECASE)
@@ -51,9 +60,7 @@ SEEN_DIR = Path.home() / ".cache/mneme/seen"
 SESSION_ID = re.compile(r"^[A-Za-z0-9_-]+$")  # used as a file name
 SEEN_KEPT_SECONDS = 7 * 24 * 3600  # a session's record outlives it by a week
 # Clone roots, deepest first: ~/src/<host>/<owner>/<repo>, ~/<host>/<owner>/<repo>.
-CLONE_ROOTS = (Path.home() / "src", Path.home())
-# Home folders whose clones are no owner's: scratch topics, test runs.
-NOT_HOSTS = ("scratch", "tmp")
+CLONE_ROOTS = (Path.home() / CODE_ROOT, Path.home())
 
 
 @dataclass
@@ -69,42 +76,6 @@ class Target:
     def key(self) -> str:
         """The path it points to: what a session's record of the seen ones holds."""
         return str(self.note or self.notebook or self.clone)
-
-
-def find_stores() -> dict[str, list[Path]]:
-    """Every owner's notebook stores, in either layout: {owner: stores}."""
-    stores: dict[str, list[Path]] = {}
-    for marker in sorted(Path.home().glob(f"*/*/{STORE_FOLDER}/{STORE_MARKER}")):
-        if is_host(marker.parents[2].name):  # not a copy in ~/tmp or ~/scratch
-            stores.setdefault(marker.parent.parent.name, []).append(marker.parent)
-    return stores
-
-
-def is_clone(folder: Path) -> bool:
-    """A repository's main checkout, outside hidden folders, and not a notebook store."""
-    # debrief's repositories.is_clone rules, without git: a worktree's .git is a file;
-    # its folders count, not its own name (a .github repository is a clone).
-    folders = folder.relative_to(Path.home()).parts[:-1]
-    return (
-        (folder / ".git").is_dir()
-        and not (folder / STORE_MARKER).exists()
-        and not any(part.startswith(".") for part in folders)
-    )
-
-
-def is_host(folder: str) -> bool:
-    """A clone root's folder that holds owners' clones (GitHub, Codeberg)."""
-    return not folder.startswith(".") and folder not in NOT_HOSTS
-
-
-def find_clones(owner: str) -> list[Path]:
-    """The owner's clones, in either layout."""
-    return [
-        git_dir.parent
-        for root in CLONE_ROOTS
-        for git_dir in sorted(root.glob(f"*/{owner}/*/.git"))
-        if is_host(git_dir.parents[2].name) and is_clone(git_dir.parent)
-    ]
 
 
 def read_aliases(note: Path) -> list[str]:
@@ -135,7 +106,7 @@ def index_owner(
         else:
             continue
         names.setdefault(target.name.lower(), target)
-    for clone in find_clones(owner):
+    for clone in count_clones(find_clones(owner))[0].values():
         target = names.setdefault(clone.name.lower(), Target(owner, clone.name))
         if target.note is None and target.clone is None:
             target.clone = clone

@@ -27,7 +27,8 @@ saying nothing is open; the
 focus list's lines naming no project; then, on one line, the projects not in it
 worked on in the last ACTIVE_DAYS days (latest first): Others active this week.
 
-At risk, only what is wrong, of the shown projects: past-due goals and items, failed CI.
+At risk, only what is wrong, of the shown projects: past-due goals and items, failed CI;
+and of every owner's, a repository cloned twice (the clone left out).
 """
 
 import json
@@ -38,12 +39,8 @@ from pathlib import Path
 
 import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format
 from health import run_command
-from repositories import (
-    COMMIT_REFS,
-    GITHUB_REMOTE,
-    STORE_MARKER,
-    clones_named,
-)
+from places import STORE_MARKER, count_clones, find_clones
+from repositories import COMMIT_REFS, GITHUB_REMOTE, clones_named, shorten_home
 from todo_format import TODO_FILE, is_managed, parse, parse_due
 from transcripts import latest_work
 from waiting import (
@@ -115,9 +112,19 @@ def git(clone: Path, *arguments: str) -> str:
 
 
 def find_clone(owner: str, name: str) -> Path | None:
-    """The one clone of <owner>/<name>; none, or several, is no clone."""
-    clones = clones_named(owner, name)
-    return clones[0] if len(clones) == 1 else None
+    """The clone of <owner>/<name> that counts (clones_named), if any."""
+    return next(iter(clones_named(owner, name)), None)
+
+
+def name_strays(owner: str) -> list[str]:
+    """The owner's repositories cloned twice: the clone left out, and the one that
+    counts (memo's places: ~/src's first)."""
+    counted, strays = count_clones(find_clones(owner))
+    return [
+        f"{owner}/{stray.name}: cloned twice, {shorten_home(str(stray))} left out"
+        f" ({shorten_home(str(counted[f'{owner}/{stray.name}']))} counts)."
+        for stray in strays
+    ]
 
 
 def find_projects(owner: str, stores: list[Path]) -> list[Project]:
@@ -345,9 +352,11 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
     now = datetime.now().astimezone()
     every: list[Project] = []
     not_set_up: list[str] = []
+    strays: list[str] = []
     for owner in owners:
         stores = find_stores(owner)
         every += find_projects(owner, stores)
+        strays += name_strays(owner)
         if not stores:
             not_set_up.append(f"- {owner}: {no_store(owner)}")
     for project in every:
@@ -391,6 +400,7 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
         f"{', '.join(n)}: CI could not be read ({why.rstrip('.')})."
         for why, n in reasons.items()
     ]
+    risks += strays
     return ProjectsReport(
         lines, [f"- {risk}" for risk in risks], [p.label for p in shown], every
     )
