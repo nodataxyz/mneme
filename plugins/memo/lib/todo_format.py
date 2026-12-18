@@ -26,7 +26,7 @@ USER_PREFIXES = ("? ", "! ")  # a question, an action: on the user
 NO_GOAL_HEADING = "Upkeep"
 GOAL_HEADING = re.compile(r"## (\S(?:.*\S)?)")
 # A goal's note link, after its name in its heading: " · [[<note>]]".
-GOAL_NOTE = re.compile(r" · \[\[.*\]\]")
+GOAL_NOTE = re.compile(r"\s+·\s+\[\[[^]]*\]\]")
 # A due date ending a goal's heading or an item's line, before an optional final
 # period and, on a question or action, the user's answer.
 DUE = re.compile(r"(?:^|\s)due\s+(\d{4}-\d{2})(-\d{2})?\.?\s*(?:→.*)?$")
@@ -140,7 +140,7 @@ def parse(text: str) -> TodoFile:
         return TodoFile()
     parsed = TodoFile()
     errors = parsed.errors
-    lines = text.splitlines()
+    lines = text.split("\n")  # newlines only: a pasted U+2028 stays in its line
     if (lines[1] if len(lines) > 1 else "") != TITLE:
         errors.append((2, f'second line must be "{TITLE}"'))
     goal = ""
@@ -162,8 +162,9 @@ def parse(text: str) -> TodoFile:
             end_item()
             item = None
             match = GOAL_HEADING.fullmatch(line)
-            if not match:
+            if not match:  # its tasks are its own all the same, as debrief reads them
                 errors.append((number, 'expected "## <goal>"'))
+                goal = line[3:].strip()
                 continue
             goal = match[1]
             if goal == NO_GOAL_HEADING:
@@ -175,7 +176,7 @@ def parse(text: str) -> TodoFile:
             check_date(strip_goal_note(goal), number, errors)
         elif line.startswith((OPEN, TICKED)):
             end_item()
-            title = line[len(OPEN) :]
+            title = line[len(OPEN) :].strip()
             is_ticked = line.startswith(TICKED)
             if not is_ticked:
                 check_date(title, number, errors)
@@ -207,6 +208,9 @@ def check(path: str, today: date) -> int:
         text = Path(path).read_text(encoding="utf-8")
     except FileNotFoundError:
         print(f"{path}: not found. Create it: /todo init", file=sys.stderr)
+        return 2
+    except (OSError, UnicodeDecodeError) as error:  # a folder, rights, not UTF-8
+        print(f"{path}: not read: {error}", file=sys.stderr)
         return 2
     if not is_managed(text):
         print(
@@ -254,13 +258,20 @@ def init(path: str) -> int:
         with Path(path).open("x", encoding="utf-8") as created:
             created.write(f"{MARKER}\n{TITLE}\n")
     except FileExistsError:
-        if is_managed(Path(path).read_text(encoding="utf-8")):
+        try:
+            text = Path(path).read_text(encoding="utf-8", errors="replace")
+        except OSError:  # a folder, rights: not a file of /todo either
+            text = ""
+        if is_managed(text):
             print(f"{path}: already exists and is managed by /todo", file=sys.stderr)
         else:
             print(
                 f"{path}: exists but is not managed by /todo. Convert it: /todo convert",
                 file=sys.stderr,
             )
+        return 2
+    except OSError as error:  # no such folder, rights
+        print(f"{path}: not created: {error}", file=sys.stderr)
         return 2
     print(f"{path}: created")
     return 0

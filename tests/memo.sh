@@ -177,8 +177,22 @@ assert items[1].is_answered() and not items[1].is_on_user() and items[2].is_on_u
 assert strip_answer("? Keep it? Recommended: yes. → yes") == "? Keep it? Recommended: yes."
 assert strip_answer("! Open Settings → Users.") == "! Open Settings → Users."
 assert parse("no marker").items == []
+odd = parse("\n".join([
+    "<!-- managed by /todo -->", "# TODO", "## A", "- [ ] x.", "## B ", "- [ ] ? y? ",
+    "## C  ·  [[c]] due 2027-01-15", "- [ ] z\u2028pasted.",
+]))
+assert [(i.goal, i.title) for i in odd.items] == [("A", "x."), ("B", "? y?"), (odd.goals()[1], "z\u2028pasted.")], odd
+assert parse_goal(odd.goals()[1]) == ("C", date(2027, 1, 15)), odd.goals()
+assert [line for line, _ in odd.errors] == [5], odd.errors
 ' "$REPO_DIR/plugins/memo/lib" 2>&1) || status=$?
 check "format: goals, items and their detail, answers, as debrief reads them" exits 0 "$status"
+printf '<!-- managed by /todo -->\n# TODO\n\n- [ ] Caf\xe9.\n' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "format: a file not in UTF-8 is not read, no format error" exits 2 "$status"
+check "format: said in one line" contains "TODO.md: not read: " "$output"
+printf '<!-- managed by /todo -->\n# TODO\n\n- [ ] A pasted\u2028separator.\n- [ ] Next.\n' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "format: a line separator inside an item is no line" exits 0 "$status"
 
 # The focus list: <owner>/<name> lines, the user's order, in a private HOME.
 focus_home=$work/focus-home
