@@ -16,6 +16,8 @@ TYPED, RELAYED = "human", "peer"
 # The markers a prompt's line holds (its origin's kind): lines without one are not
 # parsed.
 TYPED_MARKER, RELAYED_MARKER = '"human"', '"peer"'
+# Text every line of a prompt or a reply holds: other lines are not parsed.
+WORK_MARKERS = (TYPED_MARKER, RELAYED_MARKER, '"assistant"')
 
 
 # A week, as Done's `week` counts it: today and the days before.
@@ -106,10 +108,13 @@ def is_work(start: datetime, end: datetime) -> bool:
     return end - start >= SHORT_SESSION
 
 
-def read_start(path: Path, clones: set[Path]) -> tuple[Path, datetime] | None:
-    """(its clone, its first prompt's time) when prompted in one of clones; else None.
+def read_start(
+    path: Path, clones: set[Path], since: datetime
+) -> tuple[Path, datetime] | None:
+    """(its clone, its first prompt's time since since) when prompted then in one of
+    clones; else None.
 
-    Reads up to its first prompt only: the end is read apart (read_last_work)."""
+    Reads up to that prompt only: the end is read apart (read_last_work)."""
     root, start = None, None
     with path.open(encoding="utf-8", errors="replace") as transcript:
         for line in transcript:
@@ -131,7 +136,8 @@ def read_start(path: Path, clones: set[Path]) -> tuple[Path, datetime] | None:
                 if root not in clones:
                     return None  # another folder's session: read no further
             if start is None and prompt_origin(record) and is_work_record(record):
-                start = parse_timestamp(record["timestamp"])
+                moment = parse_timestamp(record["timestamp"])
+                start = moment if moment >= since else None
             if root and start:
                 return root, start
     return None
@@ -142,7 +148,7 @@ def is_work_record(record: dict) -> bool:
     or a reply, not a subagent's. Not a title, a recap, nor what opening or closing a
     session appends (most of it untimed)."""
     return (
-        "timestamp" in record
+        isinstance(record.get("timestamp"), str)
         and not record.get("isSidechain")
         and (record.get("type") == "assistant" or prompt_origin(record) is not None)
     )
@@ -157,10 +163,14 @@ def read_last_work(path: Path) -> datetime | None:
         while True:
             start = max(0, size - tail)
             transcript.seek(start)
-            lines = transcript.read(size - start).decode(errors="replace").splitlines()
+            # On newlines only, as Claude Code writes them: splitlines() would also
+            # cut a record at a U+2028 inside its text.
+            lines = transcript.read(size - start).decode(errors="replace").split("\n")
             if start:
                 lines = lines[1:]  # cut mid-line
             for line in reversed(lines):
+                if not any(marker in line for marker in WORK_MARKERS):
+                    continue  # most lines: tool results, untimed records
                 record = parse_record(line)
                 if record is not None and is_work_record(record):
                     return parse_timestamp(record["timestamp"])
@@ -171,8 +181,8 @@ def read_last_work(path: Path) -> datetime | None:
 
 def latest_work(clones: set[Path], since: datetime) -> dict[Path, datetime]:
     """Each clone's latest session of work (worktrees included), from transcripts
-    written since: its last prompt or reply, since too (opening an old session
-    rewrites its transcript, not its work)."""
+    written since: prompted since, then its last prompt or reply (opening an old
+    session rewrites its transcript, not its work)."""
     latest: dict[Path, datetime] = {}
     for written, path in sorted(written_since(since), reverse=True):
         # A transcript's work ends at its last write or before: only clones whose
@@ -181,11 +191,13 @@ def latest_work(clones: set[Path], since: datetime) -> dict[Path, datetime]:
         if not waiting:
             break
         try:
-            started = read_start(path, waiting)
+            started = read_start(path, waiting, since)
             end = read_last_work(path) if started else None
         except OSError:
             continue  # gone since
-        if started and end and end >= since and is_work(started[1], end):
+        except ValueError:
+            continue  # a time Claude Code does not write: not a session to date
+        if started and end and is_work(started[1], end):
             clone = started[0]
             latest[clone] = max(latest.get(clone, end), end)
     return latest

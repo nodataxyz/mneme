@@ -448,7 +448,7 @@ for name in fresh recent; do
   mkdir -p "$store/$name" && touch "$store/$name/.notebook"
   git init -q "$HOME/src/GitHub/nodataxyz/$name"
 done
-git -C "$HOME/src/GitHub/nodataxyz/fresh" commit -q --allow-empty -m today
+GIT_COMMITTER_DATE=$(date -d '2 minutes ago' -R) git -C "$HOME/src/GitHub/nodataxyz/fresh" commit -q --allow-empty -m today
 GIT_COMMITTER_DATE=$(date -d '3 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/recent" commit -q --allow-empty -m earlier
 # A quiet clone whose sibling (its name plus "-site") has a session today, with a
 # session too short to be work, and whose notebook changed today along another's (a
@@ -487,21 +487,25 @@ branched=$HOME/src/GitHub/nodataxyz/branched
 git init -q "$branched"
 GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$branched" commit -q --allow-empty -m old
 git -C "$branched" worktree add -q "$branched-feature"
-RELAYED=1 write_session "$branched-feature" '10 minutes'
+RELAYED=1 write_session "$branched-feature" '10 minutes' '1 minute'
 # A clone quiet for 60 days, worked on today in a worktree inside it, removed since.
 mkdir -p "$store/pruned" && touch "$store/pruned/.notebook"
 git init -q "$HOME/src/GitHub/nodataxyz/pruned"
 GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/pruned" commit -q --allow-empty -m old
 write_session "$HOME/src/GitHub/nodataxyz/pruned/.claude/worktrees/gone" '20 minutes'
-# A clone quiet for 60 days, whose session of 20 days ago was opened today: its
-# transcript written now, by records of no time (a title), no prompt or reply.
+# A clone quiet for 60 days, whose session of 20 days ago was opened today for a
+# quick question: its transcript written now, by a short exchange, then records of
+# no time (a title).
 mkdir -p "$store/reopened" && touch "$store/reopened/.notebook"
 reopened=$HOME/src/GitHub/nodataxyz/reopened
 git init -q "$reopened"
 GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$reopened" commit -q --allow-empty -m old
 write_session "$reopened" '481 hours' '480 hours'  # 20 days ago, an hour long
 for transcript in "$HOME/.claude/projects/${reopened//[^A-Za-z0-9]/-}"/*.jsonl; do
-  echo '{"type":"custom-title","customTitle":"reopened"}' >>"$transcript"
+  printf '{"type":"user","origin":{"kind":"human"},"timestamp":"%s","message":{"content":"quick"}}
+{"type":"assistant","timestamp":"%s","message":{"content":"answer"}}
+{"type":"custom-title","customTitle":"reopened"}
+' "$(date -u -d '30 seconds ago' +%FT%T.%3NZ)" "$(date -u -d '20 seconds ago' +%FT%T.%3NZ)" >>"$transcript"
 done
 # A clone last committed 40 days ago, whose notebook alone changed 2 days ago.
 mkdir -p "$store/planned" && touch "$store/planned/.notebook"
@@ -600,10 +604,10 @@ check "now: an owner without a store said under Focus, before the others active"
 check "now: the focus list passes memo's own check" \
   "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" focus check
 # calm's sibling and short sessions and shared store commit, recent's commit shared
-# with another project, a removed worktree's session (pruned: work), a relayed
-# session (branched: work), reopened's old session reopened, tool's bot commit and
-# stash, client-x's file time: all today; planned's notebook 2 days ago, recent's
-# clone 3 days ago.
+# with another project, reopened's old session reopened briefly, tool's bot commit
+# and stash, client-x's file time: all today, no work. Work: a removed worktree's
+# session (pruned) now, a relayed one (branched) a minute ago, fresh's commit two
+# minutes ago, planned's notebook 2 days ago, recent's clone 3 days ago.
 check "now: the others worked on this week, latest first; a sibling's or short session, a session reopened, a commit shared with another notebook, file times, bots and the stash are no work" \
   contains $'# Others active this week\n- nodataxyz/pruned, nodataxyz/branched, nodataxyz/fresh, nodataxyz/planned, nodataxyz/recent'
 check "now: a project in focus is not listed twice" \
@@ -644,12 +648,15 @@ import json, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from transcripts import TAIL_BYTES, parse_timestamp, read_last_work
-reply = {"type": "assistant", "timestamp": "2026-01-01T10:05:00.000Z"}
+reply = {"type": "assistant", "timestamp": "2026-01-01T10:05:00.000Z",
+         "message": {"content": "a line\u2028separator, raw as Claude Code writes it"}}
 side = {"type": "assistant", "timestamp": "2026-01-01T11:00:00.000Z", "isSidechain": True}
+untimed_reply = {"type": "assistant", "timestamp": None}
 title = {"type": "custom-title", "customTitle": "x" * 1000}
 untimed = [json.dumps(title)] * (3 * TAIL_BYTES // 1000)  # past a growth
 path = Path.home() / "tail.jsonl"  # the test home, removed at exit
-path.write_text("\n".join([json.dumps(reply), json.dumps(side), *untimed, "{\"type\":"]))
+records = [json.dumps(reply, ensure_ascii=False), json.dumps(side), json.dumps(untimed_reply)]
+path.write_text("\n".join([*records, *untimed, "{\"type\":"]), encoding="utf-8")
 assert read_last_work(path) == parse_timestamp(reply["timestamp"])
 path.write_text("\n".join(untimed))
 assert read_last_work(path) is None

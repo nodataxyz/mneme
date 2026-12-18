@@ -4,8 +4,8 @@
 #   sandbox.sh build   Rebuild the sandbox HOME from today's data; print its path.
 #   sandbox.sh start   Rebuild, then start Claude there with Remote Control, in a
 #                      detached tmux session; print its pane.
-#   sandbox.sh stop    Stop the sandbox's tmux session and wait for Claude to exit (its
-#                      data stays until the next start).
+#   sandbox.sh stop    Stop the sandbox's tmux session and wait for its processes
+#                      (Claude, its hooks) to exit; the data stays until the next start.
 #
 # The sandbox HOME (~/tmp/mneme-sandbox/home) links every entry of the real HOME, except
 # the data mneme's plugins write (copied_paths): copies whose git remotes still fetch but
@@ -46,8 +46,9 @@ readonly SCREEN_TIMEOUT_SECONDS=30
 readonly POLL_SECONDS=0.5
 # Screen text Claude Code shows once Remote Control runs.
 readonly REMOTE_CONTROL_ACTIVE_TEXT='remote-control is active'
-# Seconds stop waits for the pane's processes (its shell, Claude) to exit.
-readonly EXIT_TIMEOUT_SECONDS=30
+# Seconds stop waits for the sandbox's processes to exit: logbook's writer runs a
+# claude -p summary.
+readonly EXIT_TIMEOUT_SECONDS=120
 
 # Prints a message, its paths under HOME written from ~ (a path starts the message
 # or follows a space).
@@ -127,12 +128,22 @@ has_session() {
   tmux has-session -t "=$SESSION_NAME" 2>/dev/null
 }
 
+# Prints the PIDs of the processes started with the sandbox HOME, one per line: Claude,
+# its shell, and what its hooks detached (logbook's writer).
+sandbox_processes() {
+  # Other users' environ files are unreadable: grep fails on them, matches or not.
+  { grep -lzxF "HOME=$SANDBOX_HOME" /proc/[0-9]*/environ 2>/dev/null || true; } | cut -d/ -f3
+}
+
 # Rebuild the sandbox HOME from the real one; print its path.
 command_build() {
   [[ ! -e $HOME/$SANDBOX_MARKER ]] || die "already in the sandbox (HOME=$HOME); run it from the real HOME"
   if has_session; then
     die "the sandbox runs (tmux attach -t $SESSION_NAME); stop it first (sandbox.sh stop): a rebuild replaces its data"
   fi
+  local running
+  running=$(sandbox_processes)
+  [[ -z $running ]] || die "processes still run in the sandbox (ps -p ${running//$'\n'/,}): a rebuild would replace their data"
   if [[ -e $SANDBOX_HOME || -L $SANDBOX_HOME ]]; then
     [[ -d $SANDBOX_HOME && ! -L $SANDBOX_HOME && -e $SANDBOX_HOME/$SANDBOX_MARKER ]] ||
       die "$SANDBOX_HOME is not a sandbox (no $SANDBOX_MARKER): move it away yourself"
@@ -210,24 +221,15 @@ mneme's plugins load from $REPO_DIR/plugins; logbook's backup is off."
   echo "Attach: tmux attach -t $SESSION_NAME"
 }
 
-# Prints the PIDs of the sandbox pane's shell and of its children (Claude).
-pane_processes() {
-  local shell_pid
-  shell_pid=$(tmux list-panes -s -t "=$SESSION_NAME" -F '#{pane_pid}')
-  echo "$shell_pid"
-  pgrep -P "$shell_pid" || true
-}
-
 # Stop the sandbox's tmux session, then wait for its processes to exit.
 command_stop() {
   has_session || die "the sandbox does not run"
-  local processes deadline=$((SECONDS + EXIT_TIMEOUT_SECONDS))
-  mapfile -t processes < <(pane_processes)
   tmux kill-session -t "=$SESSION_NAME"
-  # Claude ends its session (hooks, transcript) after the kill: a start before it
-  # exits would rebuild the data under it.
-  while kill -0 "${processes[@]}" 2>/dev/null; do
-    ((SECONDS < deadline)) || die "Claude still runs ${EXIT_TIMEOUT_SECONDS}s after the stop (ps -p ${processes[*]})"
+  # Claude ends its session after the kill, and its hooks may write on (logbook's
+  # writer, detached): a start before they exit would rebuild the data under them.
+  local running deadline=$((SECONDS + EXIT_TIMEOUT_SECONDS))
+  while running=$(sandbox_processes) && [[ -n $running ]]; do
+    ((SECONDS < deadline)) || die "processes still run in the sandbox ${EXIT_TIMEOUT_SECONDS}s after the stop (ps -p ${running//$'\n'/,})"
     sleep "$POLL_SECONDS"
   done
   shorten "Sandbox stopped; its data stays in $SANDBOX_HOME until the next start."
