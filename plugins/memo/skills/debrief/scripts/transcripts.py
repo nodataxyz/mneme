@@ -111,17 +111,22 @@ def is_work(start: datetime, end: datetime) -> bool:
 def read_start(
     path: Path, clones: set[Path], since: datetime
 ) -> tuple[Path, datetime] | None:
-    """(its clone, its first prompt's time since since) when prompted then in one of
-    clones; else None.
+    """(its clone, its first prompt or reply since since) when prompted, in one of
+    clones; else None. Done's rule (collect.read_session): prompted at any time, its
+    work in the period dating it.
 
-    Reads up to that prompt only: the end is read apart (read_last_work)."""
-    root, start = None, None
+    Reads up to that record and a prompt only: the end is read apart (read_last_work)."""
+    root, start, is_prompted = None, None, False
     with path.open(encoding="utf-8", errors="replace") as transcript:
         for line in transcript:
-            is_needed = (root is None and '"cwd"' in line) or (
-                start is None and (TYPED_MARKER in line or RELAYED_MARKER in line)
+            is_needed = (
+                (root is None and '"cwd"' in line)
+                or (
+                    not is_prompted and (TYPED_MARKER in line or RELAYED_MARKER in line)
+                )
+                or (start is None and any(marker in line for marker in WORK_MARKERS))
             )
-            if not is_needed:  # most lines: tool calls and results, left unparsed
+            if not is_needed:  # most lines: tool results, left unparsed
                 continue
             record = parse_record(line)
             if record is None:
@@ -135,10 +140,12 @@ def read_start(
                 )
                 if root not in clones:
                     return None  # another folder's session: read no further
-            if start is None and prompt_origin(record) and is_work_record(record):
+            if is_work_record(record):
+                is_prompted = is_prompted or prompt_origin(record) is not None
                 moment = parse_timestamp(record["timestamp"])
-                start = moment if moment >= since else None
-            if root and start:
+                if start is None and moment >= since:
+                    start = moment
+            if root and start and is_prompted:
                 return root, start
     return None
 
@@ -181,8 +188,8 @@ def read_last_work(path: Path) -> datetime | None:
 
 def latest_work(clones: set[Path], since: datetime) -> dict[Path, datetime]:
     """Each clone's latest session of work (worktrees included), from transcripts
-    written since: prompted since, then its last prompt or reply (opening an old
-    session rewrites its transcript, not its work)."""
+    written since: its work since, from its first prompt or reply then to its last
+    (opening an old session rewrites its transcript, not its work)."""
     latest: dict[Path, datetime] = {}
     for written, path in sorted(written_since(since), reverse=True):
         # A transcript's work ends at its last write or before: only clones whose
@@ -195,8 +202,6 @@ def latest_work(clones: set[Path], since: datetime) -> dict[Path, datetime]:
             end = read_last_work(path) if started else None
         except OSError:
             continue  # gone since
-        except ValueError:
-            continue  # a time Claude Code does not write: not a session to date
         if started and end and is_work(started[1], end):
             clone = started[0]
             latest[clone] = max(latest.get(clone, end), end)

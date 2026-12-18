@@ -128,11 +128,18 @@ has_session() {
   tmux has-session -t "=$SESSION_NAME" 2>/dev/null
 }
 
-# Prints the PIDs of the processes started with the sandbox HOME, one per line: Claude,
-# its shell, and what its hooks detached (logbook's writer).
+# Prints the PIDs of the sandbox's processes, one per line: started with its HOME and
+# running this tree's plugins (Claude, by --plugin-dir; its hooks; logbook's writer
+# they detach). Not the daemons a session may leave (an ssh master, gpg-agent).
 sandbox_processes() {
-  # Other users' environ files are unreadable: grep fails on them, matches or not.
-  { grep -lzxF "HOME=$SANDBOX_HOME" /proc/[0-9]*/environ 2>/dev/null || true; } | cut -d/ -f3
+  local pid
+  # Other users' files are unreadable: grep fails on them, matches or not.
+  { grep -lzxF "HOME=$SANDBOX_HOME" /proc/[0-9]*/environ 2>/dev/null || true; } |
+    cut -d/ -f3 | while read -r pid; do
+      if grep -qzF -- "$REPO_DIR/plugins" "/proc/$pid/cmdline" 2>/dev/null; then
+        echo "$pid"
+      fi
+    done
 }
 
 # Rebuild the sandbox HOME from the real one; print its path.
@@ -143,7 +150,7 @@ command_build() {
   fi
   local running
   running=$(sandbox_processes)
-  [[ -z $running ]] || die "processes still run in the sandbox (ps -p ${running//$'\n'/,}): a rebuild would replace their data"
+  [[ -z $running ]] || die "processes still run in the sandbox (ps -p ${running//$'\n'/,}): a rebuild would replace their data; sandbox.sh stop waits for them"
   if [[ -e $SANDBOX_HOME || -L $SANDBOX_HOME ]]; then
     [[ -d $SANDBOX_HOME && ! -L $SANDBOX_HOME && -e $SANDBOX_HOME/$SANDBOX_MARKER ]] ||
       die "$SANDBOX_HOME is not a sandbox (no $SANDBOX_MARKER): move it away yourself"
@@ -223,8 +230,11 @@ mneme's plugins load from $REPO_DIR/plugins; logbook's backup is off."
 
 # Stop the sandbox's tmux session, then wait for its processes to exit.
 command_stop() {
-  has_session || die "the sandbox does not run"
-  tmux kill-session -t "=$SESSION_NAME"
+  if has_session; then
+    tmux kill-session -t "=$SESSION_NAME"
+  elif [[ -z $(sandbox_processes) ]]; then
+    die "the sandbox does not run"
+  fi
   # Claude ends its session after the kill, and its hooks may write on (logbook's
   # writer, detached): a start before they exit would rebuild the data under them.
   local running deadline=$((SECONDS + EXIT_TIMEOUT_SECONDS))

@@ -661,6 +661,26 @@ assert read_last_work(path) == parse_timestamp(reply["timestamp"])
 path.write_text("\n".join(untimed))
 assert read_last_work(path) is None
 ' "$(dirname "$COLLECT")"
+check "sessions: started in the period at its first prompt or reply, by the projects as by Done" python3 -I -c '
+import json, sys
+from datetime import datetime, timedelta
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from collect import Window, read_session
+from transcripts import read_start
+clone = Path("/nonexistent/clone")  # no git, not a test folder: the clone holding the cwd
+since = datetime.fromisoformat("2026-01-08T00:00:00Z")
+def record(kind, minutes):
+    moment = (since + timedelta(minutes=minutes)).isoformat()
+    if kind == "prompt":
+        return {"type": "user", "origin": {"kind": "human"}, "cwd": str(clone), "timestamp": moment}
+    return {"type": "assistant", "cwd": str(clone), "timestamp": moment}
+path = Path.home() / "spanning.jsonl"  # the test home, removed at exit
+records = [record("prompt", -1), record("reply", 1), record("reply", 30)]
+path.write_text("\n".join(json.dumps(r) for r in records))
+done = read_session(path, Window(since, since + timedelta(days=1)))
+assert read_start(path, {clone}, since) == (clone, done.start) and done.is_kept(), done
+' "$(dirname "$COLLECT")"
 check "sessions: a recap alone in the period is no work" python3 -I -c '
 import json, sys
 from datetime import datetime

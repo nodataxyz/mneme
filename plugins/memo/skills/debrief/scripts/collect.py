@@ -266,7 +266,7 @@ def read_session(path: Path, window: Window | None) -> Session:
         if kind == "custom-title":
             custom_title = record.get("customTitle", custom_title)
             continue
-        if "timestamp" not in record or record.get("isSidechain"):
+        if not isinstance(record.get("timestamp"), str) or record.get("isSidechain"):
             continue
         origin = prompt_origin(record)
         session.is_prompted |= origin is not None
