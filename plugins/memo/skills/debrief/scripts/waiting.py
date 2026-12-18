@@ -56,18 +56,15 @@ from repositories import (
 STORE_PATTERN = "*/{owner}/notebooks"
 # Most pull requests read per GitHub query.
 SEARCH_LIMIT = 100
-# todo.sh owns the TODO.md format; this reads, as its check does: the
-# marker on the first line, "## " headings (a goal each, or a section of the former
-# format), "- [ ] " open items, those starting "? " (a question) or "! " (an action)
-# waiting on the user wherever they are, and their detail lines indented by two spaces.
+# todo.sh owns the TODO.md format; this reads, as its check does: the marker on the
+# first line, "## " headings (a goal each), "- [ ] " open items, those starting "? " (a
+# question) or "! " (an action) waiting on the user wherever they are, and their detail
+# lines indented by two spaces.
 TODO_MARKER = "<!-- managed by /todo -->"
 TODO_USER_PREFIXES = ("? ", "! ")
 TODO_OPEN_ITEM = "- [ ] "
 TODO_DETAIL_INDENT = "  "
 TODO_FILE = "TODO.md"  # a notebook's
-# The sections of the former TODO.md format, which has no goals, shown as such until
-# converted (/todo convert); to delete once every TODO.md is.
-OLD_TODO_SECTIONS = {"You", "Now", "Next", "Later"}
 # Items shown on the overview; the rest are counted, for /triage.
 WAITS_ON_YOU_SHOWN = 5
 DEPENDABOT = "dependabot"  # in its login: dependabot[bot], app/dependabot
@@ -265,14 +262,6 @@ def parse_todo(text: str) -> tuple[list[str], list[OpenItem]]:
     return headings, items
 
 
-def list_goals(headings: list[str]) -> list[str] | None:
-    """A TODO.md's goals, its headings (the tasks above them serve none); None in the
-    former format (every heading one of its sections: a goal may be named so)."""
-    if headings and set(headings) <= OLD_TODO_SECTIONS:
-        return None
-    return headings
-
-
 def parse_goal(heading: str) -> tuple[str, date | None]:
     """A goal's (name, due date): its heading without its note link and date."""
     return parse_due(GOAL_NOTE.sub("", heading))
@@ -298,12 +287,11 @@ def read_user_group(label: str, todo_file: Path) -> Group | None:
     """The unanswered questions and actions of one TODO.md as a group, questions first,
     each with its goal, if any; None for no file or no item."""
     try:
-        headings, items = read_todo(todo_file)
+        _, items = read_todo(todo_file)
     except FileNotFoundError:
         return None  # a notebook without a TODO.md
     except (OSError, UnicodeDecodeError) as error:
         return Group("", note=f"not read: {todo_file}: {error}")
-    goals = set(list_goals(headings) or [])
     on_user = sorted(
         (item for item in items if item.is_on_user()),
         key=lambda item: not item.title.startswith("?"),
@@ -316,7 +304,7 @@ def read_user_group(label: str, todo_file: Path) -> Group | None:
             Item(
                 item.text,
                 str(todo_file),
-                goal=strip_goal_title(item.section) if item.section in goals else "",
+                goal=strip_goal_title(item.section),
             )
             for item in on_user
         ],

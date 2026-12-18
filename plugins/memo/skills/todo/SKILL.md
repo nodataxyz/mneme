@@ -89,8 +89,6 @@ order between them. Goals come below the tasks of no goal:
 - No `Done` section: a finished task is deleted; the store's git history records it
   (a local `notes/` keeps no history). A goal with no task left is finished: ask the
   user, then delete its heading.
-- A file in the former format (sections `You`, `Now`, `Next`, `Later`) reads as goals
-  so named; `/debrief` says it is in the former format. Convert it with `convert`.
 
 ## Projects and the focus list
 
@@ -123,16 +121,15 @@ acme/website
   marker and the title, no task and no goal.
 - **Goals** (only when the user asks; never suggested): group the project's tasks into
   goals, in one proposal, no questionnaire:
-  1. Read the managed `TODO.md` (an unmanaged one or the former format: `convert`
-     first) and, briefly, the project's notes and `README.md`.
+  1. Read the managed `TODO.md` (an unmanaged one: `convert` first) and, briefly, the
+     project's notes and `README.md`.
   2. Propose the goals, a few at most: each named by what its user gets, with the
      tasks it gathers (their wording kept), and the rest above them, serving no goal.
      Show the full resulting file.
   3. The user corrects it (rename, merge, split, move a task); show it again until
      they approve it. Then write it and run `check` until it passes.
-- **Convert** an existing unmanaged `TODO.md`, or one in the former format (sections
-  `You`, `Now`, `Next`, `Later`), into the managed target in the notebook: its open
-  tasks in a plain list, wording kept, in its order (You, Now, Next, Later), its done
+- **Convert** an existing unmanaged `TODO.md` into the managed target in the notebook:
+  its open tasks in a plain list, wording kept, in its order, its done
   items dropped, no goal unless the user asks; content that is not a task (prose, unclear
   status): ask the user where it goes, or move it to a detail file in `todo/`. A
   source file in a repo is left for the user to remove.

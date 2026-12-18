@@ -61,8 +61,8 @@ check "todo: future due not listed" lacks "Later work" "$output"
 check "todo: due inside the line is text" lacks "was late" "$output"
 check "todo: ticked item not past due" lacks "12: Done" "${output#*Past due:}"
 check "todo: a month counts from its first day" contains "15: A month counts" "$output"
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Ship due 2020-01-01 · [[ship]]' '## Later' \
-  '- [ ] A goal named as a former section.' >"$work/TODO.md"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Ship due 2020-01-01 · [[ship]]' \
+  '- [ ] A task.' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
 check "todo: a goal's date before its note link" contains $'Goals past due:\n  4: Ship' "$output"
 
@@ -142,12 +142,6 @@ run_todo check "$work/TODO.md"
 check "todo: impossible date is an error" contains "4: not a date: due 2026-02-30" "$output"
 check "todo: impossible month is an error" contains "5: not a date: due 2026-13" "$output"
 check "todo: impossible date exits 1" exits 1 "$status"
-
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## You' '- [ ] ? Old, answered. → yes' \
-  '## Now' '- [ ] Under a section of the former format.' >"$work/TODO.md"
-run_todo check "$work/TODO.md"
-check "todo: the former format reads as goals: it passes" exits 0 "$status"
-check "todo: the former format is checked too" contains $'Answered, to act on and delete:\n  5: ? Old' "$output"
 
 rm "$work/TODO.md"
 run_todo init "$work/TODO.md"

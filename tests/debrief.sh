@@ -33,7 +33,6 @@ cat >"$store/project/TODO.md" <<'TODO'
 <!-- managed by /todo -->
 # TODO
 
-## You
 - [ ] ! An action only the user can do.
 - [x] ! An action the user ticked.
 - [ ] ? A question for the user,
@@ -41,8 +40,6 @@ cat >"$store/project/TODO.md" <<'TODO'
 - [ ] ? A question the user answered,
   on its last line. Recommended: yes. → yes
 - [ ] ! Open Settings → Users: an arrow inside the text.
-
-## Now
 - [ ] The agent's own item.
 TODO
 printf '\377\376 not UTF-8\n' | tee "$store/binary/TODO.md" >"$store/broken/TODO.md"
@@ -420,12 +417,12 @@ cat >"$store/project/TODO.md" <<TODO
 TODO
 mkdir -p "$store/old" "$store/tool" "$store/held"
 touch "$store/held/.notebook"
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Held back. due 2020-01-01' \
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '- [ ] Held back. due 2020-01-01' \
   >"$store/held/TODO.md"
 touch -d '60 days ago' "$store/old/.notebook"
 touch "$store/tool/.notebook"
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## You' \
-  '- [ ] ! An action in the former format.' >"$store/tool/TODO.md"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' \
+  '- [ ] ! An action of a tool.' >"$store/tool/TODO.md"
 tool=$HOME/src/GitHub/nodataxyz/tool
 git init -q "$tool"
 printf '# Tool\n' >"$tool/README.md"
@@ -489,7 +486,7 @@ git init -q "$HOME/src/GitHub/nodataxyz/planned"
 GIT_COMMITTER_DATE=$(date -d '40 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/planned" commit -q --allow-empty -m old
 # A clone committed to, last committed 120 days ago: past the first lookback.
 mkdir -p "$store/ancient" && touch "$store/ancient/.notebook"
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Next' '- [ ] Old work.' >"$store/ancient/TODO.md"  # the former format
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '- [ ] Old work.' >"$store/ancient/TODO.md"
 git init -q "$HOME/src/GitHub/nodataxyz/ancient"
 GIT_COMMITTER_DATE=$(date -d '120 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/ancient" commit -q --allow-empty -m old
 commit_notes 0 project/TODO.md  # folio-sync's commit of the edits
@@ -525,12 +522,12 @@ import sys
 from datetime import date
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-from waiting import list_goals, parse_due, parse_goal, read_todo
+from waiting import parse_due, parse_goal, read_todo
 headings, items = read_todo(Path(sys.argv[2]))
 today = date.today()
 answered = [i.line for i in items if i.is_answered()]
 past_due = [i.line for i in items if (due := parse_due(i.title)[1]) and due < today]
-goals = [d for g in list_goals(headings) or [] if (d := parse_goal(g)[1]) and d < today]
+goals = [d for g in headings if (d := parse_goal(g)[1]) and d < today]
 print(",".join(map(str, answered)), ",".join(map(str, past_due)), len(goals))' "$(dirname "$COLLECT")" "$1"
 }
 for file in "$store/project/TODO.md" "$store/goals/TODO.md" "$docs_repo/notes/TODO.md"; do
@@ -569,8 +566,6 @@ check "now: exit 0, its sections" test "$code" -eq 0 -a \
 check "now: titled what now" contains "# Debrief, $(hostname), what now ($(date +%F) "
 check "now: the focus list's projects in its order, a line each: its tasks of no goal, then its goals" \
   contains $'# Focus\n- nodataxyz/project: 1 open, 1 on you · Due soon (3 open, 1 on you, due '"$soon"$' (3 d)) · Past due (done?, due 2020-01-01 ('
-check "now: a project in the former format" \
-  contains $'\n- nodataxyz/ancient · TODO.md in the former format: `/todo convert`\n'
 check "now: a project in the other layout's store, without a TODO.md" contains $'\n- nodataxyz/onlythere · no TODO.md: `/todo init`\n'
 check "now: a project with no goal, its open tasks" contains $'\n- nodataxyz/docsrepo: 2 open, 1 on you\n'
 check "now: a TODO.md not read is not said empty" contains $'\n- nodataxyz/broken · TODO.md not read (Waits on you says why)\n'

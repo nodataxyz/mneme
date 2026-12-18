@@ -17,8 +17,7 @@ Per project, read-only:
         notebooks, a sync of edits made in several) is no one's; file times are
         never read: a pull or a move rewrites them;
   - its open tasks and its unanswered questions and actions on the user, those of
-    no goal, then per goal (goals are optional); a TODO.md still in the former format
-    (You / Now / Next / Later) is said so;
+    no goal, then per goal (goals are optional);
   - CI: each workflow's latest run on the clone's default branch (gh), shown
     projects only.
 
@@ -50,7 +49,6 @@ from waiting import (
     TODO_MARKER,
     find_notebooks,
     find_stores,
-    list_goals,
     name_place,
     no_store,
     parse_due,
@@ -151,10 +149,7 @@ def read_goals(project: Project, today: date) -> None:
         project.todo_problem = "TODO.md not managed by /todo: `/todo convert`"
         return
     headings, items = parse_todo(text)
-    names = list_goals(headings)
-    if names is None:
-        project.todo_problem = "TODO.md in the former format: `/todo convert`"
-    goals = {name: Goal(*parse_goal(name)) for name in names or []}
+    goals = {name: Goal(*parse_goal(name)) for name in headings}
     for item in items:
         goal = goals.get(item.section, project.no_goal)
         goal.open_tasks += 1
