@@ -75,7 +75,7 @@ alone: a user with notebooks and no logbook enables `memo` only.
 - **log → todo**: log entries never hold next steps; open items go to `TODO.md`.
 - **The `TODO.md` format is an interface** owned by `todo` (see todo), stated once in
   memo's `lib/todo_format.py`: `todo.sh init` and `check` run it, `debrief` imports
-  it (through `memo_lib.py`), so both read every file alike.
+  it (through `lib_path.py`), so both read every file alike.
 
 ## Shared conventions
 
@@ -346,7 +346,7 @@ skills/debrief/
   scripts/transcripts.py   typed prompts and sessions of work, for Done and the projects
   scripts/waiting.py  Waits on you, Waiting on you
   scripts/health.py   Health
-  scripts/memo_lib.py puts lib/ on the path: the TODO.md format (todo_format.py)
+  scripts/lib_path.py puts lib/ on the path: the TODO.md format (todo_format.py)
 skills/triage/
   SKILL.md            /triage [item]: what waits, one item at a time (collect.py needs-you)
 ```

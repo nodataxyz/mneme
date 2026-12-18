@@ -40,7 +40,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-import memo_lib  # noqa: F401 - memo's lib/ on the path, for todo_format
+import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format
 from health import run_command
 from repositories import (
     LOCAL_NOTEBOOK,
@@ -49,7 +49,7 @@ from repositories import (
     local_notebooks,
     shorten_home,
 )
-from todo_format import TODO_FILE, read_todo, strip_goal_title
+from todo_format import TODO_FILE, parse, strip_goal_title
 
 # An owner's notebook stores, as folio finds them: ~/<host>/<owner>/notebooks beside
 # the clones, ~/notes/<owner>/notebooks in its layout by role; folio marks each one.
@@ -192,7 +192,7 @@ def read_user_group(label: str, todo_file: Path) -> Group | None:
     """The unanswered questions and actions of one TODO.md as a group, questions first,
     each with its goal, if any; None for no file or no item."""
     try:
-        items = read_todo(todo_file).open_items()
+        items = parse(todo_file.read_text(encoding="utf-8")).open_items()
     except FileNotFoundError:
         return None  # a notebook without a TODO.md
     except (OSError, UnicodeDecodeError) as error:

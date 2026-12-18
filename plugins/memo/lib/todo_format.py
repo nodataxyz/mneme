@@ -1,16 +1,8 @@
 #!/usr/bin/env python3
-"""The TODO.md format managed by /todo (its SKILL.md, Format), read in one place: by
-`todo.sh check` (this file run as a script) and by debrief (imported).
-
-A managed file: the marker, then "# TODO", then the tasks of no goal, then one
-"## <goal>" heading per goal (its note link and due date, if any, part of it) with its
-tasks. A task: "- [ ] <text>" open or "- [x] <text>" ticked, its detail on the lines
-below indented by two spaces. One starting "? " (a question) or "! " (an action) waits
-on the user until they answer it: " → <answer>" right after the end of its text (a
-period, question or exclamation mark, or a due date) on its last line; an arrow inside
-the text ("Settings → Users") is no answer. A deadline: "due YYYY-MM-DD", or
-"due YYYY-MM" (from the month's first day), ending a goal's heading or a task's line.
-Dates are listed, never errors: a date going by is no format error.
+"""The TODO.md format managed by /todo (stated for Claude in the todo skill's SKILL.md,
+Format), written, read and checked in one place: by todo.sh (this file run as a
+script) and by debrief (imported). Dates are listed, never errors: a date going by is
+no format error.
 
 Usage: todo_format.py init <file>     create it: the marker and the title, no task
        todo_format.py check <file>    its format errors, then the items to act on
@@ -70,13 +62,13 @@ class Item:
         """The user wrote an answer after its text: it waits on Claude."""
         return bool(ANSWER.search(self.last_line))
 
+    def is_asked(self) -> bool:
+        """An open question or action: on the user until answered."""
+        return not self.is_ticked and self.title.startswith(USER_PREFIXES)
+
     def is_on_user(self) -> bool:
         """An open question or action, unanswered: it waits on the user."""
-        return (
-            not self.is_ticked
-            and self.title.startswith(USER_PREFIXES)
-            and not self.is_answered()
-        )
+        return self.is_asked() and not self.is_answered()
 
 
 @dataclass
@@ -109,9 +101,14 @@ def parse_due(text: str) -> tuple[str, date | None]:
     return text[: match.start()].rstrip(" ."), day
 
 
+def strip_goal_note(heading: str) -> str:
+    """A goal's heading without its note link: its name and due date."""
+    return GOAL_NOTE.sub("", heading, count=1)
+
+
 def parse_goal(heading: str) -> tuple[str, date | None]:
     """A goal's (name, due date): its heading without its note link and date."""
-    return parse_due(GOAL_NOTE.sub("", heading, count=1))
+    return parse_due(strip_goal_note(heading))
 
 
 def strip_goal_title(heading: str) -> str:
@@ -146,14 +143,15 @@ def parse(text: str) -> TodoFile:
     lines = text.splitlines()
     if (lines[1] if len(lines) > 1 else "") != TITLE:
         errors.append((2, f'second line must be "{TITLE}"'))
-    goal, goal_lines = "", {}
+    goal = ""
     item: Item | None = None  # the last item: its detail lines follow it
 
     def end_item() -> None:
         """Reports an open question or action its answer could not follow."""
-        is_asked = item and not item.is_ticked and item.title.startswith(USER_PREFIXES)
-        if is_asked and not (
-            ANSWER.search(item.last_line) or ANSWERABLE.search(item.last_line)
+        if (
+            item
+            and item.is_asked()
+            and not (item.is_answered() or ANSWERABLE.search(item.last_line))
         ):
             errors.append((item.line, UNANSWERABLE))
 
@@ -170,11 +168,11 @@ def parse(text: str) -> TodoFile:
             goal = match[1]
             if goal == NO_GOAL_HEADING:
                 errors.append((number, NO_GOAL_HEADING_USED))
-            if goal in goal_lines:
-                errors.append((number, f"goal already on line {goal_lines[goal]}"))
-            goal_lines[goal] = number
+            earlier = [line for line, heading in parsed.headings if heading == goal]
+            if earlier:
+                errors.append((number, f"goal already on line {earlier[-1]}"))
             parsed.headings.append((number, goal))
-            check_date(GOAL_NOTE.sub("", goal, count=1), number, errors)
+            check_date(strip_goal_note(goal), number, errors)
         elif line.startswith((OPEN, TICKED)):
             end_item()
             title = line[len(OPEN) :]
@@ -194,11 +192,6 @@ def parse(text: str) -> TodoFile:
             errors.append((number, UNEXPECTED_LINE))
     end_item()
     return parsed
-
-
-def read_todo(todo_file: Path) -> TodoFile:
-    """A TODO.md's goals, items and errors; empty when not managed."""
-    return parse(todo_file.read_text(encoding="utf-8"))
 
 
 def is_past_due(text: str, today: date) -> bool:
@@ -224,12 +217,11 @@ def check(path: str, today: date) -> int:
     parsed = parse(text)
     for line, message in parsed.errors:
         print(f"{path}:{line}: {message}")
-    asked = [
-        item for item in parsed.open_items() if item.title.startswith(USER_PREFIXES)
-    ]
     lists = {
         "Ticked, to act on and delete:": [i for i in parsed.items if i.is_ticked],
-        "Answered, to act on and delete:": [i for i in asked if i.is_answered()],
+        "Answered, to act on and delete:": [
+            item for item in parsed.items if item.is_asked() and item.is_answered()
+        ],
         "Past due:": [
             item for item in parsed.open_items() if is_past_due(item.title, today)
         ],
@@ -242,7 +234,7 @@ def check(path: str, today: date) -> int:
     goals = [
         (line, goal)
         for line, goal in parsed.headings
-        if is_past_due(GOAL_NOTE.sub("", goal, count=1), today)
+        if is_past_due(strip_goal_note(goal), today)
     ]
     if goals:
         print(

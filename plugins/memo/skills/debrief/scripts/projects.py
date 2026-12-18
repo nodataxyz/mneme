@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-import memo_lib  # noqa: F401 - memo's lib/ on the path, for todo_format
+import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format
 from health import run_command
 from repositories import (
     COMMIT_REFS,
