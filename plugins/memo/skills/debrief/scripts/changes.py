@@ -51,8 +51,9 @@ TITLE_CHARS = 60
 @dataclass(frozen=True)
 class Cursor:
     """Where a notebook repository's tasks are read from: its latest commit when last
-    read ("" when it had none), and when; a repository git could not read yet: no
-    commit, since the look it was first missed."""
+    read, and when; a repository git could not read yet: no commit, since the look it
+    was first missed. folio-sync merges, never rebases: a commit is gone only when the
+    user rewrote the history, and then its time is the fallback."""
 
     commit: str
     since: datetime
@@ -121,9 +122,9 @@ def next_look(
     is_merged_read: bool,
 ) -> LastLook:
     """The look to record: each repository read at its head, since now; each one not
-    read, or not seen, where it was (one never recorded: since the look); the time now
-    once the pull requests were read."""
-    cursors = dict(look.cursors)
+    read, or not seen but still there, where it was (one never recorded: since the
+    look); the time now once the pull requests were read."""
+    cursors = {r: cursor for r, cursor in look.cursors.items() if Path(r).exists()}
     cursors |= {repository: look.find_cursor(repository) for repository in failed}
     cursors |= {repository: Cursor(head, now) for repository, head in heads.items()}
     return LastLook(now if is_merged_read else look.time, cursors)
@@ -322,10 +323,10 @@ def collect_changes(
                 done += result
     failures = [*not_read, *([merged_failure] if merged_failure else [])]
     lines = [*failures, *done, *merged]
-    read_heads = {
+    read_heads = {  # one with no commit yet keeps none: read from the look's time
         str(repository): head
         for repository, head in heads.items()
-        if str(repository) not in failed
+        if head and str(repository) not in failed
     }
     rest = lines[CHANGES_SHOWN:]
     if rest:  # named, since the next look starts after them

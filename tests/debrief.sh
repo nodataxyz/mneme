@@ -145,15 +145,22 @@ from datetime import datetime, timedelta
 from changes import Cursor, LastLook, next_look, parse_cursors
 now = datetime.now().astimezone()
 before, earlier = now - timedelta(days=1), now - timedelta(days=3)
-look = LastLook(before, {"a": Cursor("a1", earlier), "b": Cursor("b1", earlier)})
+from pathlib import Path
+a, b, gone = (str(Path.home() / name) for name in ("a", "b", "gone"))  # gone: no folder
+Path(a).mkdir(exist_ok=True)
+Path(b).mkdir(exist_ok=True)
+look = LastLook(before, {a: Cursor("a1", earlier), b: Cursor("b1", earlier), gone: Cursor("g1", earlier)})
 # Read, moved on; not read, or not seen, where they were; the time once the pulls read.
-assert next_look(look, now, {"a": "a2"}, {"b"}, True) == LastLook(
-    now, {"a": Cursor("a2", now), "b": Cursor("b1", earlier)})
-assert next_look(look, now, {}, set(), False) == look, "nothing seen, the pulls not read"
+assert next_look(look, now, {a: "a2"}, {b}, True) == LastLook(
+    now, {a: Cursor("a2", now), b: Cursor("b1", earlier)}), "a folder gone: dropped"
+kept = LastLook(before, {a: Cursor("a1", earlier), b: Cursor("b1", earlier)})
+assert next_look(kept, now, {}, set(), False) == kept, "nothing seen, the pulls not read"
 # Not read, never recorded: no commit, since the look it was missed at, kept so.
-pinned = next_look(look, now, {}, {"c"}, True)
-assert pinned.cursors["c"] == Cursor("", before), pinned
-assert next_look(pinned, now + timedelta(days=1), {}, {"c"}, True).cursors["c"] == Cursor("", before)
+c = str(Path.home() / "c")
+Path(c).mkdir(exist_ok=True)
+pinned = next_look(look, now, {}, {c}, True)
+assert pinned.cursors[c] == Cursor("", before), pinned
+assert next_look(pinned, now + timedelta(days=1), {}, {c}, True).cursors[c] == Cursor("", before)
 # The former format: each commit since the look.
 former = {"time": before.isoformat(), "commits": {"a": "a1"}}
 assert parse_cursors(former) == {"a": Cursor("a1", before)}
