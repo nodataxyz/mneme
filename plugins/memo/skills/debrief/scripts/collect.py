@@ -63,9 +63,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from changes import (
-    LookRead,
+    LastLook,
     collect_changes,
-    next_look,
     read_last_look,
     read_merged_pull_requests,
     record_last_look,
@@ -756,7 +755,7 @@ def collect_detail(
 def collect_overview(session_id: str | None) -> list[str]:
     """The machine's overview, rendered: Running, Waits on you, Changed since you last
     looked, and At risk when something is wrong; then the next look recorded, as far
-    as Changed was read (changes.next_look)."""
+    as Changed was read (changes.next_look), unless the projects were not."""
     now = datetime.now().astimezone()
     look = read_last_look(now)
     lines = [f"# Debrief, {socket.gethostname()}, now ({format_time(now)})"]
@@ -795,16 +794,14 @@ def collect_overview(session_id: str | None) -> list[str]:
             )
         rank = {label: index for index, label in enumerate(report.order)}
         in_order = sorted(report.projects, key=lambda p: rank.get(p.label, len(rank)))
-        read: LookRead | None = None  # nothing read: the look kept as it was
+        next_look: LastLook | None = None  # nothing read: the look kept as it was
         try:
-            changes, read = collect_changes(
-                in_order, look, merged_lines, merged_failure
+            changes, next_look = collect_changes(
+                in_order, look, now, merged_lines, merged_failure
             )
             lines += changes
         except Exception as error:  # noqa: BLE001
             lines.append(f"- not read: {describe_failure(error)}")
-        if not is_projects_read:
-            read = None
         risks = report.risks
         try:
             risks += health_problems(health.result())
@@ -814,10 +811,11 @@ def collect_overview(session_id: str | None) -> list[str]:
             more = len(risks) - AT_RISK_SHOWN
             lines += ["# At risk", *risks[:AT_RISK_SHOWN]]
             lines += [f"… and {more} more"] if more > 0 else []
-    try:
-        record_last_look(next_look(look, now, read, not merged_failure))
-    except OSError as error:
-        lines.append(f"- last look not recorded: {describe_failure(error)}")
+    if next_look and is_projects_read:  # else a repository unknown would move on
+        try:
+            record_last_look(next_look)
+        except OSError as error:
+            lines.append(f"- last look not recorded: {describe_failure(error)}")
     return lines
 
 

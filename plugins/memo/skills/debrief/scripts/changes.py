@@ -3,7 +3,8 @@
 The last look, kept in ~/.cache/mneme/last-looked: each notebook repository's (a store,
 or a clone holding its own notebook) latest commit when it was last read, and a time:
 the pull requests' search starts there, and a repository with no commit recorded
-reads from its last commit before it. The first time: a day ago, no commit.
+reads from its last commit before it (or before its own, kept while it cannot be
+read). The first time: a day ago, no commit.
 
 What changed since, read-only:
   - the tasks done, per goal if any (questions and actions included): the open items of a
@@ -15,9 +16,10 @@ What changed since, read-only:
     the user's answer left out: a task moved to another goal is still open, a
     reworded one is done. A goal whose name is gone is said closed;
   - the pull requests merged in the owners' repositories (gh search).
-A repository git cannot read is said not read and keeps its commit, so the next look
-reads it from the same point while the others move on (next_look); a recorded commit
-gone (a rebase) falls back to the last commit before the look.
+A repository git cannot read is said not read and keeps where it was (its commit, else
+the look's time, kept as its own), so the next look reads it from the same point while
+the others move on (next_look); a project git cannot read holds back its whole store.
+A recorded commit gone (a rebase) falls back to the last commit before the look.
 """
 
 import json
@@ -49,10 +51,17 @@ TITLE_CHARS = 60
 
 @dataclass
 class LastLook:
-    """When the user last looked, and each notebook repository's latest commit then."""
+    """When the user last looked: where the pull requests' search starts, and where
+    each notebook repository's tasks are read from."""
 
     time: datetime
     commits: dict[str, str] = field(default_factory=dict)  # repository path: commit
+    # A repository not read and never recorded: read from its last commit before this.
+    since: dict[str, datetime] = field(default_factory=dict)
+
+    def find_since(self, repository: str) -> datetime:
+        """When a repository with no commit recorded is read from."""
+        return self.since.get(repository, self.time)
 
 
 def read_last_look(now: datetime) -> LastLook:
@@ -61,9 +70,14 @@ def read_last_look(now: datetime) -> LastLook:
         text = (Path.home() / LAST_LOOK).read_text(encoding="utf-8")
         record = json.loads(text)
         return LastLook(
-            datetime.fromisoformat(record["time"]).astimezone(), dict(record["commits"])
+            datetime.fromisoformat(record["time"]).astimezone(),
+            dict(record["commits"]),
+            {
+                repository: datetime.fromisoformat(moment).astimezone()
+                for repository, moment in record.get("since", {}).items()
+            },
         )
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return LastLook(now - FIRST_LOOK)
 
 
@@ -71,29 +85,26 @@ def record_last_look(look: LastLook) -> None:
     """Keep the look; raise OSError when it cannot be written."""
     path = Path.home() / LAST_LOOK
     path.parent.mkdir(parents=True, exist_ok=True)
-    record = {"time": look.time.isoformat(), "commits": look.commits}
+    record = {
+        "time": look.time.isoformat(),
+        "commits": look.commits,
+        "since": {r: moment.isoformat() for r, moment in look.since.items()},
+    }
     path.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
 
 
-@dataclass
-class LookRead:
-    """What Changed read of the notebook repositories, for the next look."""
-
-    commits: dict[str, str] = field(default_factory=dict)  # each read: its latest
-    failed: set[str] = field(default_factory=set)  # git could not read it, or a project
-
-
 def next_look(
-    look: LastLook, now: datetime, read: LookRead | None, is_merged_read: bool
+    look: LastLook,
+    now: datetime,
+    commits: dict[str, str],
+    failed: set[str],
+    is_merged_read: bool,
 ) -> LastLook:
-    """The look to record: each repository read at its latest commit, each one not read
-    at its look's; now only when no change can be lost by it (the pull requests read,
-    every repository not read with a commit). read None: nothing read, look kept."""
-    if read is None:
-        return look
-    kept = {r: commit for r, commit in look.commits.items() if r in read.failed}
-    is_time_kept = not is_merged_read or not read.failed <= look.commits.keys()
-    return LastLook(look.time if is_time_kept else now, kept | read.commits)
+    """The look to record: each repository read at its latest commit (commits), each
+    one not read (failed) where it was; the time now once the pull requests were read."""
+    kept = {r: commit for r, commit in look.commits.items() if r in failed}
+    pinned = {r: look.find_since(r) for r in failed if r not in look.commits}
+    return LastLook(now if is_merged_read else look.time, kept | commits, pinned)
 
 
 class GitError(Exception):
@@ -169,7 +180,7 @@ def list_tasks_done(project: Project, look: LastLook, head: str) -> list[str]:
         return []
     then = look.commits.get(str(repository), "")
     if not then or not holds(repository, f"{then}^{{commit}}"):
-        then = find_commit_before(repository, look.time)
+        then = find_commit_before(repository, look.find_since(str(repository)))
     if not then or then == head:
         return []
     code, _ = read_git(
@@ -253,31 +264,35 @@ def read_tasks_done(project: Project, look: LastLook, head: str) -> list[str] | 
 
 
 def collect_changes(
-    projects: list[Project], look: LastLook, merged: list[str], merged_failure: str = ""
-) -> tuple[list[str], LookRead]:
+    projects: list[Project],
+    look: LastLook,
+    now: datetime,
+    merged: list[str],
+    merged_failure: str = "",
+) -> tuple[list[str], LastLook]:
     """The section's lines after its heading (what could not be read first, so the cut
     never hides it: what git could not, and merged_failure, the merged pull requests'
     search failing; then the tasks done, per goal if any, projects in the given order; then
     the merged pull requests' lines, read apart; the first CHANGES_SHOWN, the others
-    named on one more), and what was read of each notebook repository."""
+    named on one more), and the next look (next_look)."""
     repositories = list(dict.fromkeys(p.home.parent for p in projects))  # one per store
     with ThreadPoolExecutor() as pool:  # mostly waiting on git
         read = dict(zip(repositories, pool.map(read_head, repositories), strict=True))
         heads = {r: head for r, head in read.items() if isinstance(head, str)}
+        errors = {r: head for r, head in read.items() if isinstance(head, GitError)}
         readable = [project for project in projects if project.home.parent in heads]
         results = pool.map(
             lambda project: read_tasks_done(project, look, heads[project.home.parent]),
             readable,
         )
         not_read = [
-            f"- {name_repository(repository)}: not read: {head}"
-            for repository, head in read.items()
-            if isinstance(head, GitError)
+            f"- {name_repository(repository)}: not read: {error}"
+            for repository, error in errors.items()
         ]
-        failed = {str(r) for r, head in read.items() if isinstance(head, GitError)}
+        failed = {str(repository) for repository in errors}
         done: list[str] = []
         for project, result in zip(readable, results, strict=True):
-            if isinstance(result, str):
+            if isinstance(result, str):  # its store held back, siblings included
                 not_read.append(result)
                 failed.add(str(project.home.parent))
             else:
@@ -289,4 +304,5 @@ def collect_changes(
     if rest:  # named, since the next look starts after them
         names = dict.fromkeys(line[2:].split(":")[0] for line in rest)
         lines = [*lines[:CHANGES_SHOWN], f"… and {len(rest)} more: {', '.join(names)}"]
-    return lines or ["Nothing changed."], LookRead(commits, failed)
+    look = next_look(look, now, commits, failed, not merged_failure)
+    return lines or ["Nothing changed."], look
