@@ -1,0 +1,4 @@
+# The debrief scripts import memo's lib/ (todo_format), which memo_lib.py puts on
+# their path at run time.
+[environment]
+extra-paths = ["plugins/memo/lib"]

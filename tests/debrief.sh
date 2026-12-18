@@ -269,14 +269,6 @@ assert detail[1:5] == ["## Review requested", "- o/a#1 Fix · by me · u1",
 assert render_needs_you(Waiting(), [])[1:] == ["Nothing waits on you."]
 ' "$(dirname "$COLLECT")"
 
-check "an item's answer left out, an arrow inside its text kept" python3 -I -c '
-import sys
-sys.path.insert(0, sys.argv[1])
-from waiting import strip_answer
-assert strip_answer("? Keep it? Recommended: yes. → yes") == "? Keep it? Recommended: yes."
-assert strip_answer("! Open Settings → Users.") == "! Open Settings → Users."
-' "$(dirname "$COLLECT")"
-
 output=$("$COLLECT" detail 2>&1) && code=0 || code=$?
 check "detail: exit 0" test "$code" -eq 0
 check "detail: Done, Running, Waiting on you, Health" \
@@ -597,40 +589,6 @@ check "at risk: a project neither in focus nor active stays out of sight" screen
 check "at risk: a goal due soon is not yet wrong" screen_lacks "Due soon: past due"
 output=$(quiet_gh "$COLLECT" 2>&1) || true
 check "changed: nothing done twice" screen_lacks "done: A task for the goal"
-# memo's todo.sh and debrief's Python reader read the format alike: the same items
-# answered and past due, by line, and as many goals past due, on a file with goals,
-# answers and due dates.
-# Prints the lines of a todo.sh check list ("Answered" or "Past due") for a file.
-todo_sh_lines() {
-  "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" check "$2" 2>/dev/null |
-    sed -n "/^$1/,/^[^ ]/p" | grep -o '^  [0-9]*' | tr -d ' ' | paste -sd, || true
-}
-# Prints debrief's answered and past-due items' lines and its goals past due for a
-# file, "<answered> <past due> <goals past due>", by debrief's own rules.
-python_lines() {
-  python3 -I -c '
-import sys
-from datetime import date
-from pathlib import Path
-sys.path.insert(0, sys.argv[1])
-from waiting import parse_due, parse_goal, read_todo
-headings, items = read_todo(Path(sys.argv[2]))
-today = date.today()
-answered = [i.line for i in items if i.is_answered()]
-past_due = [i.line for i in items if (due := parse_due(i.title)[1]) and due < today]
-goals = [d for g in headings if (d := parse_goal(g)[1]) and d < today]
-print(",".join(map(str, answered)), ",".join(map(str, past_due)), len(goals))' "$(dirname "$COLLECT")" "$1"
-}
-for file in "$store/project/TODO.md" "$store/goals/TODO.md" "$docs_repo/notes/TODO.md"; do
-  goals_past_due=$(todo_sh_lines 'Goals past due' "$file")
-  parity_lines=$(python_lines "$file")
-  check "parity: ${file#"$HOME/"} read alike by todo.sh and debrief" test "$parity_lines" = \
-    "$(todo_sh_lines Answered "$file") $(todo_sh_lines 'Past due' "$file") $(wc -w <<<"${goals_past_due//,/ }")"
-  [[ $file == "$store/project/TODO.md" ]] && project_lines=$parity_lines
-done
-read -r answered past_due goals_past_due <<<"$project_lines"
-check "parity: the fixture has an answered item, one past due, a goal past due" \
-  test -n "$answered" -a -n "$past_due" -a "$goals_past_due" -gt 0
 # A recorded commit gone (a rebase): read from the last commit before the look.
 printf '{"time": "%s", "commits": {"%s": "%s"}}\n' "$(date -d '1 day ago' -Iseconds)" \
   "$store" "$(printf '%040d' 0)" >"$HOME/.cache/mneme/last-looked"

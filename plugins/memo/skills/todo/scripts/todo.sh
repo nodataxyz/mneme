@@ -13,39 +13,19 @@
 # (folio init), or with --local as a notes/ folder in the folder (folio init --local).
 # Without --local and without a store, folio refuses and says so.
 # The focus list [file] defaults to ~/.config/mneme/focus.
-# Dates are listed, never errors: the hook runs the check after every edit, and a
-# date going by is no format error.
+# A TODO.md's format, init and check: lib/todo_format.py (dates are listed, never
+# errors: the hook runs the check after every edit).
 # Exit codes: 0 ok, 1 format errors, 2 file missing / not managed / already exists
 # / no store, 64 usage error.
 set -euo pipefail
 
-readonly MANAGED_MARKER="<!-- managed by /todo -->"
-readonly TODO_TITLE="# TODO"
-# A TODO.md's tasks: first those of no goal, then a heading per goal (optional, in any
-# order) with its tasks. No heading gathers the tasks of no goal: they stand above the
-# goals (an "Upkeep" heading was that, before 2026-12-17).
-readonly NO_GOAL_HEADING=Upkeep
-# A goal's heading: "## <name>" (its note link and due date, if any, part of it).
-readonly GOAL_PATTERN='^## ([^[:space:]].*[^[:space:]]|[^[:space:]])$'
-# A deadline ends a goal's heading or an item's line: "due YYYY-MM-DD",
-# or "due YYYY-MM" (day not set yet: counted from the month's first day), then an
-# optional period, and on a question or action the user's answer (" → <answer>").
-# Checked with GNU date.
-readonly DUE_PATTERN='(^|[[:space:]])due[[:space:]]+([0-9]{4}-[0-9]{2})(-[0-9]{2})?\.?[[:space:]]*(→.*)?$'
+# The TODO.md format, written, read and checked in one place for todo.sh and debrief.
+FORMAT_SCRIPT="$(dirname "$(readlink -f "$0")")/../../../lib/todo_format.py"
+readonly FORMAT_SCRIPT
 # The machine's focus list: one "<owner>/<name>" per line (a project), in the user's
 # order; "#" comments and blank lines.
 readonly FOCUS_FILE="$HOME/.config/mneme/focus"
 readonly FOCUS_LINE='^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$'
-# An answer: " → <answer>" that the user writes on a question's or action's last line
-# (an item starting "? " or "! "), right after the end of its text (a period, question
-# or exclamation mark, or a due date); an arrow inside the text ("Settings → Users",
-# "foo() → bar") is no answer.
-readonly ITEM_END='([.?!]|(^|[[:space:]])due[[:space:]]+[0-9]{4}-[0-9]{2}(-[0-9]{2})?)'
-readonly ANSWER_PATTERN="${ITEM_END}[[:space:]]+→[[:space:]]+[^[:space:]]"
-# A question's or action's last line ends so that an answer can follow it.
-readonly ANSWERABLE_PATTERN="${ITEM_END}[[:space:]]*\$"
-printf -v TODAY '%(%F)T' -1
-readonly TODAY
 
 # Prints the current folder's notebook. With $1 = init, creates it first (local with
 # $2 = --local); otherwise a missing one exits 2.
@@ -60,75 +40,10 @@ current_notebook() {
   fi
 }
 
-# True when the file's first line is the marker.
-is_managed() {
-  local first_line=""
-  IFS= read -r first_line <"$1" || true
-  [[ $first_line == "$MANAGED_MARKER" ]]
-}
-
-# Creates TODO.md <file>: the marker and the title, no task, no goal.
-# Refuses to overwrite.
-init_file() {
-  local managed_file="$1"
-  if [[ -e $managed_file ]]; then
-    if is_managed "$managed_file"; then
-      echo "$managed_file: already exists and is managed by /todo" >&2
-    else
-      echo "$managed_file: exists but is not managed by /todo. Convert it: /todo convert" >&2
-    fi
-    exit 2
-  fi
-  printf '%s\n%s\n' "$MANAGED_MARKER" "$TODO_TITLE" >"$managed_file"
-  echo "$managed_file: created"
-}
-
-# Exits 2 unless <file> exists and is managed; <create> names the command creating it.
-require_managed() {
-  local managed_file="$1" create="$2"
-  if [[ ! -f $managed_file ]]; then
-    echo "$managed_file: not found. Create it: $create" >&2
-    exit 2
-  fi
-  if ! is_managed "$managed_file"; then
-    echo "$managed_file: not managed by /todo (no marker). Convert it: /todo convert" >&2
-    exit 2
-  fi
-}
-
-# State shared by the checks below: the file and its errors.
+# State shared by the focus list's check: the file and its errors.
 checked_file="" error_count=0
 
 report_error() { echo "$checked_file:$1: $2"; error_count=$((error_count + 1)); }
-
-# Checks that the second line, after the marker, is title $1.
-check_title() {
-  local title=""
-  { IFS= read -r _ && IFS= read -r title; } <"$checked_file" || true
-  [[ $title == "$1" ]] || report_error 2 "second line must be \"$1\""
-}
-
-# True when text $2 has a due date before today (a month alone counts from its first
-# day); a date that is not on the calendar is an error at line $1.
-is_past_due() {
-  local due_date
-  [[ $2 =~ $DUE_PATTERN ]] || return 1
-  due_date=${BASH_REMATCH[2]}${BASH_REMATCH[3]:--01}
-  if [[ $(date -d "$due_date" +%F 2>/dev/null) != "$due_date" ]]; then
-    report_error "$1" "not a date: due ${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
-    return 1
-  fi
-  [[ $due_date < $TODAY ]]
-}
-
-# Prints <heading> then each further argument indented, when there is any.
-print_list() {
-  local heading="$1"
-  shift
-  (($# > 0)) || return 0
-  echo "$heading"
-  printf '  %s\n' "$@"
-}
 
 # Ends a check: errors exit 1, otherwise ok.
 finish_check() {
@@ -137,85 +52,6 @@ finish_check() {
     exit 1
   fi
   echo "$checked_file: ok"
-}
-
-# Checks a TODO.md; prints each error with its line number, then ticked, answered and
-# past-due items and goals.
-check_todo() {
-  checked_file="$1"
-  require_managed "$checked_file" "/todo init"
-  check_title "$TODO_TITLE"
-  local line_number=0 is_after_item=false line text goal
-  local ticked_items=() answered_items=() past_due_items=() past_due_goals=()
-  local -A goals=()
-  # The open question or action being read: "<line>: <text>", and its last line so far.
-  local asked_item="" asked_item_last_line=""
-
-  # Lists the question or action just read when its last line holds an answer; reports
-  # it when an answer could not follow it.
-  end_asked_item() {
-    if [[ -z $asked_item ]]; then
-      return
-    elif [[ $asked_item_last_line =~ $ANSWER_PATTERN ]]; then
-      answered_items+=("$asked_item")
-    elif [[ ! $asked_item_last_line =~ $ANSWERABLE_PATTERN ]]; then
-      report_error "${asked_item%%:*}" 'a question or action ends with ".", "?", "!" or a due date: an answer after anything else is not read'
-    fi
-    asked_item=""
-  }
-
-  while IFS= read -r line || [[ -n $line ]]; do
-    line_number=$((line_number + 1))
-    ((line_number <= 2)) && continue # the marker and the title, checked above
-    case $line in
-      "") ;;
-      "## "*)
-        end_asked_item
-        is_after_item=false
-        if [[ ! $line =~ $GOAL_PATTERN ]]; then
-          report_error "$line_number" 'expected "## <goal>"'
-          continue
-        fi
-        goal=${BASH_REMATCH[1]}
-        if [[ $goal == "$NO_GOAL_HEADING" ]]; then
-          report_error "$line_number" "no \"$NO_GOAL_HEADING\" heading: tasks of no goal go above the first goal"
-        fi
-        if [[ -n ${goals[$goal]:-} ]]; then
-          report_error "$line_number" "goal already on line ${goals[$goal]}"
-        fi
-        goals[$goal]=$line_number
-        # Its date, as debrief reads it: wherever its note link stands.
-        ! is_past_due "$line_number" "${goal/ · \[\[*\]\]/}" || past_due_goals+=("$line_number: $goal")
-        ;;
-      "- [ ] "* | "- [x] "*)
-        end_asked_item
-        text=${line:6}
-        if [[ $line == "- [x] "* ]]; then
-          ticked_items+=("$line_number: $text")
-        else
-          ! is_past_due "$line_number" "$text" || past_due_items+=("$line_number: $text")
-          if [[ $text == "? "* || $text == "! "* ]]; then
-            asked_item="$line_number: $text" asked_item_last_line=$line
-          fi
-        fi
-        is_after_item=true
-        ;;
-      "  "*)
-        $is_after_item || report_error "$line_number" "indented detail without an item above it"
-        [[ -z ${line//[[:space:]]/} ]] || asked_item_last_line=$line
-        ;;
-      *)
-        report_error "$line_number" 'expected "## <goal>", "- [ ] <item>", indented detail or a blank line'
-        ;;
-    esac
-  done <"$checked_file"
-  end_asked_item
-
-  print_list "Ticked, to act on and delete:" "${ticked_items[@]}"
-  print_list "Answered, to act on and delete:" "${answered_items[@]}"
-  print_list "Past due:" "${past_due_items[@]}"
-  print_list "Goals past due:" "${past_due_goals[@]}"
-  finish_check
 }
 
 # Checks the focus list's format; prints each error with its line number. Whether a
@@ -255,11 +91,7 @@ main() {
       if [[ -z $managed_file || $managed_file == --local ]]; then
         managed_file="$(current_notebook "$command" "$managed_file")/TODO.md"
       fi
-      if [[ $command == init ]]; then
-        init_file "$managed_file"
-      else
-        check_todo "$managed_file"
-      fi
+      exec python3 "$FORMAT_SCRIPT" "$command" "$managed_file"
       ;;
     focus)
       [[ ${2:-} == check && ${3:-} != -* ]] || usage

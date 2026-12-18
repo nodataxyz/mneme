@@ -155,6 +155,31 @@ printf '%s\n' '<!-- managed by /todo -->' '# Todo' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
 check "todo: wrong title" contains ':2: second line must be "# TODO"' "$output"
 
+# The format as debrief reads it, from the same module (lib/todo_format.py).
+status=0
+output=$(python3 -I -c '
+import sys
+from datetime import date
+sys.path.insert(0, sys.argv[1])
+from todo_format import parse, parse_goal, strip_answer
+text = "\n".join([
+    "<!-- managed by /todo -->", "# TODO", "", "- [ ] A task of no goal.",
+    "## Ship it · [[ship]] due 2027-01-15", "- [ ] ? Keep it? Recommended: yes.",
+    "  A detail. → yes", "- [x] Done.", "- [ ] ! Open Settings → Users.",
+])
+todo = parse(text)
+assert todo.goals() == ["Ship it · [[ship]] due 2027-01-15"], todo
+assert parse_goal(todo.goals()[0]) == ("Ship it", date(2027, 1, 15))
+items = todo.open_items()
+assert [(i.goal, i.line) for i in items] == [("", 4), (todo.goals()[0], 6), (todo.goals()[0], 9)]
+assert items[1].text == "? Keep it? Recommended: yes. A detail. → yes"
+assert items[1].is_answered() and not items[1].is_on_user() and items[2].is_on_user()
+assert strip_answer("? Keep it? Recommended: yes. → yes") == "? Keep it? Recommended: yes."
+assert strip_answer("! Open Settings → Users.") == "! Open Settings → Users."
+assert parse("no marker").items == []
+' "$REPO_DIR/plugins/memo/lib" 2>&1) || status=$?
+check "format: goals, items and their detail, answers, as debrief reads them" exits 0 "$status"
+
 # The focus list: <owner>/<name> lines, the user's order, in a private HOME.
 focus_home=$work/focus-home
 mkdir -p "$focus_home/.config/mneme"
