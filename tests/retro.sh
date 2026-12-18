@@ -6,6 +6,7 @@ set -euo pipefail
 
 REPO_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
 readonly SCRIPTS="$REPO_DIR/plugins/logbook/skills/retro/scripts"
+readonly PROMPTS_FIXTURE="$REPO_DIR/tests/prompts.jsonl"  # ARCHITECTURE.md, Typed prompts
 
 readonly REAL_HOME=$HOME  # uv and its cache, for summarize.py
 # Not under /tmp: retro takes sessions there for tests.
@@ -102,10 +103,10 @@ cat >"$main_dir/session-i.jsonl" <<'JSONL'
 JSONL
 touch -d 2026-12-11T16:00:00Z "$main_dir/session-i.jsonl"
 
-# Session j: the typed-prompt fixture (one for the log, debrief and retro tests):
+# Session j: the typed-prompt fixture:
 # typed prompts, with an image or queued, and relayed ones (local, remote, queued);
 # a built-in command, a `claude -p` prompt, a subagent's hand-back: neither.
-cp "$REPO_DIR/tests/prompts.jsonl" "$main_dir/session-j.jsonl"
+cp "$PROMPTS_FIXTURE" "$main_dir/session-j.jsonl"
 touch -d 2026-12-11T18:00:00Z "$main_dir/session-j.jsonl"
 
 # Session k: one message over two lines, its call then its text, the call unanswered:
@@ -150,10 +151,11 @@ check "killed by a signal" 1 "$(count "$out" '.category == "exit:signal" and .ex
 check "exit 129 is not a signal" 1 "$(count "$out" '.category == "exit:other" and .exit_code == 129')"
 check "old layout before the move" 1 "$(count "$out" '.category == "exit:missing_path"')"
 check "old layout after the move" 1 "$(count "$out" '.category == "exit:stale_layout_path"')"
-check "peers: local, remote and queued while Claude worked" "bridge:Remote sender,uds:Local sender,uds:Queued sender" \
-  "$(jq -r 'select(.kind == "peer" and .session == "session-a") | "\(.category):\(.target)"' "$out/records.jsonl" | sort | paste -sd,)"
-check "peers of the typed-prompt fixture: not a subagent's hand-back" "bridge:Remote sender,uds:Local sender,uds:Queued sender" \
-  "$(jq -r 'select(.kind == "peer" and .session == "session-j") | "\(.category):\(.target)"' "$out/records.jsonl" | sort | paste -sd,)"
+for session in session-a session-j; do  # j: the typed-prompt fixture
+  check "peers of $session: local, remote and queued while Claude worked; not a subagent's hand-back" \
+    "bridge:Remote sender,uds:Local sender,uds:Queued sender" \
+    "$(jq -r --arg session "$session" 'select(.kind == "peer" and .session == $session) | "\(.category):\(.target)"' "$out/records.jsonl" | sort | paste -sd,)"
+done
 check "no subagents by default" 0 "$(count "$out" '.agent == "sub"')"
 check "unanswered mid-session, clean end: no crash" 0 "$(count "$out" '.kind == "possible_crash" and .session == "session-d"')"
 check "ends on an unanswered call: a possible crash" 1 "$(count "$out" '.kind == "possible_crash" and .session == "session-f"')"

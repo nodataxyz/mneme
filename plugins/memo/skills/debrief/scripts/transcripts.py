@@ -107,26 +107,20 @@ def is_work(start: datetime, end: datetime) -> bool:
 
 
 def read_start(path: Path, clones: set[Path]) -> tuple[Path, datetime] | None:
-    """(its clone, its first record's time) when prompted in one of clones; else None.
+    """(its clone, its first prompt's time) when prompted in one of clones; else None.
 
     Reads up to its first prompt only: the end is read apart (read_last_work)."""
-    root, start, is_prompted = None, None, False
+    root, start = None, None
     with path.open(encoding="utf-8", errors="replace") as transcript:
         for line in transcript:
-            is_needed = (
-                start is None
-                or (root is None and '"cwd"' in line)
-                or (
-                    not is_prompted and (TYPED_MARKER in line or RELAYED_MARKER in line)
-                )
+            is_needed = (root is None and '"cwd"' in line) or (
+                start is None and (TYPED_MARKER in line or RELAYED_MARKER in line)
             )
             if not is_needed:  # most lines: tool calls and results, left unparsed
                 continue
             record = parse_record(line)
             if record is None:
                 continue
-            if start is None and record.get("timestamp"):
-                start = parse_timestamp(record["timestamp"])
             if root is None and record.get("cwd"):
                 # A worktree since removed: its clone, when it was inside one.
                 root = find_repo_root(record["cwd"]) or max(  # the deepest clone
@@ -136,15 +130,17 @@ def read_start(path: Path, clones: set[Path]) -> tuple[Path, datetime] | None:
                 )
                 if root not in clones:
                     return None  # another folder's session: read no further
-            is_prompted = is_prompted or prompt_origin(record) is not None
-            if root and start and is_prompted:
+            if start is None and prompt_origin(record) and is_work_record(record):
+                start = parse_timestamp(record["timestamp"])
+            if root and start:
                 return root, start
     return None
 
 
 def is_work_record(record: dict) -> bool:
-    """A record of the session's own work: a prompt or a reply. Not a title, nor what
-    opening or closing a session appends (most of it untimed)."""
+    """A record that dates a session (ARCHITECTURE.md, debrief, Sessions): a prompt
+    or a reply, not a subagent's. Not a title, a recap, nor what opening or closing a
+    session appends (most of it untimed)."""
     return (
         "timestamp" in record
         and not record.get("isSidechain")

@@ -40,9 +40,10 @@ readonly LEFT_OUT_PATH=tmp
 # Push URL given to every remote of the copies: no git helper reads it, so a push fails.
 readonly NO_PUSH_URL=no-push://mneme-sandbox
 readonly SESSION_NAME=mneme-sandbox
-# Seconds to wait for Remote Control, and between two reads of the pane.
+# Seconds to wait for Remote Control.
 readonly SCREEN_TIMEOUT_SECONDS=30
-readonly SCREEN_POLL_SECONDS=0.5
+# Seconds between two checks of a wait (the pane's text, its processes).
+readonly POLL_SECONDS=0.5
 # Screen text Claude Code shows once Remote Control runs.
 readonly REMOTE_CONTROL_ACTIVE_TEXT='remote-control is active'
 # Seconds stop waits for the pane's processes (its shell, Claude) to exit.
@@ -162,7 +163,7 @@ wait_for_remote_control() {
   local deadline=$((SECONDS + SCREEN_TIMEOUT_SECONDS))
   while ((SECONDS < deadline)); do
     [[ $(pane_text) == *"$REMOTE_CONTROL_ACTIVE_TEXT"* ]] && return 0
-    sleep "$SCREEN_POLL_SECONDS"
+    sleep "$POLL_SECONDS"
   done
   return 1
 }
@@ -227,7 +228,7 @@ command_stop() {
   # exits would rebuild the data under it.
   while kill -0 "${processes[@]}" 2>/dev/null; do
     ((SECONDS < deadline)) || die "Claude still runs ${EXIT_TIMEOUT_SECONDS}s after the stop (ps -p ${processes[*]})"
-    sleep "$SCREEN_POLL_SECONDS"
+    sleep "$POLL_SECONDS"
   done
   shorten "Sandbox stopped; its data stays in $SANDBOX_HOME until the next start."
 }

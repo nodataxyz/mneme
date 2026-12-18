@@ -8,9 +8,7 @@ set -euo pipefail
 REPO_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
 readonly REPO_DIR
 readonly SCRIPTS="$REPO_DIR/plugins/logbook/skills"
-# Typed and relayed prompts, and records that are neither: one fixture for the log,
-# debrief and retro tests, each with its own expectations.
-readonly PROMPTS_FIXTURE="$REPO_DIR/tests/prompts.jsonl"
+readonly PROMPTS_FIXTURE="$REPO_DIR/tests/prompts.jsonl"  # ARCHITECTURE.md, Typed prompts
 readonly COMMITTER=test@example.invalid
 failures=0
 

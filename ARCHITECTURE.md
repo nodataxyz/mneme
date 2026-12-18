@@ -387,7 +387,8 @@ skills/triage/
 - **Sessions**: prompted, at least 2 minutes in the period, and not started under
   `/tmp` or `~/tmp` (test runs). A prompt is typed or relayed (Typed prompts): a
   session another drove is the user's work relayed, in Done and a project's
-  activity.
+  activity. Its prompts and replies date it (`transcripts.is_work_record`): a
+  title, a recap or opening an old session is no work.
 - Cleaning TODO files and notes is not the report's job.
 - **triage**: `collect.py needs-you` prints every item waiting on the user, numbered
   as the overview numbers them, on the machine only. One item at a time: a pull request
