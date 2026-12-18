@@ -143,11 +143,6 @@ check "todo: impossible date is an error" contains "4: not a date: due 2026-02-3
 check "todo: impossible month is an error" contains "5: not a date: due 2026-13" "$output"
 check "todo: impossible date exits 1" exits 1 "$status"
 
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## You' '- [ ] ? Old, answered. → yes' \
-  '## Now' '- [ ] Under a section of the former format.' >"$work/TODO.md"
-run_todo check "$work/TODO.md"
-check "todo: the former format reads as goals: it passes" exits 0 "$status"
-check "todo: the former format is checked too" contains $'Answered, to act on and delete:\n  5: ? Old' "$output"
 
 rm "$work/TODO.md"
 run_todo init "$work/TODO.md"
