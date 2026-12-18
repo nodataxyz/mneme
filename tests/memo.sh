@@ -193,6 +193,10 @@ check "format: said in one line" contains "TODO.md: not read: " "$output"
 printf '<!-- managed by /todo -->\n# TODO\n\n- [ ] A pasted\u2028separator.\n- [ ] Next.\n' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
 check "format: a line separator inside an item is no line" exits 0 "$status"
+printf '<!-- managed by /todo -->\r\n# TODO\r\n\r\n## A goal\r\n- [ ] ? Asked? \xe2\x86\x92 yes\r\n' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "format: a file with CRLF line ends reads as one with LF" exits 0 "$status"
+check "format: its answer still read" contains $'Answered, to act on and delete:\n  5: ? Asked? \xe2\x86\x92 yes' "$output"
 
 # The focus list: <owner>/<name> lines, the user's order, in a private HOME.
 focus_home=$work/focus-home

@@ -140,7 +140,8 @@ def parse(text: str) -> TodoFile:
         return TodoFile()
     parsed = TodoFile()
     errors = parsed.errors
-    lines = text.split("\n")  # newlines only: a pasted U+2028 stays in its line
+    # Newlines only, CRLF's too: a pasted U+2028 stays in its line.
+    lines = text.replace("\r\n", "\n").split("\n")
     if (lines[1] if len(lines) > 1 else "") != TITLE:
         errors.append((2, f'second line must be "{TITLE}"'))
     goal = ""
