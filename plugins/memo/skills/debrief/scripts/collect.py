@@ -83,6 +83,7 @@ from transcripts import (
     RELAYED,
     find_transcript,
     is_work,
+    is_work_record,
     local_midnight,
     parse_timestamp,
     prompt_content,
@@ -265,7 +266,7 @@ def read_session(path: Path, window: Window | None) -> Session:
         if kind == "custom-title":
             custom_title = record.get("customTitle", custom_title)
             continue
-        if "timestamp" not in record or record.get("isSidechain"):
+        if not isinstance(record.get("timestamp"), str) or record.get("isSidechain"):
             continue
         origin = prompt_origin(record)
         session.is_prompted |= origin is not None
@@ -291,8 +292,9 @@ def read_session(path: Path, window: Window | None) -> Session:
             continue
         session.cwd = record.get("cwd", session.cwd)
         session.branch = record.get("gitBranch", session.branch)
-        session.start = min(session.start or moment, moment)
-        session.end = max(session.end or moment, moment)
+        if is_work_record(record):  # a recap is no work
+            session.start = min(session.start or moment, moment)
+            session.end = max(session.end or moment, moment)
     end_turn()
     session.title = custom_title or ai_title  # the user's /rename wins
     return session

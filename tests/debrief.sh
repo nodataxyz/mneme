@@ -6,6 +6,7 @@ set -euo pipefail
 
 REPO_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
 readonly COLLECT="$REPO_DIR/plugins/memo/skills/debrief/scripts/collect.py"
+readonly PROMPTS_FIXTURE="$REPO_DIR/tests/prompts.jsonl"  # ARCHITECTURE.md, Typed prompts
 
 # Run as a git hook (pre-commit), git exports the outer repository's GIT_DIR and
 # GIT_INDEX_FILE: the fixtures' repositories would read its index and commit into it.
@@ -125,6 +126,17 @@ check "changed: the first look reads a day back" \
 check "changed: pull requests not read, said first, so the cut never hides it" \
   test "$(sed -n '/^# Changed since/{n;p}' <<<"$output" | cut -d: -f1-2)" = \
   "- pull requests merged: not read"
+check "changed: pull requests not read, kept above the cut of many lines" python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from datetime import datetime
+from changes import CHANGES_SHOWN, LastLook, collect_changes
+merged = [f"- o/r{n}: #{n} merged" for n in range(CHANGES_SHOWN + 1)]
+failure = "- pull requests merged: not read: gh failed"
+lines, _ = collect_changes([], LastLook(datetime.now()), merged, failure)
+assert lines[0] == failure and len(lines) == CHANGES_SHOWN + 1, lines
+assert lines[-1].startswith(f"… and {len(merged) - CHANGES_SHOWN + 1} more: "), lines
+' "$(dirname "$COLLECT")"
 check "overview: a look with pull requests not read is not recorded" \
   test ! -e "$HOME/.cache/mneme/last-looked"
 quiet_gh "$COLLECT" >/dev/null 2>&1 || true  # GitHub read in full
@@ -436,7 +448,7 @@ for name in fresh recent; do
   mkdir -p "$store/$name" && touch "$store/$name/.notebook"
   git init -q "$HOME/src/GitHub/nodataxyz/$name"
 done
-git -C "$HOME/src/GitHub/nodataxyz/fresh" commit -q --allow-empty -m today
+GIT_COMMITTER_DATE=$(date -d '2 minutes ago' -R) git -C "$HOME/src/GitHub/nodataxyz/fresh" commit -q --allow-empty -m today
 GIT_COMMITTER_DATE=$(date -d '3 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/recent" commit -q --allow-empty -m earlier
 # A quiet clone whose sibling (its name plus "-site") has a session today, with a
 # session too short to be work, and whose notebook changed today along another's (a
@@ -453,15 +465,18 @@ commit_notes 0 recent/moved.md held/moved.md
 calm=$HOME/src/GitHub/nodataxyz/calm
 git init -q "$calm"
 GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$calm" commit -q --allow-empty -m old
-# Writes a transcript of a session in folder $1, prompted $2 ago, last written now;
-# the prompt typed, or of origin $3 (peer: relayed by another session).
+# Writes a transcript of a session in folder $1, prompted $2 ago, replied to $3 ago
+# (default: now), last written now; the prompt typed, or relayed by another session
+# with RELAYED=1. Millisecond times, as Claude Code writes them.
 write_session() {
-  local folder=$HOME/.claude/projects/${1//[^A-Za-z0-9]/-}
+  local folder=$HOME/.claude/projects/${1//[^A-Za-z0-9]/-} when='+%FT%T.%3NZ'
   mkdir -p "$folder"
   local origin='{"kind":"human"}'
-  [[ ${3:-} == peer ]] && origin='{"kind":"peer","from":"uds:/run/user/1/cc-socks/1.sock"}'
-  printf '{"type":"user","origin":%s,"cwd":"%s","timestamp":"%s","message":{"content":"work"}}\n' \
-    "$origin" "$1" "$(date -u -d "$2 ago" +%FT%TZ)" >"$folder/$RANDOM.jsonl"
+  [[ -n ${RELAYED:-} ]] && origin='{"kind":"peer","from":"uds:/run/user/1/cc-socks/1.sock"}'
+  printf '{"type":"user","origin":%s,"cwd":"%s","timestamp":"%s","message":{"content":"work"}}
+{"type":"assistant","cwd":"%s","timestamp":"%s","message":{"content":"done"}}
+' "$origin" "$1" "$(date -u -d "$2 ago" "$when")" "$1" "$(date -u -d "${3:-0 seconds} ago" "$when")" \
+    >"$folder/$RANDOM.jsonl"
 }
 write_session "$calm-site" '10 minutes'
 write_session "$calm" '30 seconds'
@@ -472,12 +487,26 @@ branched=$HOME/src/GitHub/nodataxyz/branched
 git init -q "$branched"
 GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$branched" commit -q --allow-empty -m old
 git -C "$branched" worktree add -q "$branched-feature"
-write_session "$branched-feature" '10 minutes' peer
+RELAYED=1 write_session "$branched-feature" '10 minutes' '1 minute'
 # A clone quiet for 60 days, worked on today in a worktree inside it, removed since.
 mkdir -p "$store/pruned" && touch "$store/pruned/.notebook"
 git init -q "$HOME/src/GitHub/nodataxyz/pruned"
 GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/pruned" commit -q --allow-empty -m old
 write_session "$HOME/src/GitHub/nodataxyz/pruned/.claude/worktrees/gone" '20 minutes'
+# A clone quiet for 60 days, whose session of 20 days ago was opened today for a
+# quick question: its transcript written now, by a short exchange, then records of
+# no time (a title).
+mkdir -p "$store/reopened" && touch "$store/reopened/.notebook"
+reopened=$HOME/src/GitHub/nodataxyz/reopened
+git init -q "$reopened"
+GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$reopened" commit -q --allow-empty -m old
+write_session "$reopened" '481 hours' '480 hours'  # 20 days ago, an hour long
+for transcript in "$HOME/.claude/projects/${reopened//[^A-Za-z0-9]/-}"/*.jsonl; do
+  printf '{"type":"user","origin":{"kind":"human"},"timestamp":"%s","message":{"content":"quick"}}
+{"type":"assistant","timestamp":"%s","message":{"content":"answer"}}
+{"type":"custom-title","customTitle":"reopened"}
+' "$(date -u -d '30 seconds ago' +%FT%T.%3NZ)" "$(date -u -d '20 seconds ago' +%FT%T.%3NZ)" >>"$transcript"
+done
 # A clone last committed 40 days ago, whose notebook alone changed 2 days ago.
 mkdir -p "$store/planned" && touch "$store/planned/.notebook"
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' >"$store/planned/TODO.md"
@@ -575,10 +604,11 @@ check "now: an owner without a store said under Focus, before the others active"
 check "now: the focus list passes memo's own check" \
   "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" focus check
 # calm's sibling and short sessions and shared store commit, recent's commit shared
-# with another project, a removed worktree's session (pruned: work), a relayed
-# session (branched: work), tool's bot commit and stash, client-x's file time: all
-# today; planned's notebook 2 days ago, recent's clone 3 days ago.
-check "now: the others worked on this week, latest first; a sibling's or short session, a commit shared with another notebook, file times, bots and the stash are no work" \
+# with another project, reopened's old session reopened briefly, tool's bot commit
+# and stash, client-x's file time: all today, no work. Work: a removed worktree's
+# session (pruned) now, a relayed one (branched) a minute ago, fresh's commit two
+# minutes ago, planned's notebook 2 days ago, recent's clone 3 days ago.
+check "now: the others worked on this week, latest first; a sibling's or short session, a session reopened, a commit shared with another notebook, file times, bots and the stash are no work" \
   contains $'# Others active this week\n- nodataxyz/pruned, nodataxyz/branched, nodataxyz/fresh, nodataxyz/planned, nodataxyz/recent'
 check "now: a project in focus is not listed twice" \
   test "$(grep -c 'nodataxyz/project' <<<"$output")" -eq 1
@@ -603,34 +633,72 @@ import json, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from collect import read_session
-human = {"kind": "human"}
-peer = {"kind": "peer", "from": "uds:/run/user/1/cc-socks/1.sock", "name": "/debrief",
-        "body": "a task"}
-remote = {"kind": "peer", "from": "bridge:session_1", "name": "remote"}
-subagent = {"kind": "peer", "from": "a0749a6efeb0218d7", "name": "Explore"}
-records = [
-    {"type": "user", "origin": human, "promptSource": "sdk",
-     "timestamp": "2026-01-01T10:00:00Z", "message": {"content": "scripted"}},
-    {"type": "user", "origin": subagent, "promptSource": "system",
-     "timestamp": "2026-01-01T10:00:10Z", "message": {"content": "hand-back"}},
-    {"type": "user", "origin": {"kind": "task-notification"}, "promptSource": "system",
-     "timestamp": "2026-01-01T10:00:30Z", "message": {"content": "task done"}},
-    {"type": "user", "origin": human, "timestamp": "2026-01-01T10:01:00Z",
-     "message": {"content": [{"type": "image"}, {"type": "text", "text": "look"}]}},
-    {"type": "attachment", "timestamp": "2026-01-01T10:02:00Z",
-     "attachment": {"type": "queued_command", "prompt": "also this", "origin": human}},
-    {"type": "user", "origin": peer, "promptSource": "system",
-     "timestamp": "2026-01-01T10:03:00Z",
-     "message": {"content": "<cross-session-message>a task</cross-session-message>"}},
-    {"type": "attachment", "timestamp": "2026-01-01T10:04:00Z",
-     "attachment": {"type": "queued_command", "prompt": "and this", "origin": remote}},
-]
+fixture = Path(sys.argv[2])
+turns = read_session(fixture, None).turns
+assert turns == ["you: look", "you: also this", "relayed: a task", "relayed: a remote task",
+                 "relayed: a queued task"], turns
+neither = ("command", "scripted", "tool-result", "notification", "hand-back", "hand-back-queued")
 path = Path.home() / "session.jsonl"  # the test home, removed at exit
+path.write_text("".join(line for line in fixture.read_text().splitlines(keepends=True)
+                        if json.loads(line)["uuid"] in neither))
+assert not read_session(path, None).is_prompted, "no prompt, typed or relayed"
+' "$(dirname "$COLLECT")" "$PROMPTS_FIXTURE"
+check "sessions: the last work read from the end, past untimed records and a subagent's" python3 -I -c '
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from transcripts import TAIL_BYTES, parse_timestamp, read_last_work
+reply = {"type": "assistant", "timestamp": "2026-01-01T10:05:00.000Z",
+         "message": {"content": "a line\u2028separator, raw as Claude Code writes it"}}
+side = {"type": "assistant", "timestamp": "2026-01-01T11:00:00.000Z", "isSidechain": True}
+untimed_reply = {"type": "assistant", "timestamp": None}
+title = {"type": "custom-title", "customTitle": "x" * 1000}
+untimed = [json.dumps(title)] * (3 * TAIL_BYTES // 1000)  # past a growth
+path = Path.home() / "tail.jsonl"  # the test home, removed at exit
+records = [json.dumps(reply, ensure_ascii=False), json.dumps(side), json.dumps(untimed_reply)]
+path.write_text("\n".join([*records, *untimed, "{\"type\":"]), encoding="utf-8")
+assert read_last_work(path) == parse_timestamp(reply["timestamp"])
+path.write_text("\n".join(untimed))
+assert read_last_work(path) is None
+' "$(dirname "$COLLECT")"
+check "sessions: started in the period at its first prompt or reply, by the projects as by Done" python3 -I -c '
+import json, sys
+from datetime import datetime, timedelta
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from collect import Window, read_session
+from transcripts import read_start
+clone = Path("/nonexistent/clone")  # no git, not a test folder: the clone holding the cwd
+since = datetime.fromisoformat("2026-01-08T00:00:00Z")
+def record(kind, minutes):
+    moment = (since + timedelta(minutes=minutes)).isoformat()
+    if kind == "prompt":
+        return {"type": "user", "origin": {"kind": "human"}, "cwd": str(clone), "timestamp": moment}
+    return {"type": "assistant", "cwd": str(clone), "timestamp": moment}
+path = Path.home() / "spanning.jsonl"  # the test home, removed at exit
+records = [record("prompt", -1), record("reply", 1), record("reply", 30)]
+path.write_text("\n".join(json.dumps(r) for r in records))
+done = read_session(path, Window(since, since + timedelta(days=1)))
+assert read_start(path, {clone}, since) == (clone, done.start) and done.is_kept(), done
+' "$(dirname "$COLLECT")"
+check "sessions: a recap alone in the period is no work" python3 -I -c '
+import json, sys
+from datetime import datetime
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from collect import Window, read_session
+records = [
+    {"type": "user", "origin": {"kind": "human"}, "timestamp": "2026-01-01T10:00:00Z",
+     "message": {"content": "work"}},
+    {"type": "assistant", "timestamp": "2026-01-01T10:10:00Z", "message": {"content": "done"}},
+    {"type": "system", "subtype": "away_summary", "timestamp": "2026-01-02T09:00:00Z",
+     "content": "what happened"},
+]
+path = Path.home() / "recap.jsonl"  # the test home, removed at exit
 path.write_text("\n".join(json.dumps(record) for record in records))
-turns = read_session(path, None).turns
-assert turns == ["you: look", "you: also this", "relayed: a task", "relayed: and this"], turns
-path.write_text("\n".join(json.dumps(record) for record in records[:3]))
-assert not read_session(path, None).is_prompted, "a claude -p run, a hand-back, a task notification"
+day = Window(datetime.fromisoformat("2026-01-02T00:00:00Z"), datetime.fromisoformat("2026-01-03T00:00:00Z"))
+assert not read_session(path, day).is_kept()
+assert read_session(path, None).end == datetime.fromisoformat("2026-01-01T10:10:00Z")
 ' "$(dirname "$COLLECT")"
 check "sessions: short and test runs left out" python3 -I -c '
 import sys

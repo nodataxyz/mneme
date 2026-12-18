@@ -10,8 +10,8 @@ of it is not dropped, only not in focus.
 Per project, read-only:
   - activity, counted in calendar days, the latest of:
       - with a clone, its commits (local and remote branches, bots and the stash
-        left out) and its sessions of work (transcripts.is_work: prompted, typed
-        or relayed, two minutes or longer), in the clone or any of its worktrees;
+        left out) and its sessions of work (ARCHITECTURE.md, debrief, Sessions),
+        in the clone or any of its worktrees;
       - its notebook work: the notebook store's commits touching its notebook and
         no other project's. A commit touching several (a note moved across
         notebooks, a sync of edits made in several) is no one's; file times are

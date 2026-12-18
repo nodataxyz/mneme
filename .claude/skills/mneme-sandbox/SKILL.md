@@ -22,9 +22,11 @@ No argument: `start`. What the sandbox copies, links and turns off: the script's
   call, half-finished edits included; skills' text, descriptions and hooks only from
   the next start. So finish a change, then restart; a restart also replaces what was
   written in the sandbox (goals set there included).
-- `stop` stops the tmux session; the data stays until the next start.
+- `stop` stops the tmux session and waits for its processes (Claude, what its hooks
+  detached) to exit; the data stays until the next start.
 - `build` only rebuilds the data, for running a script by hand
   (`HOME=<printed path> <script>`).
 
-`start` and `build` refuse while the sandbox runs, since a rebuild replaces its data:
+`start` and `build` refuse while the sandbox runs (or a process of its plugins does:
+Claude, its hooks, logbook's writer), since a rebuild replaces its data:
 offer to attach, or to `stop` then `start`; never decide it for the user.
