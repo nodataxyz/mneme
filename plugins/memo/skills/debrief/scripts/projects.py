@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format
 from health import run_command
 from repositories import (
     COMMIT_REFS,
@@ -43,17 +44,13 @@ from repositories import (
     STORE_MARKER,
     clones_named,
 )
+from todo_format import TODO_FILE, is_managed, parse, parse_due
 from transcripts import latest_work
 from waiting import (
-    TODO_FILE,
-    TODO_MARKER,
     find_notebooks,
     find_stores,
     name_place,
     no_store,
-    parse_due,
-    parse_goal,
-    parse_todo,
     read_setting,
 )
 
@@ -145,13 +142,13 @@ def read_goals(project: Project, today: date) -> None:
     except (OSError, UnicodeDecodeError):
         project.todo_problem = "TODO.md not read (Waits on you says why)"
         return
-    if text.partition("\n")[0] != TODO_MARKER:  # as todo.sh reads it
+    if not is_managed(text):
         project.todo_problem = "TODO.md not managed by /todo: `/todo convert`"
         return
-    headings, items = parse_todo(text)
-    goals = {name: Goal(*parse_goal(name)) for name in headings}
-    for item in items:
-        goal = goals.get(item.section, project.no_goal)
+    todo = parse(text)
+    goals = {goal.name: Goal(goal.name, goal.due) for goal in todo.goals}
+    for item in todo.open_items():
+        goal = goals.get(item.goal, project.no_goal)
         goal.open_tasks += 1
         goal.on_user += item.is_on_user()
         text, due = parse_due(item.title)  # on its own line, as memo reads it

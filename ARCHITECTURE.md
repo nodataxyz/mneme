@@ -73,9 +73,9 @@ alone: a user with notebooks and no logbook enables `memo` only.
   stores up (see Backup).
 - **One search backend**: `log` searches the log, then raw transcripts.
 - **log → todo**: log entries never hold next steps; open items go to `TODO.md`.
-- **The `TODO.md` format is an interface** owned by `todo` (see todo); `debrief`
-  reads it with its own Python reader (`waiting.py`); `tests/debrief.sh` checks
-  that both list the same items answered and past due.
+- **The `TODO.md` format is an interface** owned by `todo` (see todo), stated once in
+  memo's `lib/todo_format.py`: `todo.sh init` and `check` run it, `debrief` imports
+  it (through `lib_path.py`), so both read every file alike.
 
 ## Shared conventions
 
@@ -246,8 +246,9 @@ order. Goals are never required; `?` and `!` mark what waits on the user. The
 syntax: `todo`'s `SKILL.md`. Done tasks are deleted; the store's history records
 them.
 
-- **The `TODO.md` format is an interface**, owned by `todo` with its check
-  script (`skills/todo/scripts/todo.sh check`); debrief's reader: Interactions. A
+- **The `TODO.md` format is an interface**, owned by `todo`: `lib/todo_format.py`
+  writes, reads and checks it (`todo.sh init`, `todo.sh check`), and debrief reads
+  it through the same module (Interactions). A
   `PostToolUse` hook runs the check after every edit of a managed `TODO.md`.
 - Long item detail goes in a detail file under `<notebook>/todo/`, linked from
   the item, and deleted with it.
@@ -345,6 +346,7 @@ skills/debrief/
   scripts/transcripts.py   typed prompts and sessions of work, for Done and the projects
   scripts/waiting.py  Waits on you, Waiting on you
   scripts/health.py   Health
+  scripts/lib_path.py puts lib/ on the path: the TODO.md format (todo_format.py)
 skills/triage/
   SKILL.md            /triage [item]: what waits, one item at a time (collect.py needs-you)
 ```

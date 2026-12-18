@@ -28,18 +28,16 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format
 from health import describe_exit
 from projects import Project
 from repositories import shorten_home
+from todo_format import TODO_FILE, parse, strip_answer
 from waiting import (
     SEARCH_LIMIT,
-    TODO_FILE,
     flag_each,
     name_place,
-    parse_todo,
     search_pull_requests,
-    strip_answer,
-    strip_goal_title,
 )
 
 LAST_LOOK = ".cache/mneme/last-looked"  # under home
@@ -216,20 +214,19 @@ def list_tasks_done(project: Project, look: LastLook, head: str) -> list[str]:
     )
     if code == 0:  # unchanged
         return []
-    _, old_items = parse_todo(read_at(repository, then, path))
-    new_headings, new_items = parse_todo(read_at(repository, head, path))
-    new_goals = {strip_goal_title(heading) for heading in new_headings}
-    still_open = {strip_answer(item.title) for item in new_items}
+    old_items = parse(read_at(repository, then, path)).open_items()
+    new = parse(read_at(repository, head, path))
+    new_goals = {goal.name for goal in new.goals}
+    still_open = {strip_answer(item.title) for item in new.open_items()}
     done: dict[str, list[str]] = {}  # by goal, "" for none
     for item in old_items:
         if strip_answer(item.title) not in still_open:
-            done.setdefault(item.section, []).append(item.title)
+            done.setdefault(item.goal, []).append(item.title)
     lines = []
     for goal in sorted(done, key=lambda goal: not goal):  # the goals' first
         titles = done[goal]
-        name = strip_goal_title(goal)
-        where = name_place(project.label, name)
-        is_closed = goal and name not in new_goals
+        where = name_place(project.label, goal)
+        is_closed = goal and goal not in new_goals
         named = "; ".join(clip(title) for title in titles[:TASKS_NAMED])
         more = len(titles) - TASKS_NAMED
         lines.append(

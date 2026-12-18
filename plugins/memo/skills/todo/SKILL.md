@@ -31,9 +31,9 @@ unmanaged `TODO.md`, except through `convert`.
 ## Script
 
 `${CLAUDE_SKILL_DIR}/scripts/todo.sh init [--local|file] | check [file] | focus check [file]`.
-Exit 0 ok, 1 format errors, 2 missing / not managed / already exists / no store. On
-exit 2, relay its message and stop: it names the command to run (`/todo init`,
-`/todo focus` or `/todo convert`). Never create a file unasked.
+Exit 0 ok, 1 format errors, 2 missing / not read / not managed / already exists / no
+store. On exit 2, relay its message and stop: it names the command to run (`/todo
+init`, `/todo focus` or `/todo convert`). Never create a file unasked.
 
 ## Format
 

@@ -155,6 +155,63 @@ printf '%s\n' '<!-- managed by /todo -->' '# Todo' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
 check "todo: wrong title" contains ':2: second line must be "# TODO"' "$output"
 
+# The format as debrief reads it, from the same module (lib/todo_format.py).
+status=0
+output=$(python3 -I -c '
+import sys
+from datetime import date
+sys.path.insert(0, sys.argv[1])
+from todo_format import Goal, parse, strip_answer
+text = "\n".join([
+    "<!-- managed by /todo -->", "# TODO", "", "- [ ] A task of no goal.",
+    "## Ship it · [[ship]] due 2027-01-15", "- [ ] ? Keep it? Recommended: yes.",
+    "  A detail. → yes", "- [x] Done.", "- [ ] ! Open Settings → Users.",
+])
+todo = parse(text)
+assert todo.goals == [Goal(5, "Ship it · [[ship]] due 2027-01-15", "Ship it", date(2027, 1, 15))], todo
+items = todo.open_items()
+assert [(i.goal, i.line) for i in items] == [("", 4), ("Ship it", 6), ("Ship it", 9)]
+assert items[1].text == "? Keep it? Recommended: yes. A detail. → yes"
+assert items[1].is_answered() and not items[1].is_on_user() and items[2].is_on_user()
+assert strip_answer("? Keep it? Recommended: yes. → yes") == "? Keep it? Recommended: yes."
+assert strip_answer("! Open Settings → Users.") == "! Open Settings → Users."
+assert parse("no marker").items == []
+odd = parse("\n".join([
+    "<!-- managed by /todo -->", "# TODO", "## A", "- [ ] x.", "## B ", "- [ ] ? y? ",
+    "## C  ·  [[c]] due 2027-01-15", "- [ ] z\u2028pasted.",
+]))
+assert [(i.goal, i.title) for i in odd.items] == [("A", "x."), ("B", "? y?"), ("C", "z\u2028pasted.")], odd
+assert [(goal.name, goal.due) for goal in odd.goals] == [("A", None), ("B", None), ("C", date(2027, 1, 15))], odd.goals
+assert [line for line, _ in odd.errors] == [5], odd.errors
+' "$REPO_DIR/plugins/memo/lib" 2>&1) || status=$?
+check "format: goals, items and their detail, answers, as debrief reads them" exits 0 "$status"
+printf '<!-- managed by /todo -->\n# TODO\n\n- [ ] Caf\xe9.\n' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "format: a file not in UTF-8 is not read, no format error" exits 2 "$status"
+check "format: said in one line" contains "TODO.md: not read: " "$output"
+printf '<!-- managed by /todo -->\n# TODO\n\n- [ ] A pasted\u2028separator.\n- [ ] Next.\n' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "format: a line separator inside an item is no line" exits 0 "$status"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '- [ ] Plain. → no' '- [x] ? Done? → yes' \
+  '## Ship it · [[ship]] due 2027-01-15' '## Ship it' '## due 2027-01-01' '## Upkeep due 2027-02-01' \
+  '## B due 2026-02-30 ' '## ' '- [ ] Of no goal.' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "goals: one name twice, whatever its note or date" contains ":7: goal already on line 6" "$output"
+check "goals: a heading needs a name" contains ":8: a goal's heading starts with its name" "$output"
+check "goals: Upkeep refused with a date too" contains ':9: no "Upkeep" heading' "$output"
+check "goals: a badly spaced heading still checked" contains ":10: not a date: due 2026-02-30" "$output"
+check "goals: and said" contains ':10: expected "## <goal>"' "$output"
+check "goals: an empty heading said" contains ':11: expected "## <goal>"' "$output"
+check "answers: only on a question or action, open" lacks "Answered" "$output"
+run_todo check --local
+check "cli: check takes no --local" exits 64 "$status"
+run_todo init --locl
+check "cli: an unknown option is no file name" exits 64 "$status"
+printf '<!-- managed by /todo -->\r\n# TODO\r\n\r\n## A goal\r\n- [ ] ? Asked? \xe2\x86\x92 yes\r\n' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "format: a file with CRLF line ends reads as one with LF" exits 0 "$status"
+check "format: its answer still read" contains $'Answered, to act on and delete:\n  5: ? Asked? \xe2\x86\x92 yes' "$output"
+
 # The focus list: <owner>/<name> lines, the user's order, in a private HOME.
 focus_home=$work/focus-home
 mkdir -p "$focus_home/.config/mneme"
