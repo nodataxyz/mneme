@@ -8,6 +8,8 @@ from pathlib import Path
 from repositories import TRANSCRIPTS_DIR, find_repo_root
 
 SHORT_SESSION = timedelta(minutes=2)
+# Bytes read first from a transcript's end for its last work, and how that grows.
+TAIL_BYTES, TAIL_GROWTH = 64 * 1024, 4
 # A prompt's origins (ARCHITECTURE.md, Typed prompts): typed by the user, or
 # relayed, sent by another Claude session (a task from ~/ops).
 TYPED, RELAYED = "human", "peer"
@@ -107,7 +109,7 @@ def is_work(start: datetime, end: datetime) -> bool:
 def read_start(path: Path, clones: set[Path]) -> tuple[Path, datetime] | None:
     """(its clone, its first record's time) when prompted in one of clones; else None.
 
-    Reads up to its first prompt only: the end is the transcript's last write."""
+    Reads up to its first prompt only: the end is read apart (read_last_work)."""
     root, start, is_prompted = None, None, False
     with path.open(encoding="utf-8", errors="replace") as transcript:
         for line in transcript:
@@ -140,17 +142,54 @@ def read_start(path: Path, clones: set[Path]) -> tuple[Path, datetime] | None:
     return None
 
 
+def is_work_record(record: dict) -> bool:
+    """A record of the session's own work: a prompt or a reply. Not a title, nor what
+    opening or closing a session appends (most of it untimed)."""
+    return (
+        "timestamp" in record
+        and not record.get("isSidechain")
+        and (record.get("type") == "assistant" or prompt_origin(record) is not None)
+    )
+
+
+def read_last_work(path: Path) -> datetime | None:
+    """The time of a transcript's last prompt or reply, None if it has none; read from
+    its end, TAIL_BYTES first, growing until one is found."""
+    with path.open("rb") as transcript:
+        size = transcript.seek(0, 2)
+        tail = TAIL_BYTES
+        while True:
+            start = max(0, size - tail)
+            transcript.seek(start)
+            lines = transcript.read(size - start).decode(errors="replace").splitlines()
+            if start:
+                lines = lines[1:]  # cut mid-line
+            for line in reversed(lines):
+                record = parse_record(line)
+                if record is not None and is_work_record(record):
+                    return parse_timestamp(record["timestamp"])
+            if not start:
+                return None
+            tail *= TAIL_GROWTH
+
+
 def latest_work(clones: set[Path], since: datetime) -> dict[Path, datetime]:
     """Each clone's latest session of work (worktrees included), from transcripts
-    written since: its last write."""
+    written since: its last prompt or reply, since too (opening an old session
+    rewrites its transcript, not its work)."""
     latest: dict[Path, datetime] = {}
-    for end, path in sorted(written_since(since), reverse=True):  # one per clone
-        if not (waiting := clones - latest.keys()):
+    for written, path in sorted(written_since(since), reverse=True):
+        # A transcript's work ends at its last write or before: only clones whose
+        # latest is older can gain from it, and fewer with each older transcript.
+        waiting = {c for c in clones if c not in latest or latest[c] < written}
+        if not waiting:
             break
         try:
             started = read_start(path, waiting)
+            end = read_last_work(path) if started else None
         except OSError:
             continue  # gone since
-        if started and is_work(started[1], end):
-            latest[started[0]] = end
+        if started and end and end >= since and is_work(started[1], end):
+            clone = started[0]
+            latest[clone] = max(latest.get(clone, end), end)
     return latest

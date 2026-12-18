@@ -464,18 +464,21 @@ commit_notes 0 recent/moved.md held/moved.md
 calm=$HOME/src/GitHub/nodataxyz/calm
 git init -q "$calm"
 GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$calm" commit -q --allow-empty -m old
-# Writes a transcript of a session in folder $1, prompted $2 ago, last written now;
-# the prompt typed, or of origin $3 (peer: relayed by another session).
+# Writes a transcript of a session in folder $1, prompted $2 ago, replied to $3 ago
+# (millisecond times, as Claude Code writes them), last written now; the prompt typed,
+# or of origin $4 (peer: relayed by another session).
 write_session() {
   local folder=$HOME/.claude/projects/${1//[^A-Za-z0-9]/-}
   mkdir -p "$folder"
   local origin='{"kind":"human"}'
-  [[ ${3:-} == peer ]] && origin='{"kind":"peer","from":"uds:/run/user/1/cc-socks/1.sock"}'
-  printf '{"type":"user","origin":%s,"cwd":"%s","timestamp":"%s","message":{"content":"work"}}\n' \
-    "$origin" "$1" "$(date -u -d "$2 ago" +%FT%TZ)" >"$folder/$RANDOM.jsonl"
+  [[ ${4:-} == peer ]] && origin='{"kind":"peer","from":"uds:/run/user/1/cc-socks/1.sock"}'
+  printf '%s\n' \
+    "{\"type\":\"user\",\"origin\":$origin,\"cwd\":\"$1\",\"timestamp\":\"$(date -u -d "$2 ago" +%FT%T.%3NZ)\",\"message\":{\"content\":\"work\"}}" \
+    "{\"type\":\"assistant\",\"cwd\":\"$1\",\"timestamp\":\"$(date -u -d "$3 ago" +%FT%T.%3NZ)\",\"message\":{\"content\":\"done\"}}" \
+    >"$folder/$RANDOM.jsonl"
 }
-write_session "$calm-site" '10 minutes'
-write_session "$calm" '30 seconds'
+write_session "$calm-site" '10 minutes' '0 seconds'
+write_session "$calm" '30 seconds' '0 seconds'
 # A clone quiet for 60 days but worked on today in a worktree beside it, by a
 # session another one drove.
 mkdir -p "$store/branched" && touch "$store/branched/.notebook"
@@ -483,12 +486,22 @@ branched=$HOME/src/GitHub/nodataxyz/branched
 git init -q "$branched"
 GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$branched" commit -q --allow-empty -m old
 git -C "$branched" worktree add -q "$branched-feature"
-write_session "$branched-feature" '10 minutes' peer
+write_session "$branched-feature" '10 minutes' '0 seconds' peer
 # A clone quiet for 60 days, worked on today in a worktree inside it, removed since.
 mkdir -p "$store/pruned" && touch "$store/pruned/.notebook"
 git init -q "$HOME/src/GitHub/nodataxyz/pruned"
 GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/pruned" commit -q --allow-empty -m old
-write_session "$HOME/src/GitHub/nodataxyz/pruned/.claude/worktrees/gone" '20 minutes'
+write_session "$HOME/src/GitHub/nodataxyz/pruned/.claude/worktrees/gone" '20 minutes' '0 seconds'
+# A clone quiet for 60 days, whose session of 20 days ago was opened today: its
+# transcript written now, by records of no time (a title), no prompt or reply.
+mkdir -p "$store/reopened" && touch "$store/reopened/.notebook"
+reopened=$HOME/src/GitHub/nodataxyz/reopened
+git init -q "$reopened"
+GIT_COMMITTER_DATE=$(date -d '60 days ago' -R) git -C "$reopened" commit -q --allow-empty -m old
+write_session "$reopened" '481 hours' '480 hours'  # 20 days ago, an hour long
+for transcript in "$HOME/.claude/projects/${reopened//[^A-Za-z0-9]/-}"/*.jsonl; do
+  echo '{"type":"custom-title","customTitle":"reopened"}' >>"$transcript"
+done
 # A clone last committed 40 days ago, whose notebook alone changed 2 days ago.
 mkdir -p "$store/planned" && touch "$store/planned/.notebook"
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' >"$store/planned/TODO.md"
@@ -587,9 +600,10 @@ check "now: the focus list passes memo's own check" \
   "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" focus check
 # calm's sibling and short sessions and shared store commit, recent's commit shared
 # with another project, a removed worktree's session (pruned: work), a relayed
-# session (branched: work), tool's bot commit and stash, client-x's file time: all
-# today; planned's notebook 2 days ago, recent's clone 3 days ago.
-check "now: the others worked on this week, latest first; a sibling's or short session, a commit shared with another notebook, file times, bots and the stash are no work" \
+# session (branched: work), reopened's old session reopened, tool's bot commit and
+# stash, client-x's file time: all today; planned's notebook 2 days ago, recent's
+# clone 3 days ago.
+check "now: the others worked on this week, latest first; a sibling's or short session, a session reopened, a commit shared with another notebook, file times, bots and the stash are no work" \
   contains $'# Others active this week\n- nodataxyz/pruned, nodataxyz/branched, nodataxyz/fresh, nodataxyz/planned, nodataxyz/recent'
 check "now: a project in focus is not listed twice" \
   test "$(grep -c 'nodataxyz/project' <<<"$output")" -eq 1
@@ -642,6 +656,21 @@ turns = read_session(path, None).turns
 assert turns == ["you: look", "you: also this", "relayed: a task", "relayed: and this"], turns
 path.write_text("\n".join(json.dumps(record) for record in records[:3]))
 assert not read_session(path, None).is_prompted, "a claude -p run, a hand-back, a task notification"
+' "$(dirname "$COLLECT")"
+check "sessions: the last work read from the end, past untimed records and a subagent's" python3 -I -c '
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from transcripts import TAIL_BYTES, parse_timestamp, read_last_work
+reply = {"type": "assistant", "timestamp": "2026-01-01T10:05:00.000Z"}
+side = {"type": "assistant", "timestamp": "2026-01-01T11:00:00.000Z", "isSidechain": True}
+title = {"type": "custom-title", "customTitle": "x" * 1000}
+untimed = [json.dumps(title)] * (3 * TAIL_BYTES // 1000)  # past a growth
+path = Path.home() / "tail.jsonl"  # the test home, removed at exit
+path.write_text("\n".join([json.dumps(reply), json.dumps(side), *untimed, "{\"type\":"]))
+assert read_last_work(path) == parse_timestamp(reply["timestamp"])
+path.write_text("\n".join(untimed))
+assert read_last_work(path) is None
 ' "$(dirname "$COLLECT")"
 check "sessions: short and test runs left out" python3 -I -c '
 import sys
