@@ -125,6 +125,17 @@ check "changed: the first look reads a day back" \
 check "changed: pull requests not read, said first, so the cut never hides it" \
   test "$(sed -n '/^# Changed since/{n;p}' <<<"$output" | cut -d: -f1-2)" = \
   "- pull requests merged: not read"
+check "changed: pull requests not read, kept above the cut of many lines" python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from datetime import datetime
+from changes import CHANGES_SHOWN, LastLook, collect_changes
+merged = [f"- o/r{n}: #{n} merged" for n in range(CHANGES_SHOWN + 1)]
+failure = "- pull requests merged: not read: gh failed"
+lines, _ = collect_changes([], LastLook(datetime.now()), merged, failure)
+assert lines[0] == failure and len(lines) == CHANGES_SHOWN + 1, lines
+assert lines[-1].startswith(f"… and {len(merged) - CHANGES_SHOWN + 1} more: "), lines
+' "$(dirname "$COLLECT")"
 check "overview: a look with pull requests not read is not recorded" \
   test ! -e "$HOME/.cache/mneme/last-looked"
 quiet_gh "$COLLECT" >/dev/null 2>&1 || true  # GitHub read in full
