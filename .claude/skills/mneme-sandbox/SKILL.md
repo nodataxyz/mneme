@@ -27,5 +27,6 @@ No argument: `start`. What the sandbox copies, links and turns off: the script's
 - `build` only rebuilds the data, for running a script by hand
   (`HOME=<printed path> <script>`).
 
-`start` and `build` refuse while the sandbox runs (or a process it started does), since a rebuild replaces its data:
+`start` and `build` refuse while the sandbox runs (or a process of its plugins does:
+Claude, its hooks, logbook's writer), since a rebuild replaces its data:
 offer to attach, or to `stop` then `start`; never decide it for the user.

@@ -24,7 +24,8 @@ SKILL_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
 REPO_DIR=$(git -C "$SKILL_DIR" rev-parse --show-toplevel)
 readonly SKILL_DIR REPO_DIR
 readonly SANDBOX_HOME="$HOME/tmp/mneme-sandbox/home"
-# Marks a sandbox HOME: the only folder build deletes, and where the script refuses to run.
+# Marks a sandbox HOME: the only folder build deletes, and where the script refuses to
+# run. It holds the plugins folder its Claude loads, which may be another checkout's.
 readonly SANDBOX_MARKER=.mneme-sandbox
 # Paths under HOME always copied, not linked: the data mneme's plugins write, besides
 # the notebook stores (copied_paths). A nested one's parent becomes a folder linking
@@ -129,14 +130,17 @@ has_session() {
 }
 
 # Prints the PIDs of the sandbox's processes, one per line: started with its HOME and
-# running this tree's plugins (Claude, by --plugin-dir; its hooks; logbook's writer
-# they detach). Not the daemons a session may leave (an ssh master, gpg-agent).
+# running the plugins it loads (Claude, by --plugin-dir; its hooks; logbook's writer
+# they detach). Not the daemons a session may leave (an ssh master, gpg-agent), nor
+# the commands Claude ran: they end with it.
 sandbox_processes() {
-  local pid
+  local pid plugins
+  plugins=$(cat "$SANDBOX_HOME/$SANDBOX_MARKER" 2>/dev/null) || true
+  [[ -n $plugins ]] || return 0  # no sandbox
   # Other users' files are unreadable: grep fails on them, matches or not.
   { grep -lzxF "HOME=$SANDBOX_HOME" /proc/[0-9]*/environ 2>/dev/null || true; } |
     cut -d/ -f3 | while read -r pid; do
-      if grep -qzF -- "$REPO_DIR/plugins" "/proc/$pid/cmdline" 2>/dev/null; then
+      if grep -qzF -- "$plugins" "/proc/$pid/cmdline" 2>/dev/null; then
         echo "$pid"
       fi
     done
@@ -157,7 +161,7 @@ command_build() {
     rm -rf -- "$SANDBOX_HOME"  # rm does not follow the links into the real HOME
   fi
   mkdir -p "$SANDBOX_HOME"
-  touch "$SANDBOX_HOME/$SANDBOX_MARKER"
+  echo "$REPO_DIR/plugins" >"$SANDBOX_HOME/$SANDBOX_MARKER"
   mapfile -t COPIED_PATHS < <(copied_paths)
   mirror ""
   if [[ -d $SANDBOX_HOME/${LAST_SWEEP_PATH%/*} ]]; then
