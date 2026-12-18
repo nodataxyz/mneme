@@ -331,7 +331,9 @@ waits on the user with them. On the machine, two short screens:
 machine). One script, `skills/debrief/scripts/collect.py`, prints each screen
 rendered: sorted, grouped (a repository's Dependabot pull requests as one item,
 `folio check`'s findings as one line, kinds separated), capped, dated; the skill only
-shortens its items and recaps. The detail is a compact dump the skill turns into the report.
+shortens its items and recaps. The detail is a compact dump the skill turns into the
+report; it is grouped too (Dependabot's pull requests, Health's problems only, with
+`folio check`'s fixes), so its rules live in the script, not the skill.
 
 ```
 skills/debrief/

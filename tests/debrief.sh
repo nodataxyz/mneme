@@ -154,12 +154,24 @@ check "at risk: health's problems, a sentence each, where to look left to the de
   contains "- backup: last success 3 d ago."
 check "at risk: folio check's findings in one line, by kind" \
   contains "- notebooks (\`folio check\`): stray folder (nodataxyz/binary, nodataxyz/unmanaged); orphan (nodataxyz/broken, nodataxyz/goals, nodataxyz/project); not a git repository (nodataxyz's store)."
+# shellcheck disable=SC2016 # Python code: its backquotes are text
 check "at risk: a failed unit named ok… is a problem" python3 -I -c '
 import sys
 sys.path.insert(0, sys.argv[1])
 from health import health_problems
 findings = [("user services", "okta.service failed"), ("backup", "ok, last success 0 d ago")]
 assert health_problems(findings) == ["- user services: okta.service failed."]
+from health import detail_problems
+assert detail_problems([("backup", "ok, last success 0 d ago")]) == ["- All healthy."]
+from pathlib import Path
+store = Path.home() / "notes"
+syncs = [("notebooks", f"{store}/o/notebooks: last sync failed at 2026-01-01 10:00:00: rejected, newer"),
+         ("notebooks", f"{store}/p/notebooks: last sync failed at 2026-01-01 11:00:00: rejected")]
+assert health_problems(syncs) == ["- notebooks (`folio check`): last sync failed (o\x27s store, p\x27s store)."]
+assert detail_problems(syncs)[1:] == [
+    "  - o\x27s store: last sync failed at 2026-01-01 10:00:00: rejected, newer",
+    "  - p\x27s store: last sync failed at 2026-01-01 11:00:00: rejected"]
+assert health_problems([("backup", "ok, last success 0 d ago")]) == []
 from health import name_folio_path
 from pathlib import Path
 home = str(Path.home())
@@ -208,6 +220,11 @@ pull_requests_only = Waiting(pull_requests=pull_requests)
 assert render_waits_on_you(pull_requests_only, [])[1:] == [
     "No question or action: pull requests only.", "… and 3 more: `/triage`"]
 assert render_waits_on_you(Waiting(), [])[1:] == ["Nothing waits on you."]
+from waiting import collect_waiting
+detail = collect_waiting(waiting)  # the detail: every item, Dependabot folded too
+assert detail[1:5] == ["## Review requested", "- o/a#1 Fix · by me · u1",
+    "- o/b: 2 Dependabot pull requests (#2, #4) · by dependabot[bot] · https://github.com/o/b/pulls/app%2Fdependabot",
+    "- o/c#3 Doc · by me · u3"], detail
 assert render_needs_you(Waiting(), [])[1:] == ["Nothing waits on you."]
 ' "$(dirname "$COLLECT")"
 
@@ -247,12 +264,16 @@ check "approved group" contains "## Approved, waiting for your merge"
 check "go repository group" contains "## nodataxyz/mneme, waiting for your go"
 check "signed in: every pull request group read" pull_requests_read
 
-# Health
-check "stale backup" contains "- backup: last success 3 d ago, see ~/.cache/logbook/log/run.log"
-for name in notebooks folio-sync "user services"; do
-  check "$name checked and read" grep -q "^- $name: " <<<"$output"
-  check "$name neither not set up nor not read" lacks "- $name: not "
-done
+# Health: its problems only, where to look kept.
+health=$(sed -n '/^# Health/,$p' <<<"$output")
+check "stale backup" contains "- backup: last success 3 d ago, see ~/.cache/logbook/log/run.log."
+check "folio check's findings in one line, by kind, every notebook named" contains \
+  "- notebooks (\`folio check\`): stray folder (nodataxyz/binary, nodataxyz/unmanaged); orphan (nodataxyz/broken, nodataxyz/goals, nodataxyz/project); not a git repository (nodataxyz's store)."
+check "each finding in full under it, an orphan's fix included" \
+  grep -q "^  - nodataxyz/broken: orphan, .*: folio mv $HOME/GitHub/nodataxyz/broken <new folder>, or folio forget " <<<"$health"
+check "every check set up and read" \
+  test -z "$(grep -e '^- not set up:' -e '^- not read:' <<<"$health")"
+check "the checks found ok left out" test -z "$(grep -e '^- folio-sync: ok' -e '^- user services: ok' <<<"$health")"
 
 # One repository: a clone of nodataxyz/mneme (a go repository) named project, whose
 # notebook is the store's project/; another clone in the other layout, without a remote.
@@ -356,13 +377,13 @@ check "no owners: the section says so" \
   contains $'# Waiting on you\n- not set up: DEBRIEF_OWNERS is not set\n# Health'
 output=$(DEBRIEF_OWNERS='' LOGBOOK_BACKUP_DIR='' signed_out "$COLLECT" detail 2>&1) || true
 check "no backup setting: not set up" \
-  contains "- backup: not set up: no LOGBOOK_BACKUP_DIR, logbook's stores and auto memory exist only on this host"
+  contains "- not set up: backup (no LOGBOOK_BACKUP_DIR, logbook's stores and auto memory exist only on this host)."
 rm -r "$HOME/logbook/log"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
-check "logbook absent: not set up, not a failure" contains "- backup: not set up: no logbook log on this host"
+check "logbook absent: not set up, not a failure" contains "- not set up: backup (no logbook log on this host)."
 output=$(PATH=/usr/bin:/bin signed_out python3 "$COLLECT" detail 2>&1) && code=0 || code=$?
-check "folio absent: exit 0, not set up" test "$code" -eq 0 -a \
-  "$(grep -c '^- \(notebooks\|folio-sync\): not set up: folio is not installed' <<<"$output")" -eq 2
+check "folio absent: exit 0, not set up, in one line" test "$code" -eq 0 -a \
+  "$(grep -c '^- not set up: .*notebooks (folio is not installed); folio-sync (folio is not installed)' <<<"$output")" -eq 1
 
 exits "a bad period is a usage error" 64 "$COLLECT" machine bad-period
 
