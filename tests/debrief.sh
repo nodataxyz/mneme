@@ -134,9 +134,11 @@ from changes import CHANGES_SHOWN, LastLook, collect_changes
 merged = [f"- o/r{n}: #{n} merged" for n in range(CHANGES_SHOWN + 1)]
 failure = "- pull requests merged: not read: gh failed"
 now = datetime.now().astimezone()
-lines, _ = collect_changes([], LastLook(now), now, merged, failure)
+lines, _ = collect_changes([], LastLook(now), now, merged, [failure], False)
 assert lines[0] == failure and len(lines) == CHANGES_SHOWN + 1, lines
 assert lines[-1].startswith(f"… and {len(merged) - CHANGES_SHOWN + 1} more: "), lines
+projects = "- projects: not read: x"  # said, not "Nothing changed."
+assert collect_changes([], LastLook(now), now, [], [projects])[0] == [projects]
 ' "$(dirname "$COLLECT")"
 check "changed: the next look, per repository" python3 -I -c '
 import sys
@@ -658,6 +660,10 @@ assert not store["commit"], record
 assert datetime.fromisoformat(store["since"]) == datetime.fromisoformat(sys.argv[2]), record
 assert docs["commit"] and datetime.fromisoformat(docs["since"]) > datetime.fromisoformat(sys.argv[2]), record
 ' "$HOME/.cache/mneme/last-looked" "$look_time" "$store" "$docs_repo"
+look=$(cat "$HOME/.cache/mneme/last-looked")
+output=$(DEBRIEF_OWNERS='' quiet_gh "$COLLECT" 2>&1) || true
+check "changed: no owners, said, the look kept" test "$(cat "$HOME/.cache/mneme/last-looked")" = "$look" -a \
+  "$(sed -n '/^# Changed since/{n;p}' <<<"$output")" = "- not set up: DEBRIEF_OWNERS is not set"
 output=$(signed_out "$COLLECT" now 2>&1) && code=0 || code=$?
 check "now: exit 0, its sections" test "$code" -eq 0 -a \
   "$(sections)" = $'# Debrief\n# Focus\n# Others active this week'

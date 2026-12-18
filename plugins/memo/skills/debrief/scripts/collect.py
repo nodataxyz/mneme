@@ -771,14 +771,13 @@ def collect_overview(session_id: str | None) -> list[str]:
             lines += running.result()
         except Exception as error:  # noqa: BLE001 - any failure stays in its section
             lines += not_read("# Running", error)
-        is_projects_read = True  # else no repository is known: the look kept
+        # Said in Changed, the look then kept: no repository is known.
+        projects_failure = "" if owners else "- not set up: DEBRIEF_OWNERS is not set"
         try:
             report = projects.result()
         except Exception as error:  # noqa: BLE001
-            report = ProjectsReport(
-                [], [f"- projects: not read: {describe_failure(error)}"]
-            )
-            is_projects_read = False
+            projects_failure = f"- projects: not read: {describe_failure(error)}"
+            report = ProjectsReport([], [projects_failure])
         try:
             lines += render_waits_on_you(waiting.result(), report.order)
         except Exception as error:  # noqa: BLE001
@@ -796,8 +795,9 @@ def collect_overview(session_id: str | None) -> list[str]:
         in_order = sorted(report.projects, key=lambda p: rank.get(p.label, len(rank)))
         next_look: LastLook | None = None  # nothing read: the look kept as it was
         try:
+            failures = [f for f in (projects_failure, merged_failure) if f]
             changes, next_look = collect_changes(
-                in_order, look, now, merged_lines, merged_failure
+                in_order, look, now, merged_lines, failures, not merged_failure
             )
             lines += changes
         except Exception as error:  # noqa: BLE001
@@ -811,7 +811,7 @@ def collect_overview(session_id: str | None) -> list[str]:
             more = len(risks) - AT_RISK_SHOWN
             lines += ["# At risk", *risks[:AT_RISK_SHOWN]]
             lines += [f"… and {more} more"] if more > 0 else []
-    if next_look and is_projects_read:  # else a repository unknown would move on
+    if next_look and not projects_failure:  # else an unknown repository moves on
         try:
             record_last_look(next_look)
         except OSError as error:

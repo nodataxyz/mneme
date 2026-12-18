@@ -30,6 +30,7 @@ from pathlib import Path
 
 from health import describe_exit
 from projects import Project
+from repositories import shorten_home
 from waiting import (
     SEARCH_LIMIT,
     TODO_FILE,
@@ -52,8 +53,9 @@ TITLE_CHARS = 60
 class Cursor:
     """Where a notebook repository's tasks are read from: its latest commit when last
     read, and when; a repository git could not read yet: no commit, since the look it
-    was first missed. folio-sync merges, never rebases: a commit is gone only when the
-    user rewrote the history, and then its time is the fallback."""
+    was first missed. A commit is gone after a rebase (a clone holding its own
+    notebook) or a store's history rewritten by hand (folio-sync merges): its time is
+    then the fallback, by committer date, so a rebased commit's tasks may show twice."""
 
     commit: str
     since: datetime
@@ -104,6 +106,7 @@ def record_last_look(look: LastLook) -> None:
     """Keep the look; raise OSError when it cannot be written."""
     path = Path.home() / LAST_LOOK
     path.parent.mkdir(parents=True, exist_ok=True)
+    written = path.with_suffix(".tmp")  # renamed over it: never read half-written
     record = {
         "time": look.time.isoformat(),
         "cursors": {
@@ -111,7 +114,8 @@ def record_last_look(look: LastLook) -> None:
             for repository, cursor in look.cursors.items()
         },
     }
-    path.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
+    written.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
+    written.replace(path)
 
 
 def next_look(
@@ -271,13 +275,6 @@ def read_head(repository: Path) -> str | GitError:
         return error
 
 
-def name_repository(repository: Path) -> str:
-    """The repository's path, from ~ when under home."""
-    if repository.is_relative_to(Path.home()):
-        return f"~/{repository.relative_to(Path.home())}"
-    return str(repository)
-
-
 def read_tasks_done(project: Project, look: LastLook, head: str) -> list[str] | str:
     """The project's tasks done since the look, or the line saying git could not read
     them."""
@@ -292,11 +289,12 @@ def collect_changes(
     look: LastLook,
     now: datetime,
     merged: list[str],
-    merged_failure: str = "",
+    failures: list[str] | None = None,
+    is_merged_read: bool = True,
 ) -> tuple[list[str], LastLook]:
     """The section's lines after its heading (what could not be read first, so the cut
-    never hides it: what git could not, and merged_failure, the merged pull requests'
-    search failing; then the tasks done, per goal if any, projects in the given order; then
+    never hides it: what git could not, then the caller's failures, such as the merged
+    pull requests' search; then the tasks done, per goal if any, projects in the given order; then
     the merged pull requests' lines, read apart; the first CHANGES_SHOWN, the others
     named on one more), and the next look (next_look)."""
     repositories = list(dict.fromkeys(p.home.parent for p in projects))  # one per store
@@ -310,7 +308,7 @@ def collect_changes(
             readable,
         )
         not_read = [
-            f"- {name_repository(repository)}: not read: {error}"
+            f"- {shorten_home(str(repository))}: not read: {error}"
             for repository, error in errors.items()
         ]
         failed = {str(repository) for repository in errors}
@@ -321,8 +319,7 @@ def collect_changes(
                 failed.add(str(project.home.parent))
             else:
                 done += result
-    failures = [*not_read, *([merged_failure] if merged_failure else [])]
-    lines = [*failures, *done, *merged]
+    lines = [*not_read, *(failures or []), *done, *merged]
     read_heads = {  # one with no commit yet keeps none: read from the look's time
         str(repository): head
         for repository, head in heads.items()
@@ -332,5 +329,5 @@ def collect_changes(
     if rest:  # named, since the next look starts after them
         names = dict.fromkeys(line[2:].split(":")[0] for line in rest)
         lines = [*lines[:CHANGES_SHOWN], f"… and {len(rest)} more: {', '.join(names)}"]
-    look = next_look(look, now, read_heads, failed, not merged_failure)
+    look = next_look(look, now, read_heads, failed, is_merged_read)
     return lines or ["Nothing changed."], look
