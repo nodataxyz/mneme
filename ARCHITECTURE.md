@@ -4,7 +4,7 @@ mneme is the information system of a Claude Code agent (dixie): what happened,
 what is authored, and one report over all of it. It ships as a Claude Code
 marketplace with two plugins: `logbook` (the record, derived from transcripts) and
 `memo` (the work: what is authored, and the report over it). Their history:
-Migration.
+Earlier layouts.
 
 Status: everything is built. See `README.md`.
 
@@ -15,7 +15,7 @@ Claude transcripts   raw, append-only, the source until deleted (Retention)
   └─► log            episodic: what happened, per session          (derived)
 
 notes                fleeting: what is being worked out → docs      (authored, memo)
-TODO.md              a project's goals and their tasks              (authored, memo)
+TODO.md              a project's tasks, in goals when wanted        (authored, memo)
 focus list           the user's order of projects, across owners    (authored, memo)
 
 debrief              reads transcripts, TODO.md and the focus list, and git,
@@ -50,7 +50,7 @@ retro                reads transcripts (scripts: redacted friction records, cost
 | `memo` | the work: authored, and the report over it | todo, note, debrief, triage; hook | folio notebooks, synced; when the user last looked | every user who keeps notebooks; `debrief` and `triage` assume the agent's host |
 
 `logbook` (a dated record kept as things happen) holds what is derived, on the
-host that derived it; it was `memex` until 2026-12-17 (see Migration). `memo`
+host that derived it. `memo`
 (Latin *memorandum*, "to be remembered") holds what is written by the user or
 Claude, the only data that follows the user from host to host. Each plugin works
 alone: a user with notebooks and no logbook enables `memo` only.
@@ -60,7 +60,7 @@ alone: a user with notebooks and no logbook enables `memo` only.
 | Skill | Answers | Writes | Reads | Invoked |
 |---|---|---|---|---|
 | `log` | what happened | `~/logbook/log` (automatic) | transcripts | `/log <question>`; hooks |
-| `todo` | a project's goals and what is left to do for each; the user's focus | `TODO.md` in the folder's notebook; the focus list (`~/.config/mneme/focus`) | them | `/todo`; when work leaves something open |
+| `todo` | what is left to do in a project, in goals when wanted; the user's focus | `TODO.md` in the folder's notebook; the focus list (`~/.config/mneme/focus`) | them | `/todo`; when work leaves something open |
 | `note` | what is being worked out | notes in the folder's notebook | them | user only: `/note` |
 | `debrief` | where things stand, what now | when the user last looked | transcripts, `TODO.md` and its history, the focus list, the stores' health, git, GitHub, live sessions | `/debrief [machine\|now\|<repository>] [period] [detail]` |
 | `triage` | what the user decides on what waits | answers on `TODO.md` lines, through `todo` | what waits on the user, as debrief orders it | `/triage [item]` |
@@ -181,7 +181,7 @@ skills/log/
 
 ## memo
 
-The work: what is authored by the user or Claude, goals and tasks (`todo`) and
+The work: what is authored by the user or Claude, tasks, in goals when wanted (`todo`), and
 notes (`note`), and the report over it (`debrief`, `triage`; see debrief).
 
 ### Notebooks
@@ -239,9 +239,10 @@ history keeps it. A local `notes/` has neither sync nor history.
 
 ### todo
 
-A project's work per notebook in `<notebook>/TODO.md`, grouped into **goals**: a
+A project's work per notebook in `<notebook>/TODO.md`: a list of tasks, and, only
+when the user asks, **goals** below them: a
 functionality for the project's user, made of tasks, several open at once in no
-order; `Upkeep` last for the rest; `?` and `!` mark what waits on the user. The
+order. Goals are never required; `?` and `!` mark what waits on the user. The
 syntax: `todo`'s `SKILL.md`. Done tasks are deleted; the store's history records
 them.
 
@@ -250,10 +251,11 @@ them.
   `PostToolUse` hook runs the check after every edit of a managed `TODO.md`.
 - Long item detail goes in a detail file under `<notebook>/todo/`, linked from
   the item, and deleted with it.
-- **Goals are proposed, not asked for**: `todo goals` reads the project's `TODO.md`
-  and notes and proposes, in one go, how its tasks group into goals; the user
-  corrects it, then it is written. "What's next" is answered only when asked: one
-  line per goal, then the next task of the goal the user picks.
+- **Goals are proposed, not asked for, and only when wanted**: on the user's word,
+  `todo goals` reads the project's `TODO.md` and notes and proposes, in one go, how
+  its tasks group into goals; the user corrects it, then it is written. "What's
+  next" is answered only when asked: the first tasks of no goal, then one line per
+  goal, if any, and the next task of what the user picks.
 - **Answers**: the user answers a question or action on its line (` → yes` after its
   final punctuation or due date, on its last line). Answered, it waits for Claude:
   `check` lists it, debrief no longer shows it, and the session that acts on it
@@ -265,7 +267,7 @@ them.
   own), never listed by hand. The user's order is the focus list, the machine's across
   owners: `~/.config/mneme/focus`, one `<owner>/<name>` per line, local and unsynced,
   also owned by `todo` (`focus`; format in its `SKILL.md`). No dates and no states:
-  deadlines are on goals, and a paused or finished project is left out of it.
+  deadlines are on tasks and goals, and a paused or finished project is left out of it.
 - When adding an item, the user may name an existing note to link. todo never
   creates or deletes a note.
 
@@ -322,7 +324,7 @@ waits on the user with them. On the machine, two short screens:
 - **the overview** (`/debrief`, "Where am I?"): Running, Waits on you, Changed since
   you last looked, and At risk only when something is wrong; each block five lines
   at most, the rest counted;
-- **what now** (`/debrief now`): the focus list's projects with their goals, then
+- **what now** (`/debrief now`): the focus list's projects with their tasks and goals, then
   the projects active this week not in it.
 
 `detail`, or one repository, gives Done, Running, Waiting on you (and Health on the
@@ -348,13 +350,13 @@ skills/triage/
 | Section | What | Sources |
 |---|---|---|
 | Running | live sessions; on the overview, those waiting on the user first (on a prompt, then done with their turn), the busy last, five at most | `claude agents --json`, the process tree, transcripts |
-| Waits on you | the overview's: the questions and actions that block a goal (`?`, `!` under a goal's heading), in the focus list's order, then the others', questions first; five at most, the rest (pull requests, upkeep and former-format items) counted for `/triage`, which takes them all in this order | Waiting on you's |
-| Changed since you last looked | since the last look (a day the first time), recorded only when Changed was read in full (a notebook git cannot read, or the pull requests, not read: not recorded), with each notebook repository's latest commit: per goal, the tasks open at that commit and open nowhere at the latest one (ticked or deleted; a task moved to another goal still open; a commit pulled after the look still counted, whatever its date), a goal whose name is gone said closed; then the pull requests merged in the owners' repositories; five lines, the others named on one more | each project's `TODO.md` in its repository's history (the store's, or the clone's), `gh search prs` |
+| Waits on you | the overview's: the questions and actions (`?`, `!`): questions first, then actions; each in the focus list's order, then the other projects'; within a project, its goal's items first; five at most, the rest (pull requests included) counted for `/triage`, which takes them all in this order | Waiting on you's |
+| Changed since you last looked | since the last look (a day the first time), recorded only when Changed was read in full (a notebook git cannot read, or the pull requests, not read: not recorded), with each notebook repository's latest commit: the tasks, per goal if any, open at that commit and open nowhere at the latest one (ticked or deleted; a task moved to another goal still open; a commit pulled after the look still counted, whatever its date), a goal whose name is gone said closed; then the pull requests merged in the owners' repositories; five lines, the others named on one more | each project's `TODO.md` in its repository's history (the store's, or the clone's), `gh search prs` |
 | At risk | only what is wrong, of the shown projects (in focus, or active this week): past-due goals and items, a workflow's failed latest run on the default branch; Health's problems; each line `<project › goal, or what>: <one sentence>`, as Changed's, no paths (the detail keeps them); five lines, the rest counted | the projects, `gh run list`, Health's |
-| What now | the focus list's projects, in its order, one line each with its goals (open tasks, those on the user, due dates), or saying it has none or that its `TODO.md` is in the former format; its lines naming no project; then on one line the projects not in it worked on in 7 days (activity in calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its notebook and no other project's), latest first | the notebook stores, the clones' own notebooks, the focus list, `TODO.md`, git (branches; bots and the stash left out; the stores' history), transcripts |
+| What now | the focus list's projects, in its order, one line each with its open tasks of no goal, then its goals (open tasks, those on the user, due dates), or why its `TODO.md` cannot be shown (none, not managed, not read, the former format) or that nothing is open; its lines naming no project; then on one line the projects not in it worked on in 7 days (activity in calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its notebook and no other project's), latest first | the notebook stores, the clones' own notebooks, the focus list, `TODO.md`, git (branches; bots and the stash left out; the stores' history), transcripts |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
 | Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the questions and actions (`?`, `!`) of the owners' `TODO.md` files, answered ones left out | `gh search prs`, the notebook stores |
-| Health | the log still in memex's folder (then the backup check is left out while the log is missing), backup age, `folio check`, `folio-sync`, failed user units | logbook's state, folio, `systemctl --user` |
+| Health | backup age, `folio check`, `folio-sync`, failed user units | logbook's state, folio, `systemctl --user` |
 
 - **Two scopes: the machine or one repository.** A repository is named
   (`<name>`, `<owner>/<name>` or a path, looked up in both home layouts) or is
@@ -445,7 +447,9 @@ backs up the stores, encrypted, after logging what was missed.
   host's grew the backup by 98 MB in 15 days. folio's stores are not in it: their
   remotes are their backup, and `memo` works without `logbook`.
 - **How**: `log/scripts/backup.sh` packs, in full, the files changed since the
-  last success (by ctime), compresses them with `zstd` and encrypts them with
+  last success (by ctime: moving a folder keeps its files' ctime, so a move of
+  logbook's data touches them, `chmod`, for the next backup to pack them under
+  their new paths), compresses them with `zstd` and encrypts them with
   `age`, on the host. The archive is committed to a git clone as `<host>/<UTC time>.tar.zst.age`
   and pushed. Outside the host only dates and sizes are visible: paths, which name
   clients, are inside the encryption.
@@ -474,71 +478,32 @@ backs up the stores, encrypted, after logging what was missed.
   done
   ```
 
-  Each layout's archives restore to its own paths (see Migration): `log/` and
-  `knowledge/` at the home's root, then `memex/` (first the knowledge store itself,
-  then `memex/{log,knowledge,retro}`), then `logbook/{log,retro}` from 2026-12-17.
-  The first backup after each move packs every moved file again, so the newest
-  layout's folders are complete: keep them and delete the older ones (`~/log`,
-  `~/knowledge`, `~/memex`, but `~/memex/knowledge` only once its entries are
-  sorted). Archives from before 2026-12-14 also hold transcripts, restored into
-  `~/.claude/projects`.
+  Each layout's archives restore to its own paths (Earlier layouts). The first
+  backup after each move packs every moved file again, so the newest layout's
+  folders are complete: keep them and delete the older ones. Archives from before
+  2026-12-14 also hold transcripts, restored into `~/.claude/projects`.
 
-## Migration
+## Earlier layouts
 
-From the previous layout, once per host, with the scripts in `migrate/`.
+Every host is migrated (2026-12-17). What an old archive, host or setting may still
+name, newest first, with the script that moved it (in the history: run it from a
+worktree of the commit given):
 
-- `logbook-dir.sh`, memex renamed `logbook` and its knowledge store retired
-  (2026-12-17): `~/memex/{log,retro}` → `~/logbook/{log,retro}`, `~/.cache/memex` →
-  `~/.cache/logbook`, the files' ctime touched so the next backup packs them under
-  their new paths. Nothing writes or reads `~/memex/knowledge` any more: it stays
-  in `~/memex`, no longer backed up (the archives keep it as it was), until its
-  entries are sorted into the owners' notes, then is deleted. A host still on a
-  layout older than `~/memex` runs `memex-dir.sh` from the history first. Order, once the release is on main (the script checks
-  that main holds logbook): stop every session, migrate, swap `memex@mneme` for
-  `logbook@mneme` and `MEMEX_BACKUP_*` for `LOGBOOK_BACKUP_*` in the settings,
-  update the plugins, restart every Claude process. logbook refuses to write while
-  `~/memex/log` exists, and `/debrief`'s Health says so; should an
-  old memex write it after the move, restart what still runs it, then move it to
-  `~/tmp` (the log rebuilds it from the transcripts).
-- `memex-dir.sh` (removed, in the history before 2026-12-17): `~/log` →
-  `~/memex/log`, `~/knowledge` → `~/memex/knowledge`, so memex's stores share one
-  folder with `retro`'s reports (`~/memex/retro`). A rename leaves the files'
-  ctime as it was, so it touches their ctime (`chmod`) and the next backup packs
-  them again under their new paths. Order, once the
-  release is on main (the script checks main and refuses before): stop the
-  sessions, migrate, update the plugin, restart every Claude process, Remote
-  Control servers included (a server hands the plugins it started with to each
-  session it starts, so one left running writes `~/log` again); memex refuses to
-  write while a store is in an older layout. Should an old plugin write `~/log` or
-  `~/knowledge` after a move, every hook refuses, and `/debrief`'s Health says so:
-  restart what still runs the old plugin, then move them to `~/tmp`; the log
-  rebuilds what they held from the transcripts (it resumes each session after the
-  last line `~/memex/log` holds).
-- `memex.sh` (removed; run it from a worktree of its last revision, since it finds
-  the store's rules beside it: `git worktree add <dir> cc75fba^`, then
-  `bash <dir>/migrate/memex.sh`): `~/memex` → `~/knowledge`;
-  `~/.cache/recall/` → `~/.cache/memex/`, with the `memex-filed` and
-  `memex-dreamed` markers renamed `knowledge-*`; the store's rules refreshed and
-  committed. Then `RECALL_BACKUP_*` → `MEMEX_BACKUP_*` in Claude Code's `env`
-  settings, and `recall@mneme` replaced by `memex@mneme`.
-- `debrief@mneme` merged into `memo@mneme` (2026-12-17): drop it from the settings
-  before the marketplace update brings memo's copies (same names: the skills would
-  collide). `/debrief`, `/triage` and the `DEBRIEF_*` variables are unchanged; the
-  qualified names become `memo:debrief` and `memo:triage`, so a permission rule or
-  a scheduled prompt naming `debrief:*` changes with them.
-- `memo` and `debrief` went to toolshed on 2026-11-18 and 2026-11-19 (b5ff854,
-  3d7dd9f), when memo ran on every host, and came back on 2026-12-12 (from toolshed
-  a401292), with dixie on one host: one information system in one marketplace.
-  Same data, same formats. Per user, in one change of their settings:
-  `memo@toolshed` and, where used, `debrief@toolshed` → `memo@mneme`, with the
-  `DEBRIEF_*` variables (Waiting on you). Never both
-  copies of a plugin at once: same names, so the skills collide and memo's hook
-  runs twice. toolshed drops its copies once every user has switched.
-- `/waiting` is now the Waiting on you section of `/debrief`. The alerts of
-  mneme's first debrief (stale backup, failed knowledge writes, waiting
-  proposals) are back as its Health section; `~/.cache/debrief/` from that one
-  can go.
-- The move of `TODO.md` and notes out of clones into `~/memo`, then into folio
-  notebooks there, is in git history (`migrate/memo.sh`, `migrate/folio.sh`).
-  The move from `~/memo` to the owners' stores is in folio's git history
-  (`migrate/stores.sh`, `migration.md`).
+- **logbook** was `memex` until 2026-12-17: its data `~/memex/{log,retro}` and
+  `~/.cache/memex`, its settings `MEMEX_BACKUP_*`, and a knowledge store,
+  `~/memex/knowledge`, since retired. `migrate/logbook-dir.sh` at a59e0ae, with every
+  Claude process stopped and before enabling `logbook@mneme`; it prints the next steps.
+- **Before 2026-12-13** the stores were `~/log` and `~/knowledge`
+  (`migrate/memex-dir.sh` at f349aed^), and before that memex was `recall`, with
+  `~/memex` as its knowledge store and `RECALL_BACKUP_*` (`migrate/memex.sh` at
+  cc75fba^).
+- **memo** holds debrief since 2026-12-17: `debrief@mneme` is gone, and a permission
+  rule or a scheduled prompt naming `debrief:*` becomes `memo:*`. Both were in toolshed
+  from 2026-11-18 to 2026-12-12 (`memo@toolshed`, `debrief@toolshed`). Two copies of a
+  plugin at once collide: same skill names, and memo's hooks run twice.
+- **`TODO.md` and notes** moved out of the clones into `~/memo`, then into folio's
+  notebooks (`migrate/memo.sh` at 16a06af^, `migrate/folio.sh` at 133a257^;
+  `migrate/stores.sh` in folio's history).
+
+A plugin change takes effect only once every Claude process restarts, Remote Control
+servers included: a server hands the plugins it started with to each session.

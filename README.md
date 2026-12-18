@@ -1,7 +1,7 @@
 # mneme
 
 A Claude Code marketplace for an agent's information system: what happened (log),
-what is authored (goals, tasks and notes), and one report over all of it (debrief).
+what is authored (tasks, in goals when wanted, and notes), and one report over all of it (debrief).
 
 Design: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
@@ -10,8 +10,8 @@ Design: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 | Plugin | Skills | Use |
 |---|---|---|
 | `logbook` | `log`, `retro` | The record that writes itself: a session log from transcripts, searched with `/log`, and an encrypted backup; `/retro`, a weekly report on what slowed sessions down and what the week cost at API prices |
-| `memo` | `todo`, `note` | Each project's goals and their tasks in a managed `TODO.md` (a heading per goal, `?` questions and `!` actions for the user, optional `due` dates; `/todo goals` proposes the grouping) and the machine's focus list (your order of projects, across owners, `~/.config/mneme/focus`), checked after every edit by a hook; working notes, written only on request, until turned into docs |
-| | `debrief`, `triage` | `/debrief [machine\|now\|<repository>] [period] [detail]`: one read-only report. On the machine, the overview: Running, Waits on you (what blocks a goal), Changed since you last looked, and At risk when something is wrong; `/debrief now`: the focus list's projects with their goals, then the others active this week. With `detail`, a period or a repository: Done, Running, Waiting on you. `/triage`: what waits on you, one item at a time, answers recorded with `/todo`. |
+| `memo` | `todo`, `note` | Each project's tasks in a managed `TODO.md` (`?` questions and `!` actions for the user, optional `due` dates; goals, a heading each, only when you want them: `/todo goals` proposes the grouping) and the machine's focus list (your order of projects, across owners, `~/.config/mneme/focus`), checked after every edit by a hook; working notes, written only on request, until turned into docs |
+| | `debrief`, `triage` | `/debrief [machine\|now\|<repository>] [period] [detail]`: one read-only report. On the machine, the overview: Running, Waits on you (the questions and actions in the notebooks), Changed since you last looked, and At risk when something is wrong; `/debrief now`: the focus list's projects with their tasks and goals, then the others active this week. With `detail`, a period or a repository: Done, Running, Waiting on you. `/triage`: what waits on you, one item at a time, answers recorded with `/todo`. |
 
 Each works alone; enable the ones you want.
 
@@ -20,7 +20,7 @@ Each works alone; enable the ones you want.
 ```
 claude plugin marketplace add nodataxyz/mneme
 claude plugin install logbook@mneme   # the record: log, retro, backup
-claude plugin install memo@mneme      # the work: goals, tasks, notes, the report
+claude plugin install memo@mneme      # the work: tasks, notes, the report
 ```
 
 Or in `~/.claude/settings.json`: the marketplace under `extraKnownMarketplaces`
@@ -72,15 +72,9 @@ and `tests/sandbox.sh` (also run by `pre-commit`).
 
 ## Migrate
 
-Once per host, from the clone (details: `ARCHITECTURE.md` › Migration):
-
-- `memo@toolshed` and `debrief@toolshed` moved here: swap them for `memo@mneme` in
-  one settings change, with the `DEBRIEF_*` variables.
-  `/waiting` is now `/debrief`'s Waiting on you.
-- `debrief@mneme` is now part of `memo@mneme`: drop it from the settings before
-  updating the marketplace (its skills become `memo:debrief`, `memo:triage`).
-- `memex@mneme` is now `logbook@mneme`, and its knowledge store is retired: run
-  `migrate/logbook-dir.sh` once the release is on main; it says what to do next.
+From `memo@toolshed` and `debrief@toolshed`: replace both with `memo@mneme` in one
+settings change (never both copies at once), keeping the `DEBRIEF_*` variables. Older
+names and layouts: `ARCHITECTURE.md` › Earlier layouts.
 
 ## Develop
 

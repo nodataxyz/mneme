@@ -27,15 +27,13 @@ readonly SANDBOX_HOME="$HOME/tmp/mneme-sandbox/home"
 readonly SANDBOX_MARKER=.mneme-sandbox
 # Paths under HOME always copied, not linked: the data mneme's plugins write, besides
 # the notebook stores (copied_paths). A nested one's parent becomes a folder linking
-# its other entries. memex's are a host's not migrated yet (migrate/logbook-dir.sh,
-# which can then be tried on the copies; removed with it).
-readonly DATA_PATHS=(notes logbook .cache/logbook memex .cache/memex .cache/mneme .config/mneme)
+# its other entries.
+readonly DATA_PATHS=(notes logbook .cache/logbook .cache/mneme .config/mneme)
 # A notebook store beside the clones, in folio's layout by host: <host>/<owner>/notebooks.
 readonly STORE_MARKERS_GLOB='*/*/notebooks/.folio'
 # Touched in the copy: logbook's daily sweep then waits a day, instead of re-logging
-# the real transcripts into the copy, and paying for it, at the first start; memex's
-# too, which a migration in the sandbox moves to logbook's.
-readonly LAST_SWEEP_PATHS=(.cache/logbook/log/last-sweep .cache/memex/log/last-sweep)
+# the real transcripts into the copy, and paying for it, at the first start.
+readonly LAST_SWEEP_PATH=.cache/logbook/log/last-sweep
 # Left out of the sandbox HOME: ~/tmp holds the sandbox itself.
 readonly LEFT_OUT_PATH=tmp
 # Push URL given to every remote of the copies: no git helper reads it, so a push fails.
@@ -140,12 +138,9 @@ command_build() {
   touch "$SANDBOX_HOME/$SANDBOX_MARKER"
   mapfile -t COPIED_PATHS < <(copied_paths)
   mirror ""
-  local last_sweep
-  for last_sweep in "${LAST_SWEEP_PATHS[@]}"; do
-    if [[ -d $SANDBOX_HOME/${last_sweep%/*} ]]; then
-      touch "$SANDBOX_HOME/$last_sweep"
-    fi
-  done
+  if [[ -d $SANDBOX_HOME/${LAST_SWEEP_PATH%/*} ]]; then
+    touch "$SANDBOX_HOME/$LAST_SWEEP_PATH"
+  fi
   echo "$SANDBOX_HOME"
 }
 
