@@ -121,7 +121,8 @@ acme/website
   marker and the title, no task and no goal.
 - **Goals** (only when the user asks; never suggested): group the project's tasks into
   goals, in one proposal, no questionnaire:
-  1. Read the managed `TODO.md` (an unmanaged one: `convert` first) and, briefly, the project's notes and `README.md`.
+  1. Read the managed `TODO.md` (an unmanaged one: `convert` first) and, briefly, the
+     project's notes and `README.md`.
   2. Propose the goals, a few at most: each named by what its user gets, with the
      tasks it gathers (their wording kept), and the rest above them, serving no goal.
      Show the full resulting file.

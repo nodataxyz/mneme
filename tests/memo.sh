@@ -61,8 +61,8 @@ check "todo: future due not listed" lacks "Later work" "$output"
 check "todo: due inside the line is text" lacks "was late" "$output"
 check "todo: ticked item not past due" lacks "12: Done" "${output#*Past due:}"
 check "todo: a month counts from its first day" contains "15: A month counts" "$output"
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Ship due 2020-01-01 · [[ship]]' '## Later' \
-  '- [ ] A goal named as a former section.' >"$work/TODO.md"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Ship due 2020-01-01 · [[ship]]' \
+  '- [ ] A task.' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
 check "todo: a goal's date before its note link" contains $'Goals past due:\n  4: Ship' "$output"
 
@@ -142,7 +142,6 @@ run_todo check "$work/TODO.md"
 check "todo: impossible date is an error" contains "4: not a date: due 2026-02-30" "$output"
 check "todo: impossible month is an error" contains "5: not a date: due 2026-13" "$output"
 check "todo: impossible date exits 1" exits 1 "$status"
-
 
 rm "$work/TODO.md"
 run_todo init "$work/TODO.md"

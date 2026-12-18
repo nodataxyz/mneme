@@ -155,16 +155,14 @@ def list_tasks_done(project: Project, look: LastLook, head: str) -> list[str]:
     )
     if code == 0:  # unchanged
         return []
-    old_headings, old_items = parse_todo(read_at(repository, then, path))
+    _, old_items = parse_todo(read_at(repository, then, path))
     new_headings, new_items = parse_todo(read_at(repository, head, path))
-    goals = old_headings
     new_goals = {strip_goal_title(heading) for heading in new_headings}
     still_open = {strip_answer(item.title) for item in new_items}
     done: dict[str, list[str]] = {}  # by goal, "" for none
     for item in old_items:
         if strip_answer(item.title) not in still_open:
-            goal = item.section if item.section in goals else ""
-            done.setdefault(goal, []).append(item.title)
+            done.setdefault(item.section, []).append(item.title)
     lines = []
     for goal in sorted(done, key=lambda goal: not goal):  # the goals' first
         titles = done[goal]

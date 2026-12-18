@@ -566,7 +566,6 @@ check "now: exit 0, its sections" test "$code" -eq 0 -a \
 check "now: titled what now" contains "# Debrief, $(hostname), what now ($(date +%F) "
 check "now: the focus list's projects in its order, a line each: its tasks of no goal, then its goals" \
   contains $'# Focus\n- nodataxyz/project: 1 open, 1 on you · Due soon (3 open, 1 on you, due '"$soon"$' (3 d)) · Past due (done?, due 2020-01-01 ('
-check "now: a project's tasks, no goal" contains $'\n- nodataxyz/ancient: 1 open\n'
 check "now: a project in the other layout's store, without a TODO.md" contains $'\n- nodataxyz/onlythere · no TODO.md: `/todo init`\n'
 check "now: a project with no goal, its open tasks" contains $'\n- nodataxyz/docsrepo: 2 open, 1 on you\n'
 check "now: a TODO.md not read is not said empty" contains $'\n- nodataxyz/broken · TODO.md not read (Waits on you says why)\n'
