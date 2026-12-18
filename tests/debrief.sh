@@ -142,18 +142,21 @@ check "changed: the next look, per repository" python3 -I -c '
 import sys
 sys.path.insert(0, sys.argv[1])
 from datetime import datetime, timedelta
-from changes import LastLook, next_look
+from changes import Cursor, LastLook, next_look, parse_cursors
 now = datetime.now().astimezone()
-before = now - timedelta(days=1)
-look = LastLook(before, {"a": "a1", "b": "b1", "gone": "g1"})
-assert next_look(look, now, {"a": "a2"}, {"b"}, True) == LastLook(now, {"a": "a2", "b": "b1"})
-assert next_look(look, now, {"a": "a2"}, {"b"}, False) == LastLook(before, {"a": "a2", "b": "b1"})
-# Not read, no commit: pinned to the look it was read from, kept while it fails.
-pinned = next_look(look, now, {"a": "a2"}, {"c"}, True)
-assert pinned == LastLook(now, {"a": "a2"}, {"c": before}), pinned
-later = now + timedelta(days=1)
-assert next_look(pinned, later, {}, {"c"}, True).since == {"c": before}
-assert next_look(pinned, later, {"c": "c1"}, set(), True) == LastLook(later, {"c": "c1"})
+before, earlier = now - timedelta(days=1), now - timedelta(days=3)
+look = LastLook(before, {"a": Cursor("a1", earlier), "b": Cursor("b1", earlier)})
+# Read, moved on; not read, or not seen, where they were; the time once the pulls read.
+assert next_look(look, now, {"a": "a2"}, {"b"}, True) == LastLook(
+    now, {"a": Cursor("a2", now), "b": Cursor("b1", earlier)})
+assert next_look(look, now, {}, set(), False) == look, "nothing seen, the pulls not read"
+# Not read, never recorded: no commit, since the look it was missed at, kept so.
+pinned = next_look(look, now, {}, {"c"}, True)
+assert pinned.cursors["c"] == Cursor("", before), pinned
+assert next_look(pinned, now + timedelta(days=1), {}, {"c"}, True).cursors["c"] == Cursor("", before)
+# The former format: each commit since the look.
+former = {"time": before.isoformat(), "commits": {"a": "a1"}}
+assert parse_cursors(former) == {"a": Cursor("a1", before)}
 ' "$(dirname "$COLLECT")"
 check "overview: a look with pull requests not read keeps its time" \
   python3 -I -c '
@@ -164,8 +167,13 @@ age = datetime.now().astimezone() - datetime.fromisoformat(record["time"])
 assert age > timedelta(hours=23), record
 ' "$HOME/.cache/mneme/last-looked"
 quiet_gh "$COLLECT" >/dev/null 2>&1 || true  # GitHub read in full
-check "overview: a look read in full is recorded, with the notebooks' commits" \
-  grep -q '"commits"' "$HOME/.cache/mneme/last-looked"
+check "overview: a look read in full moves on to now" python3 -I -c '
+import json, sys
+from datetime import datetime, timedelta
+record = json.load(open(sys.argv[1]))
+age = datetime.now().astimezone() - datetime.fromisoformat(record["time"])
+assert age < timedelta(minutes=5), record
+' "$HOME/.cache/mneme/last-looked"
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "changed: since the last look" contains "# Changed since you last looked ($(date +%F) "
 output=$(signed_out "$COLLECT" needs-you 2>&1) && code=0 || code=$?
@@ -620,10 +628,10 @@ printf '{"time": "%s", "commits": {"%s": "%s"}}\n' "$(date -d '1 day ago' -Iseco
 output=$(quiet_gh "$COLLECT" 2>&1) || true
 check "changed: a recorded commit gone, read from before the look" \
   contains "- nodataxyz/project › Due soon: 1 done: A task for the goal."
-# git unable to read a notebook's history: said; that store keeps its look (no
-# commit: the look's time, as its own), the others and the pull requests move on.
+# git unable to read a notebook's history: said; that store keeps its cursor (none
+# recorded: no commit, since the look), the others and the pull requests move on.
 look_time=$(date -d '1 day ago' -Iseconds)
-printf '{"time": "%s", "commits": {}}\n' "$look_time" >"$HOME/.cache/mneme/last-looked"
+printf '{"time": "%s", "cursors": {}}\n' "$look_time" >"$HOME/.cache/mneme/last-looked"
 git -C "$docs_repo" commit -q --allow-empty -m notes  # a readable notebook repository
 chmod 000 "$store/.git/objects"
 output=$(quiet_gh "$COLLECT" 2>&1) || true
@@ -638,9 +646,10 @@ import json, sys
 from datetime import datetime
 record = json.load(open(sys.argv[1]))
 assert record["time"] != sys.argv[2], "the pull requests read: moved on"
-since = datetime.fromisoformat(record["since"][sys.argv[3]])
-assert since == datetime.fromisoformat(sys.argv[2]), record
-assert sys.argv[3] not in record["commits"] and sys.argv[4] in record["commits"], record
+store, docs = record["cursors"][sys.argv[3]], record["cursors"][sys.argv[4]]
+assert not store["commit"], record
+assert datetime.fromisoformat(store["since"]) == datetime.fromisoformat(sys.argv[2]), record
+assert docs["commit"] and datetime.fromisoformat(docs["since"]) > datetime.fromisoformat(sys.argv[2]), record
 ' "$HOME/.cache/mneme/last-looked" "$look_time" "$store" "$docs_repo"
 output=$(signed_out "$COLLECT" now 2>&1) && code=0 || code=$?
 check "now: exit 0, its sections" test "$code" -eq 0 -a \
