@@ -754,8 +754,8 @@ def collect_detail(
 
 def collect_overview(session_id: str | None) -> list[str]:
     """The machine's overview, rendered: Running, Waits on you, Changed since you last
-    looked, and At risk when something is wrong; then, when Changed was read in full,
-    now is the user's last look."""
+    looked, and At risk when something is wrong; then the next look recorded, as far
+    as Changed was read (changes.next_look), unless the projects were not."""
     now = datetime.now().astimezone()
     look = read_last_look(now)
     lines = [f"# Debrief, {socket.gethostname()}, now ({format_time(now)})"]
@@ -771,14 +771,13 @@ def collect_overview(session_id: str | None) -> list[str]:
             lines += running.result()
         except Exception as error:  # noqa: BLE001 - any failure stays in its section
             lines += not_read("# Running", error)
-        is_read_in_full = True  # else the next look reads again from the last
+        # Said in Changed, the look then kept: no repository is known.
+        projects_failure = "" if owners else "- not set up: DEBRIEF_OWNERS is not set"
         try:
             report = projects.result()
         except Exception as error:  # noqa: BLE001
-            report = ProjectsReport(
-                [], [f"- projects: not read: {describe_failure(error)}"]
-            )
-            is_read_in_full = False
+            projects_failure = f"- projects: not read: {describe_failure(error)}"
+            report = ProjectsReport([], [projects_failure])
         try:
             lines += render_waits_on_you(waiting.result(), report.order)
         except Exception as error:  # noqa: BLE001
@@ -792,20 +791,17 @@ def collect_overview(session_id: str | None) -> list[str]:
             merged_failure = (
                 f"- pull requests merged: not read: {describe_failure(error)}"
             )
-            is_read_in_full = False
         rank = {label: index for index, label in enumerate(report.order)}
         in_order = sorted(report.projects, key=lambda p: rank.get(p.label, len(rank)))
-        commits: dict[str, str] = {}
+        next_look: LastLook | None = None  # nothing read: the look kept as it was
         try:
-            changes, read_commits = collect_changes(
-                in_order, look, merged_lines, merged_failure
+            failures = [f for f in (projects_failure, merged_failure) if f]
+            changes, next_look = collect_changes(
+                in_order, look, now, merged_lines, failures, not merged_failure
             )
             lines += changes
-            is_read_in_full = is_read_in_full and read_commits is not None
-            commits = read_commits or {}
         except Exception as error:  # noqa: BLE001
             lines.append(f"- not read: {describe_failure(error)}")
-            is_read_in_full = False
         risks = report.risks
         try:
             risks += health_problems(health.result())
@@ -815,9 +811,9 @@ def collect_overview(session_id: str | None) -> list[str]:
             more = len(risks) - AT_RISK_SHOWN
             lines += ["# At risk", *risks[:AT_RISK_SHOWN]]
             lines += [f"… and {more} more"] if more > 0 else []
-    if is_read_in_full:
+    if next_look and not projects_failure:  # else an unknown repository moves on
         try:
-            record_last_look(LastLook(now, commits))
+            record_last_look(next_look)
         except OSError as error:
             lines.append(f"- last look not recorded: {describe_failure(error)}")
     return lines

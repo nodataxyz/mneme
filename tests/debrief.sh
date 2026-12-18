@@ -133,15 +133,56 @@ from datetime import datetime
 from changes import CHANGES_SHOWN, LastLook, collect_changes
 merged = [f"- o/r{n}: #{n} merged" for n in range(CHANGES_SHOWN + 1)]
 failure = "- pull requests merged: not read: gh failed"
-lines, _ = collect_changes([], LastLook(datetime.now()), merged, failure)
+now = datetime.now().astimezone()
+lines, _ = collect_changes([], LastLook(now), now, merged, [failure], False)
 assert lines[0] == failure and len(lines) == CHANGES_SHOWN + 1, lines
 assert lines[-1].startswith(f"… and {len(merged) - CHANGES_SHOWN + 1} more: "), lines
+projects = "- projects: not read: x"  # said, not "Nothing changed."
+assert collect_changes([], LastLook(now), now, [], [projects])[0] == [projects]
 ' "$(dirname "$COLLECT")"
-check "overview: a look with pull requests not read is not recorded" \
-  test ! -e "$HOME/.cache/mneme/last-looked"
+check "changed: the next look, per repository" python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from datetime import datetime, timedelta
+from changes import Cursor, LastLook, next_look, parse_cursors
+now = datetime.now().astimezone()
+before, earlier = now - timedelta(days=1), now - timedelta(days=3)
+from pathlib import Path
+a, b, gone = (str(Path.home() / name) for name in ("a", "b", "gone"))  # gone: no folder
+Path(a).mkdir(exist_ok=True)
+Path(b).mkdir(exist_ok=True)
+look = LastLook(before, {a: Cursor("a1", earlier), b: Cursor("b1", earlier), gone: Cursor("g1", earlier)})
+# Read, moved on; not read, or not seen, where they were; the time once the pulls read.
+assert next_look(look, now, {a: "a2"}, {b}, True) == LastLook(
+    now, {a: Cursor("a2", now), b: Cursor("b1", earlier)}), "a folder gone: dropped"
+kept = LastLook(before, {a: Cursor("a1", earlier), b: Cursor("b1", earlier)})
+assert next_look(kept, now, {}, set(), False) == kept, "nothing seen, the pulls not read"
+# Not read, never recorded: no commit, since the look it was missed at, kept so.
+c = str(Path.home() / "c")
+Path(c).mkdir(exist_ok=True)
+pinned = next_look(look, now, {}, {c}, True)
+assert pinned.cursors[c] == Cursor("", before), pinned
+assert next_look(pinned, now + timedelta(days=1), {}, {c}, True).cursors[c] == Cursor("", before)
+# The former format: each commit since the look.
+former = {"time": before.isoformat(), "commits": {"a": "a1"}}
+assert parse_cursors(former) == {"a": Cursor("a1", before)}
+' "$(dirname "$COLLECT")"
+check "overview: a look with pull requests not read keeps its time" \
+  python3 -I -c '
+import json, sys
+from datetime import datetime, timedelta
+record = json.load(open(sys.argv[1]))
+age = datetime.now().astimezone() - datetime.fromisoformat(record["time"])
+assert age > timedelta(hours=23), record
+' "$HOME/.cache/mneme/last-looked"
 quiet_gh "$COLLECT" >/dev/null 2>&1 || true  # GitHub read in full
-check "overview: a look read in full is recorded, with the notebooks' commits" \
-  grep -q '"commits"' "$HOME/.cache/mneme/last-looked"
+check "overview: a look read in full moves on to now" python3 -I -c '
+import json, sys
+from datetime import datetime, timedelta
+record = json.load(open(sys.argv[1]))
+age = datetime.now().astimezone() - datetime.fromisoformat(record["time"])
+assert age < timedelta(minutes=5), record
+' "$HOME/.cache/mneme/last-looked"
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "changed: since the last look" contains "# Changed since you last looked ($(date +%F) "
 output=$(signed_out "$COLLECT" needs-you 2>&1) && code=0 || code=$?
@@ -596,10 +637,11 @@ printf '{"time": "%s", "commits": {"%s": "%s"}}\n' "$(date -d '1 day ago' -Iseco
 output=$(quiet_gh "$COLLECT" 2>&1) || true
 check "changed: a recorded commit gone, read from before the look" \
   contains "- nodataxyz/project › Due soon: 1 done: A task for the goal."
-# git unable to read a notebook's history: said, and the look not recorded.
-printf '{"time": "%s", "commits": {}}\n' "$(date -d '1 day ago' -Iseconds)" \
-  >"$HOME/.cache/mneme/last-looked"
-look=$(cat "$HOME/.cache/mneme/last-looked")
+# git unable to read a notebook's history: said; that store keeps its cursor (none
+# recorded: no commit, since the look), the others and the pull requests move on.
+look_time=$(date -d '1 day ago' -Iseconds)
+printf '{"time": "%s", "cursors": {}}\n' "$look_time" >"$HOME/.cache/mneme/last-looked"
+git -C "$docs_repo" commit -q --allow-empty -m notes  # a readable notebook repository
 chmod 000 "$store/.git/objects"
 output=$(quiet_gh "$COLLECT" 2>&1) || true
 chmod 755 "$store/.git/objects"
@@ -608,8 +650,20 @@ check "changed: a notebook git cannot read, said first" \
   "- ~/GitHub/nodataxyz/notebooks: not read"
 check "changed: a notebook git cannot read, said once" \
   test "$(grep -c ': not read: fatal' <<<"$output")" -eq 1
-check "changed: a notebook git cannot read, the look not recorded" \
-  test "$(cat "$HOME/.cache/mneme/last-looked")" = "$look"
+check "changed: a notebook git cannot read keeps its look, the others move on" python3 -I -c '
+import json, sys
+from datetime import datetime
+record = json.load(open(sys.argv[1]))
+assert record["time"] != sys.argv[2], "the pull requests read: moved on"
+store, docs = record["cursors"][sys.argv[3]], record["cursors"][sys.argv[4]]
+assert not store["commit"], record
+assert datetime.fromisoformat(store["since"]) == datetime.fromisoformat(sys.argv[2]), record
+assert docs["commit"] and datetime.fromisoformat(docs["since"]) > datetime.fromisoformat(sys.argv[2]), record
+' "$HOME/.cache/mneme/last-looked" "$look_time" "$store" "$docs_repo"
+look=$(cat "$HOME/.cache/mneme/last-looked")
+output=$(DEBRIEF_OWNERS='' quiet_gh "$COLLECT" 2>&1) || true
+check "changed: no owners, said, the look kept" test "$(cat "$HOME/.cache/mneme/last-looked")" = "$look" -a \
+  "$(sed -n '/^# Changed since/{n;p}' <<<"$output")" = "- not set up: DEBRIEF_OWNERS is not set"
 output=$(signed_out "$COLLECT" now 2>&1) && code=0 || code=$?
 check "now: exit 0, its sections" test "$code" -eq 0 -a \
   "$(sections)" = $'# Debrief\n# Focus\n# Others active this week'
