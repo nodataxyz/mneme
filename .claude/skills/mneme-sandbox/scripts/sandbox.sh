@@ -4,7 +4,8 @@
 #   sandbox.sh build   Rebuild the sandbox HOME from today's data; print its path.
 #   sandbox.sh start   Rebuild, then start Claude there with Remote Control, in a
 #                      detached tmux session; print its pane.
-#   sandbox.sh stop    Stop the sandbox's tmux session (its data stays until the next start).
+#   sandbox.sh stop    Stop the sandbox's tmux session and wait for Claude to exit (its
+#                      data stays until the next start).
 #
 # The sandbox HOME (~/tmp/mneme-sandbox/home) links every entry of the real HOME, except
 # the data mneme's plugins write (copied_paths): copies whose git remotes still fetch but
@@ -44,6 +45,8 @@ readonly SCREEN_TIMEOUT_SECONDS=30
 readonly SCREEN_POLL_SECONDS=0.5
 # Screen text Claude Code shows once Remote Control runs.
 readonly REMOTE_CONTROL_ACTIVE_TEXT='remote-control is active'
+# Seconds stop waits for the pane's processes (its shell, Claude) to exit.
+readonly EXIT_TIMEOUT_SECONDS=30
 
 # Prints a message, its paths under HOME written from ~ (a path starts the message
 # or follows a space).
@@ -206,10 +209,26 @@ mneme's plugins load from $REPO_DIR/plugins; logbook's backup is off."
   echo "Attach: tmux attach -t $SESSION_NAME"
 }
 
-# Stop the sandbox's tmux session.
+# Prints the PIDs of the sandbox pane's shell and of its children (Claude).
+pane_processes() {
+  local shell_pid
+  shell_pid=$(tmux list-panes -s -t "=$SESSION_NAME" -F '#{pane_pid}')
+  echo "$shell_pid"
+  pgrep -P "$shell_pid" || true
+}
+
+# Stop the sandbox's tmux session, then wait for its processes to exit.
 command_stop() {
   has_session || die "the sandbox does not run"
+  local processes deadline=$((SECONDS + EXIT_TIMEOUT_SECONDS))
+  mapfile -t processes < <(pane_processes)
   tmux kill-session -t "=$SESSION_NAME"
+  # Claude ends its session (hooks, transcript) after the kill: a start before it
+  # exits would rebuild the data under it.
+  while kill -0 "${processes[@]}" 2>/dev/null; do
+    ((SECONDS < deadline)) || die "Claude still runs ${EXIT_TIMEOUT_SECONDS}s after the stop (ps -p ${processes[*]})"
+    sleep "$SCREEN_POLL_SECONDS"
+  done
   shorten "Sandbox stopped; its data stays in $SANDBOX_HOME until the next start."
 }
 
