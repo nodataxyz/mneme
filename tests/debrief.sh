@@ -137,8 +137,28 @@ lines, _ = collect_changes([], LastLook(datetime.now()), merged, failure)
 assert lines[0] == failure and len(lines) == CHANGES_SHOWN + 1, lines
 assert lines[-1].startswith(f"… and {len(merged) - CHANGES_SHOWN + 1} more: "), lines
 ' "$(dirname "$COLLECT")"
-check "overview: a look with pull requests not read is not recorded" \
-  test ! -e "$HOME/.cache/mneme/last-looked"
+check "changed: the next look, per repository" python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from datetime import datetime, timedelta
+from changes import LastLook, LookRead, next_look
+now = datetime.now().astimezone()
+look = LastLook(now - timedelta(days=1), {"a": "a1", "b": "b1", "gone": "g1"})
+assert next_look(look, now, None, True) == look, "nothing read: kept"
+read = LookRead({"a": "a2"}, {"b"})
+assert next_look(look, now, read, True) == LastLook(now, {"a": "a2", "b": "b1"})
+assert next_look(look, now, read, False) == LastLook(look.time, {"a": "a2", "b": "b1"})
+new = LookRead({"a": "a2"}, {"c"})  # not read, no commit: the time kept for it
+assert next_look(look, now, new, True) == LastLook(look.time, {"a": "a2"})
+' "$(dirname "$COLLECT")"
+check "overview: a look with pull requests not read keeps its time" \
+  python3 -I -c '
+import json, sys
+from datetime import datetime, timedelta
+record = json.load(open(sys.argv[1]))
+age = datetime.now().astimezone() - datetime.fromisoformat(record["time"])
+assert age > timedelta(hours=23), record
+' "$HOME/.cache/mneme/last-looked"
 quiet_gh "$COLLECT" >/dev/null 2>&1 || true  # GitHub read in full
 check "overview: a look read in full is recorded, with the notebooks' commits" \
   grep -q '"commits"' "$HOME/.cache/mneme/last-looked"
@@ -596,10 +616,11 @@ printf '{"time": "%s", "commits": {"%s": "%s"}}\n' "$(date -d '1 day ago' -Iseco
 output=$(quiet_gh "$COLLECT" 2>&1) || true
 check "changed: a recorded commit gone, read from before the look" \
   contains "- nodataxyz/project › Due soon: 1 done: A task for the goal."
-# git unable to read a notebook's history: said, and the look not recorded.
-printf '{"time": "%s", "commits": {}}\n' "$(date -d '1 day ago' -Iseconds)" \
-  >"$HOME/.cache/mneme/last-looked"
-look=$(cat "$HOME/.cache/mneme/last-looked")
+# git unable to read a notebook's history: said; that store keeps its look, the
+# others move on, the time kept (the store has no commit to read from).
+look_time=$(date -d '1 day ago' -Iseconds)
+printf '{"time": "%s", "commits": {}}\n' "$look_time" >"$HOME/.cache/mneme/last-looked"
+git -C "$docs_repo" commit -q --allow-empty -m notes  # a readable notebook repository
 chmod 000 "$store/.git/objects"
 output=$(quiet_gh "$COLLECT" 2>&1) || true
 chmod 755 "$store/.git/objects"
@@ -608,8 +629,23 @@ check "changed: a notebook git cannot read, said first" \
   "- ~/GitHub/nodataxyz/notebooks: not read"
 check "changed: a notebook git cannot read, said once" \
   test "$(grep -c ': not read: fatal' <<<"$output")" -eq 1
-check "changed: a notebook git cannot read, the look not recorded" \
-  test "$(cat "$HOME/.cache/mneme/last-looked")" = "$look"
+check "changed: a notebook git cannot read keeps its look, the others move on" python3 -I -c '
+import json, sys
+record = json.load(open(sys.argv[1]))
+assert record["time"] == sys.argv[2], record
+assert sys.argv[3] not in record["commits"] and sys.argv[4] in record["commits"], record
+' "$HOME/.cache/mneme/last-looked" "$look_time" "$store" "$docs_repo"
+# Its commit recorded, the store unreadable no longer holds back the time.
+printf '{"time": "%s", "commits": {"%s": "%s"}}\n' "$look_time" "$store" \
+  "$(git -C "$store" rev-parse HEAD)" >"$HOME/.cache/mneme/last-looked"
+chmod 000 "$store/.git/objects"
+output=$(quiet_gh "$COLLECT" 2>&1) || true
+chmod 755 "$store/.git/objects"
+check "changed: a notebook not read but recorded keeps its commit, the time moves on" python3 -I -c '
+import json, sys
+record = json.load(open(sys.argv[1]))
+assert record["time"] != sys.argv[2] and record["commits"][sys.argv[3]] == sys.argv[4], record
+' "$HOME/.cache/mneme/last-looked" "$look_time" "$store" "$(git -C "$store" rev-parse HEAD)"
 output=$(signed_out "$COLLECT" now 2>&1) && code=0 || code=$?
 check "now: exit 0, its sections" test "$code" -eq 0 -a \
   "$(sections)" = $'# Debrief\n# Focus\n# Others active this week'
