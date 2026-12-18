@@ -154,6 +154,7 @@ check "at risk: health's problems, a sentence each, where to look left to the de
   contains "- backup: last success 3 d ago."
 check "at risk: folio check's findings in one line, by kind" \
   contains "- notebooks (\`folio check\`): stray folder (nodataxyz/binary, nodataxyz/unmanaged); orphan (nodataxyz/broken, nodataxyz/goals, nodataxyz/project); not a git repository (nodataxyz's store)."
+# shellcheck disable=SC2016 # Python code: its backquotes are text
 check "at risk: a failed unit named ok… is a problem" python3 -I -c '
 import sys
 sys.path.insert(0, sys.argv[1])
@@ -162,6 +163,14 @@ findings = [("user services", "okta.service failed"), ("backup", "ok, last succe
 assert health_problems(findings) == ["- user services: okta.service failed."]
 from health import detail_problems
 assert detail_problems([("backup", "ok, last success 0 d ago")]) == ["- All healthy."]
+from pathlib import Path
+store = Path.home() / "notes"
+syncs = [("notebooks", f"{store}/o/notebooks: last sync failed at 2026-01-01 10:00:00: rejected, newer"),
+         ("notebooks", f"{store}/p/notebooks: last sync failed at 2026-01-01 11:00:00: rejected")]
+assert health_problems(syncs) == ["- notebooks (`folio check`): last sync failed (o\x27s store, p\x27s store)."]
+assert detail_problems(syncs)[1:] == [
+    "  - o\x27s store: last sync failed at 2026-01-01 10:00:00: rejected, newer",
+    "  - p\x27s store: last sync failed at 2026-01-01 11:00:00: rejected"]
 assert health_problems([("backup", "ok, last success 0 d ago")]) == []
 from health import name_folio_path
 from pathlib import Path
@@ -260,8 +269,8 @@ health=$(sed -n '/^# Health/,$p' <<<"$output")
 check "stale backup" contains "- backup: last success 3 d ago, see ~/.cache/logbook/log/run.log."
 check "folio check's findings in one line, by kind, every notebook named" contains \
   "- notebooks (\`folio check\`): stray folder (nodataxyz/binary, nodataxyz/unmanaged); orphan (nodataxyz/broken, nodataxyz/goals, nodataxyz/project); not a git repository (nodataxyz's store)."
-check "an orphan's fix under it" \
-  grep -q "^  - nodataxyz/broken: folio mv $HOME/GitHub/nodataxyz/broken <new folder>, or folio forget " <<<"$health"
+check "each finding in full under it, an orphan's fix included" \
+  grep -q "^  - nodataxyz/broken: orphan, .*: folio mv $HOME/GitHub/nodataxyz/broken <new folder>, or folio forget " <<<"$health"
 check "every check set up and read" \
   test -z "$(grep -e '^- not set up:' -e '^- not read:' <<<"$health")"
 check "the checks found ok left out" test -z "$(grep -e '^- folio-sync: ok' -e '^- user services: ok' <<<"$health")"

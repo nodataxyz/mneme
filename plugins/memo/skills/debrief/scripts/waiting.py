@@ -410,8 +410,7 @@ def read_waiting(root: Path | None, names: set[str]) -> Waiting:
 
 
 def collect_waiting(waiting: Waiting) -> list[str]:
-    """The Detail's Waiting on you section: every group, every item, a repository's
-    Dependabot pull requests on one line (fold_dependabot)."""
+    """The Detail's Waiting on you section: every group, every item, Dependabot's folded."""
     lines = ["# Waiting on you"]
     if waiting.note:
         lines.append(f"- {waiting.note}")
@@ -434,8 +433,7 @@ def collect_waiting(waiting: Waiting) -> list[str]:
 
 
 def fold_dependabot(items: list[Item]) -> list[Item]:
-    """The items, a repository's Dependabot pull requests as one, in the place of the
-    first: its text names their numbers, its link lists them."""
+    """The items, a repository's Dependabot pull requests as one, where the first was."""
     dependabot: dict[str, list[Item]] = {}  # by repository, in order
     lines: list[Item | list[Item]] = []
     for item in items:
@@ -463,8 +461,7 @@ def fold_dependabot(items: list[Item]) -> list[Item]:
 
 
 def pull_request_items(group: Group) -> list[str]:
-    """A group's items, "<text> · your <what it waits for> · <link>", Dependabot's
-    folded (fold_dependabot)."""
+    """A group's items, "<text> · your <what it waits for> · <link>", Dependabot's folded."""
     return [
         f"{item.text} · your {group.waits_for} · {item.link}"
         for item in fold_dependabot(group.items)
