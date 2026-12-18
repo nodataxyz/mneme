@@ -8,6 +8,9 @@ set -euo pipefail
 REPO_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
 readonly REPO_DIR
 readonly SCRIPTS="$REPO_DIR/plugins/logbook/skills"
+# Typed and relayed prompts, and records that are neither: one fixture for the log,
+# debrief and retro tests, each with its own expectations.
+readonly PROMPTS_FIXTURE="$REPO_DIR/tests/prompts.jsonl"
 readonly COMMITTER=test@example.invalid
 failures=0
 
@@ -66,24 +69,15 @@ expect "commit repos" \
   "$("$SCRIPTS/log/scripts/extract.sh" "$transcript" 1 2 | jq -r '[.commits[].repo] | unique | join(" ")')" \
   "GitHub/beside/repo GitHub/byrole/repo"
 
-# The digest's prompts: typed ones (text beside an image, one queued while Claude
-# worked) and a `claude -p` run's; not a tool result. Relayed: another session's
-# message, local or remote, its body without the wrapper (the message when the body
-# is empty); not a subagent's hand-back.
-cat >"$HOME/prompts.jsonl" <<'JSONL'
-{"type":"user","origin":{"kind":"human"},"message":{"content":[{"type":"image"},{"type":"text","text":"look"}]}}
-{"type":"attachment","attachment":{"type":"queued_command","prompt":"also this","origin":{"kind":"human"}}}
-{"type":"user","origin":{"kind":"human"},"promptSource":"sdk","message":{"content":"scripted"}}
-{"type":"user","message":{"content":[{"type":"tool_result","content":"a result"}]}}
-{"type":"user","promptSource":"system","origin":{"kind":"peer","from":"uds:/run/user/1/cc-socks/1.sock","name":"/debrief","body":"a task"},"message":{"content":"<cross-session-message>a task</cross-session-message>"}}
-{"type":"attachment","attachment":{"type":"queued_command","prompt":"a remote task","origin":{"kind":"peer","from":"bridge:session_1","body":""}}}
-{"type":"attachment","attachment":{"type":"queued_command","prompt":"<cross-session-message>queued</cross-session-message>","origin":{"kind":"peer","from":"uds:/run/user/1/cc-socks/2.sock","body":"a queued task"}}}
-{"type":"attachment","attachment":{"type":"queued_command","prompt":"a hand-back","origin":{"kind":"peer","from":"a0749a6efeb0218d7"}}}
-JSONL
-prompts_digest=$("$SCRIPTS/log/scripts/extract.sh" "$HOME/prompts.jsonl" 1 8)
+# The digest's prompts, from PROMPTS_FIXTURE: typed ones (text beside an image, one
+# queued while Claude worked) and a `claude -p` run's; not a built-in command, a tool
+# result nor a task notification. Relayed: another session's message, local or
+# remote, its body without the wrapper (the message when the body is empty); not a
+# subagent's hand-back.
+prompts_digest=$("$SCRIPTS/log/scripts/extract.sh" "$PROMPTS_FIXTURE" 1 "$(wc -l <"$PROMPTS_FIXTURE")")
 expect "prompts" \
   "$(jq -r '[.messages[] | select(.who == "user") | .text] | join(", ")' <<<"$prompts_digest")" \
-  "look, also this, scripted"
+  "look, scripted, also this"
 expect "relayed prompts" \
   "$(jq -r '[.messages[] | select(.who == "relayed") | .text] | join(", ")' <<<"$prompts_digest")" \
   "a task, a remote task, a queued task"

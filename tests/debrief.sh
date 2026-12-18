@@ -6,6 +6,9 @@ set -euo pipefail
 
 REPO_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
 readonly COLLECT="$REPO_DIR/plugins/memo/skills/debrief/scripts/collect.py"
+# Typed and relayed prompts, and records that are neither: one fixture for the log,
+# debrief and retro tests, each with its own expectations.
+readonly PROMPTS_FIXTURE="$REPO_DIR/tests/prompts.jsonl"
 
 # Run as a git hook (pre-commit), git exports the outer repository's GIT_DIR and
 # GIT_INDEX_FILE: the fixtures' repositories would read its index and commit into it.
@@ -628,35 +631,16 @@ import json, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from collect import read_session
-human = {"kind": "human"}
-peer = {"kind": "peer", "from": "uds:/run/user/1/cc-socks/1.sock", "name": "/debrief",
-        "body": "a task"}
-remote = {"kind": "peer", "from": "bridge:session_1", "name": "remote"}
-subagent = {"kind": "peer", "from": "a0749a6efeb0218d7", "name": "Explore"}
-records = [
-    {"type": "user", "origin": human, "promptSource": "sdk",
-     "timestamp": "2026-01-01T10:00:00Z", "message": {"content": "scripted"}},
-    {"type": "user", "origin": subagent, "promptSource": "system",
-     "timestamp": "2026-01-01T10:00:10Z", "message": {"content": "hand-back"}},
-    {"type": "user", "origin": {"kind": "task-notification"}, "promptSource": "system",
-     "timestamp": "2026-01-01T10:00:30Z", "message": {"content": "task done"}},
-    {"type": "user", "origin": human, "timestamp": "2026-01-01T10:01:00Z",
-     "message": {"content": [{"type": "image"}, {"type": "text", "text": "look"}]}},
-    {"type": "attachment", "timestamp": "2026-01-01T10:02:00Z",
-     "attachment": {"type": "queued_command", "prompt": "also this", "origin": human}},
-    {"type": "user", "origin": peer, "promptSource": "system",
-     "timestamp": "2026-01-01T10:03:00Z",
-     "message": {"content": "<cross-session-message>a task</cross-session-message>"}},
-    {"type": "attachment", "timestamp": "2026-01-01T10:04:00Z",
-     "attachment": {"type": "queued_command", "prompt": "and this", "origin": remote}},
-]
+fixture = Path(sys.argv[2])
+turns = read_session(fixture, None).turns
+assert turns == ["you: look", "you: also this", "relayed: a task", "relayed: a remote task",
+                 "relayed: a queued task"], turns
+neither = ("command", "scripted", "tool-result", "notification", "hand-back", "hand-back-queued")
 path = Path.home() / "session.jsonl"  # the test home, removed at exit
-path.write_text("\n".join(json.dumps(record) for record in records))
-turns = read_session(path, None).turns
-assert turns == ["you: look", "you: also this", "relayed: a task", "relayed: and this"], turns
-path.write_text("\n".join(json.dumps(record) for record in records[:3]))
-assert not read_session(path, None).is_prompted, "a claude -p run, a hand-back, a task notification"
-' "$(dirname "$COLLECT")"
+path.write_text("".join(line for line in fixture.read_text().splitlines(keepends=True)
+                        if json.loads(line)["uuid"] in neither))
+assert not read_session(path, None).is_prompted, "no prompt, typed or relayed"
+' "$(dirname "$COLLECT")" "$PROMPTS_FIXTURE"
 check "sessions: the last work read from the end, past untimed records and a subagent's" python3 -I -c '
 import json, sys
 from pathlib import Path

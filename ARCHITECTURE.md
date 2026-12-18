@@ -96,7 +96,7 @@ alone: a user with notebooks and no logbook enables `memo` only.
   Claude session (a task from `~/ops`): its `origin.from` is a session's address
   (`<scheme>:…`: `uds:` local, `bridge:` remote), where a subagent's hand-back, also
   `peer`, has a bare agent id. log, debrief and retro read typed prompts so, and each section
-  says what else it counts.
+  says what else it counts; their tests read the same records, `tests/prompts.jsonl`.
 - **Links**: `[[wikilinks]]` by basename, checked with `wkref`.
 - **Provenance**: dated entries carry `YYYY-MM-DD · host`.
 - **One writer per store per host**, under a lock. Readers are unlimited.
