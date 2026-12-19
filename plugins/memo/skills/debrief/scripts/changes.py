@@ -23,6 +23,7 @@ gone (a rebase) falls back to the last commit before its cursor's time.
 
 import json
 import subprocess
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -104,7 +105,6 @@ def record_last_look(look: LastLook) -> None:
     """Keep the look; raise OSError when it cannot be written."""
     path = Path.home() / LAST_LOOK
     path.parent.mkdir(parents=True, exist_ok=True)
-    written = path.with_suffix(".tmp")  # renamed over it: never read half-written
     record = {
         "time": look.time.isoformat(),
         "cursors": {
@@ -112,8 +112,17 @@ def record_last_look(look: LastLook) -> None:
             for repository, cursor in look.cursors.items()
         },
     }
-    written.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
-    written.replace(path)
+    # A file of its own, renamed over it: never read half-written, even while
+    # another overview writes its own.
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", dir=path.parent, prefix=path.name, delete=False
+    ) as written:
+        written.write(json.dumps(record, indent=1) + "\n")
+    try:
+        Path(written.name).replace(path)
+    except OSError:
+        Path(written.name).unlink(missing_ok=True)
+        raise
 
 
 def next_look(

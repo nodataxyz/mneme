@@ -183,6 +183,8 @@ record = json.load(open(sys.argv[1]))
 age = datetime.now().astimezone() - datetime.fromisoformat(record["time"])
 assert age < timedelta(minutes=5), record
 ' "$HOME/.cache/mneme/last-looked"
+check "overview: the look written whole, no temporary file left beside it" \
+  test "$(compgen -G "$HOME/.cache/mneme/last-looked*")" = "$HOME/.cache/mneme/last-looked"
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "changed: since the last look" contains "# Changed since you last looked ($(date +%F) "
 output=$(signed_out "$COLLECT" needs-you 2>&1) && code=0 || code=$?
