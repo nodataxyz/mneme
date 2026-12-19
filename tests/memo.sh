@@ -235,6 +235,7 @@ ln -s "$places_home/GitHub/o/twin" "$places_home/src/GitHub/o/a-twin"
 # A ~/<host> clone linked into ~/src, beside another host's clone of that name.
 mkdir -p "$places_home/GitHub/o/x/.git" "$places_home/Codeberg/o/x/.git"
 ln -s "$places_home/GitHub/o/x" "$places_home/src/GitHub/o/x"
+mkdir -p "$places_home/src/GitHub/o/nested/n/.git" # below a folder that is no clone
 mkdir -p "$places_home/notes/o/notebooks/both" "$places_home/tmp/o/notebooks" \
   "$places_home/src/GitHub/o/local/notes" "$places_home/GitHub/o/both/notes"
 touch "$places_home/notes/o/notebooks/.folio" "$places_home/tmp/o/notebooks/.folio" \
@@ -276,8 +277,9 @@ from name_trigger import index_owner
 names, _ = index_owner("o")
 assert names["local"].notebook == home / "src/GitHub/o/local/notes", names["local"]
 assert find_repositories("o*") == ({}, []) and find_stores("*") == {}, "an owner is no pattern"
-assert find_repositories("O") == ({}, []), "an owner as its folder writes it"
+assert find_repositories("o/nested") == ({}, []), "an owner is one folder"
 assert names["r"].clone == home / "src/GitHub/o/r", names["r"]
+assert names["mirror"].clone == home / "src/Codeberg/o/mirror", names["mirror"]
 ' "$REPO_DIR/plugins/memo/lib" "$REPO_DIR/plugins/memo/hooks" 2>&1) || status=$?
 check "places: ~/tmp, ~/scratch, hidden folders, worktrees and links to a clone left out; ~/src first, then by host; notebooks before root notes; owners and names as written" \
   exits 0 "$status"

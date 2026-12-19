@@ -92,7 +92,8 @@ def index_owner(owner: str) -> tuple[dict[str, Target], dict[str, Target]]:
     """An owner's names (notebooks, root notes, clones) and the aliases they declare."""
     found = find_owner(owner)
     # Its notebooks (a clone's own with its clone), then its stores' root notes, then
-    # its other clones: the first target of a name wins.
+    # its other clones: the first target of a name wins, a notebook taking the clone
+    # of its name case aside.
     names: dict[str, Target] = {}
     for name, notebook in found.notebooks.items():
         target = Target(owner, name, notebook=notebook.path, clone=notebook.clone)
@@ -100,8 +101,10 @@ def index_owner(owner: str) -> tuple[dict[str, Target], dict[str, Target]]:
     for note in sorted(note for store in found.stores for note in store.glob("*.md")):
         if note.is_file():
             names.setdefault(note.stem.lower(), Target(owner, note.stem, note=note))
-    for name, clone in found.clones.items():
-        names.setdefault(name.lower(), Target(owner, name, clone=clone))
+    for name, clone in found.clones.items():  # a notebook of its name, case aside
+        target = names.setdefault(name.lower(), Target(owner, name))
+        if target.note is None and target.clone is None:
+            target.clone = clone
     aliases: dict[str, Target] = {}
     for target in names.values():  # a note's own, or its notebook's index.md
         source = target.note or (target.notebook and target.notebook / INDEX_FILE)

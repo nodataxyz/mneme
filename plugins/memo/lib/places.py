@@ -67,19 +67,25 @@ def clone_roots() -> tuple[Path, Path]:
     return home / CODE_ROOT, home
 
 
-def owner_pattern(owner: str | None) -> str:
+def escape_owner(owner: str | None) -> str:
     """A glob's owner part: any owner for None, else the owner's folder name, taken
     literally (case included, as folders write it)."""
     return "*" if owner is None else glob.escape(owner)
 
 
+def is_owner(folder: str, owner: str | None) -> bool:
+    """Whether an owner folder is the owner's (None: anyone's): its name, as written
+    (an owner holding a "/" names no folder)."""
+    return owner is None or folder == owner
+
+
 def find_stores(owner: str | None = None) -> dict[str, list[Path]]:
     """The owners' notebook stores, by owner (None: every owner's)."""
     stores: dict[str, list[Path]] = {}
-    pattern = f"*/{owner_pattern(owner)}/{STORE_FOLDER}/{STORE_MARKER}"
+    pattern = f"*/{escape_owner(owner)}/{STORE_FOLDER}/{STORE_MARKER}"
     for marker in sorted(Path.home().glob(pattern)):
         host, owner_folder = marker.parents[2].name, marker.parents[1].name
-        if is_owner_folder(host, owner_folder):
+        if is_owner_folder(host, owner_folder) and is_owner(owner_folder, owner):
             stores.setdefault(owner_folder, []).append(marker.parent)
     return stores
 
@@ -95,9 +101,12 @@ def find_repositories(
     best: dict[Path, tuple[int, bool, Path]] = {}  # each clone's real folder: its rank
     path_of: dict[Path, Path] = {}  # and the path that names it
     for depth, root in enumerate(clone_roots()):
-        for git_folder in sorted(root.glob(f"*/{owner_pattern(owner)}/*/.git")):
+        for git_folder in sorted(root.glob(f"*/{escape_owner(owner)}/*/.git")):
             clone = git_folder.parent
-            if not is_owner_folder(clone.parents[1].name, clone.parent.name):
+            host, owner_folder = clone.parents[1].name, clone.parent.name
+            if not is_owner_folder(host, owner_folder) or not is_owner(
+                owner_folder, owner
+            ):
                 continue
             # A repository's main checkout (a worktree's .git is a file), not a store.
             if not git_folder.is_dir() or (clone / STORE_MARKER).exists():
