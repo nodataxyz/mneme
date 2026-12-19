@@ -86,9 +86,10 @@ def find_repositories(
     owner: str | None = None,
 ) -> tuple[dict[str, Path], list[tuple[Path, Path]]]:
     """The clone that counts of each repository of the owner (None: every owner's), by
-    "<owner>/<name>" lowercased, as GitHub names them (~/src's first, then by host),
-    and the strays: (a clone left out, the one that counts). A clone found through a
-    link too is named by its folder, at the first place either was found."""
+    "<owner>/<name>", its name lowercased as GitHub names it (~/src's first, then by
+    host), and the strays: (a clone left out, the one that counts). A clone found
+    through a link too is named by its folder, at the folder's place. An owner is
+    its folder's name as written."""
     named: dict[Path, Path] = {}  # each clone's real folder: the path that names it
     for root in clone_roots():
         for git_folder in sorted(root.glob(f"*/{owner_pattern(owner)}/*/.git")):
@@ -99,14 +100,15 @@ def find_repositories(
             ):
                 continue
             real = clone.resolve()
-            if real not in named or (
-                named[real].is_symlink() and not clone.is_symlink()
-            ):
+            if real not in named:
+                named[real] = clone
+            elif named[real].is_symlink() and not clone.is_symlink():
+                del named[real]  # the folder itself, at its own place
                 named[real] = clone
     counted: dict[str, Path] = {}
     strays: list[tuple[Path, Path]] = []
     for clone in named.values():
-        repository = f"{clone.parent.name}/{clone.name}".lower()
+        repository = f"{clone.parent.name}/{clone.name.lower()}"
         if repository in counted:
             strays.append((clone, counted[repository]))
         else:
@@ -121,12 +123,17 @@ def find_owner(owner: str) -> Owner:
     stores = find_stores(owner).get(owner, [])
     counted, strays = find_repositories(owner)
     clones = {clone.name: clone for clone in counted.values()}
+    by_name = {name.lower(): clone for name, clone in clones.items()}  # case aside
     notebooks: dict[str, Notebook] = {}
     for store in stores:
         for marker in sorted(store.glob(f"*/{NOTEBOOK_MARKER}")):
             name = marker.parent.name
-            notebooks.setdefault(name, Notebook(marker.parent, clones.get(name), False))
+            clone = by_name.get(name.lower())
+            notebooks.setdefault(name, Notebook(marker.parent, clone, False))
+    taken = {name.lower() for name in notebooks}
     for name, clone in clones.items():
-        if (clone / LOCAL_NOTEBOOK / NOTEBOOK_MARKER).exists():
-            notebooks.setdefault(name, Notebook(clone / LOCAL_NOTEBOOK, clone, True))
+        if (clone / LOCAL_NOTEBOOK / NOTEBOOK_MARKER).exists() and (
+            name.lower() not in taken
+        ):
+            notebooks[name] = Notebook(clone / LOCAL_NOTEBOOK, clone, True)
     return Owner(stores, notebooks, clones, strays)

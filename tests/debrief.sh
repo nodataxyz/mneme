@@ -763,6 +763,10 @@ strays = name_strays("nodataxyz", find_owner("nodataxyz"))
 assert strays == ["nodataxyz/fresh: two clones, ~/GitHub/nodataxyz/fresh left out with its own notebook, not read (~/src/GitHub/nodataxyz/fresh counts)."], strays
 import os
 from collect import select_root
+from projects import collect_projects
+report = collect_projects(is_ci_read=False)
+assert report.lines[-2:] == ["# Clones left out", "- " + strays[0]], report.lines
+assert report.risks[-1] == "- " + strays[0], report.risks
 stray = (Path.home() / "GitHub/nodataxyz/fresh").resolve()
 os.chdir(stray)  # inside the clone left out, it is the one covered
 assert select_root("nodataxyz/fresh") == stray, select_root("nodataxyz/fresh")

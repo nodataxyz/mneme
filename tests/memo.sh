@@ -225,9 +225,13 @@ ln -s "$places_home/src/GitHub/o/r" "$places_home/src/GitHub/o/alias" # sorts be
 mkdir -p "$places_home/src/Codeberg/o/mirror/.git" "$places_home/src/GitHub/o/mirror/.git" \
   "$work/far/.git" "$places_home/GitHub/o/far/.git"
 ln -s "$work/far" "$places_home/src/GitHub/o/far"
-# A ~/src link to a ~/<host> clone, named otherwise; a name differing only in case.
+# A ~/src link to a ~/<host> clone, named otherwise; a name differing only in case;
+# a ~/src clone beside a ~/src link to its ~/<host> copy.
 ln -s "$places_home/GitHub/o/both" "$places_home/src/GitHub/o/aaa"
-mkdir -p "$places_home/GitHub/o/Local/.git"
+mkdir -p "$places_home/GitHub/o/Local/.git" "$places_home/src/GitHub/o/twin/.git" \
+  "$places_home/GitHub/o/twin/.git" "$places_home/notes/o/notebooks/Mirror"
+touch "$places_home/notes/o/notebooks/Mirror/.notebook"
+ln -s "$places_home/GitHub/o/twin" "$places_home/src/GitHub/o/a-twin"
 mkdir -p "$places_home/notes/o/notebooks/both" "$places_home/tmp/o/notebooks" \
   "$places_home/src/GitHub/o/local/notes" "$places_home/GitHub/o/both/notes"
 touch "$places_home/notes/o/notebooks/.folio" "$places_home/tmp/o/notebooks/.folio" \
@@ -246,17 +250,20 @@ stores = find_stores()
 assert {o: named(s) for o, s in stores.items()} == {"o": ["notes/o/notebooks"]}, stores
 counted, strays = find_repositories("o")
 assert {k: str(v.relative_to(home)) for k, v in counted.items()} == {
-    "o/mirror": "src/Codeberg/o/mirror", "o/both": "GitHub/o/both", "o/r": "src/GitHub/o/r",
-    "o/far": "src/GitHub/o/far", "o/local": "src/GitHub/o/local"}, counted
+    "o/mirror": "src/Codeberg/o/mirror", "o/far": "src/GitHub/o/far",
+    "o/local": "src/GitHub/o/local", "o/r": "src/GitHub/o/r", "o/twin": "src/GitHub/o/twin",
+    "o/both": "GitHub/o/both"}, counted
 assert [named(pair) for pair in strays] == [
     ["src/GitHub/o/mirror", "src/Codeberg/o/mirror"], ["GitHub/o/Local", "src/GitHub/o/local"],
-    ["GitHub/o/far", "src/GitHub/o/far"], ["GitHub/o/r", "src/GitHub/o/r"]], strays
+    ["GitHub/o/far", "src/GitHub/o/far"], ["GitHub/o/r", "src/GitHub/o/r"],
+    ["GitHub/o/twin", "src/GitHub/o/twin"]], strays
 found = find_owner("o")
 assert named(found.stores) == ["notes/o/notebooks"], found.stores
 assert {n: str(c.relative_to(home)) for n, c in found.clones.items()} == {
-    "mirror": "src/Codeberg/o/mirror", "local": "src/GitHub/o/local", "r": "src/GitHub/o/r",
-    "far": "src/GitHub/o/far", "both": "GitHub/o/both"}, found.clones
+    "mirror": "src/Codeberg/o/mirror", "far": "src/GitHub/o/far", "local": "src/GitHub/o/local",
+    "r": "src/GitHub/o/r", "twin": "src/GitHub/o/twin", "both": "GitHub/o/both"}, found.clones
 assert found.notebooks == {
+    "Mirror": Notebook(home / "notes/o/notebooks/Mirror", home / "src/Codeberg/o/mirror", False),
     "both": Notebook(home / "notes/o/notebooks/both", home / "GitHub/o/both", False),
     "local": Notebook(home / "src/GitHub/o/local/notes", home / "src/GitHub/o/local", True),
 }, found.notebooks

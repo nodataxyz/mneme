@@ -25,10 +25,11 @@ Shown (/debrief now): the focus list's projects, in its order, one line each wit
 its tasks of no goal, then its goals (open tasks, those on the user, a due date), or
 saying nothing is open; the
 focus list's lines naming no project; then, on one line, the projects not in it
-worked on in the last ACTIVE_DAYS days (latest first): Others active this week.
+worked on in the last ACTIVE_DAYS days (latest first): Others active this week; then,
+if any, the clones left out (Clones left out).
 
 At risk, only what is wrong, of the shown projects: past-due goals and items, failed CI;
-and of every owner's, a repository cloned twice (the clone left out).
+then, of every owner of DEBRIEF_OWNERS, a repository cloned twice (the clone left out).
 """
 
 import json
@@ -386,11 +387,10 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
     lines += not_set_up
     lines.append("# Others active this week")
     lines.append("- " + ", ".join(p.label for p in active) if active else "- none")
-    # A clone left out first: no other screen shows it. Then the shown projects'
-    # only: one left out of focus and quiet stays out of sight.
-    risks = strays + [
-        risk for project in shown for risk in assess_risks(project, now.date())
-    ]
+    if strays:  # all of them here: At risk may count some among its "more"
+        lines += ["# Clones left out", *(f"- {stray}" for stray in strays)]
+    # The shown projects' only: one left out of focus and quiet stays out of sight.
+    risks = [risk for project in shown for risk in assess_risks(project, now.date())]
     reasons: dict[str, list[str]] = {}
     for project in shown:  # one line per reason, not per project
         if project.ci_not_read:
@@ -399,6 +399,7 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
         f"{', '.join(n)}: CI could not be read ({why.rstrip('.')})."
         for why, n in reasons.items()
     ]
+    risks += strays
     return ProjectsReport(
         lines, [f"- {risk}" for risk in risks], [p.label for p in shown], every
     )

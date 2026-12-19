@@ -23,8 +23,8 @@ ${CLAUDE_SKILL_DIR}/scripts/collect.py ['machine' | 'now' | '<repository>'] ['<p
 Read all of it: when the output is saved to a file, read that file in full. Its
 first line, `# Debrief, …`, is the title; then `# ` sections: on the machine the
 overview, Running, Waits on you, Changed since you last looked, and At risk when
-something is wrong; with `now`, Focus and Others active this week; with
-`detail` or a period, Done, Running, Waiting on you, Health; for one repository,
+something is wrong; with `now`, Focus, Others active this week and Clones left out if
+any; with `detail` or a period, Done, Running, Waiting on you, Health; for one repository,
 Done, Running, Waiting on you. Render the overview and `now` with "Overview and
 now", the others with "Detail". Session lines are `you:` (the user's prompts),
 `relayed:` (another session's), `claude:` (the final reply of a turn) and `recap:`.
