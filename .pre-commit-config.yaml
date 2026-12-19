@@ -28,6 +28,7 @@ repos:
         entry: ty check
         language: system
         types: [python]
+      # A suite reading tests/prompts.jsonl (its PROMPTS_FIXTURE) lists it in files.
       - id: home-layouts
         name: tests/home-layouts.sh
         entry: tests/home-layouts.sh

@@ -95,9 +95,10 @@ check "refuses while a process of its plugins runs" grep -q "processes still run
 check "stop, without its tmux session, waits for its plugins' processes" "$SANDBOX_SCRIPT" stop
 check "the stop returned once they ended" test ! -e "/proc/$writer"
 wait "$writer" 2>/dev/null || true
-refusal=$("$SANDBOX_SCRIPT" stop 2>&1) && status=0 || status=$?
-check "stop refuses when nothing of it runs (a daemon it left aside)" \
-  test "$status" -ne 0 -a -n "$(grep 'does not run' <<<"$refusal")"
+status=0
+refusal=$("$SANDBOX_SCRIPT" stop 2>&1) || status=$?
+check "stop fails when nothing of it runs (a daemon it left aside)" test "$status" -ne 0
+check "and says the sandbox does not run" grep -q 'does not run' <<<"$refusal"
 echo / >"$SANDBOX_HOME/.mneme-sandbox"  # rewritten in the sandbox
 check "a daemon it left does not hold it, even with a rewritten marker" "$SANDBOX_SCRIPT" build
 kill "$daemon"

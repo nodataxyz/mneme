@@ -117,12 +117,14 @@ def record_last_look(look: LastLook) -> None:
     with tempfile.NamedTemporaryFile(
         "w", encoding="utf-8", dir=path.parent, prefix=path.name, delete=False
     ) as written:
-        written.write(json.dumps(record, indent=1) + "\n")
-    try:
-        Path(written.name).replace(path)
-    except OSError:
-        Path(written.name).unlink(missing_ok=True)
-        raise
+        temporary = Path(written.name)
+        try:
+            written.write(json.dumps(record, indent=1) + "\n")
+            written.close()
+            temporary.replace(path)
+        except OSError:
+            temporary.unlink(missing_ok=True)
+            raise
 
 
 def next_look(
