@@ -39,7 +39,7 @@ repos:
         entry: tests/debrief.sh
         language: system
         pass_filenames: false
-        files: ^(plugins/memo/skills/debrief/scripts/.*\.py|plugins/memo/skills/todo/.*|tests/debrief\.sh)$
+        files: ^(plugins/memo/skills/debrief/scripts/.*\.py|plugins/memo/skills/todo/.*|plugins/memo/lib/.*|tests/debrief\.sh)$
       - id: retro
         name: tests/retro.sh
         entry: tests/retro.sh
@@ -51,7 +51,7 @@ repos:
         entry: tests/memo.sh
         language: system
         pass_filenames: false
-        files: ^(plugins/memo/skills/(todo|note)/.*|plugins/memo/hooks/.*|tests/memo\.sh)$
+        files: ^(plugins/memo/skills/(todo|note)/.*|plugins/memo/hooks/.*|plugins/memo/lib/.*|tests/memo\.sh)$
       - id: sandbox
         name: tests/sandbox.sh
         entry: tests/sandbox.sh

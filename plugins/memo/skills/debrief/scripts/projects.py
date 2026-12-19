@@ -10,15 +10,14 @@ of it is not dropped, only not in focus.
 Per project, read-only:
   - activity, counted in calendar days, the latest of:
       - with a clone, its commits (local and remote branches, bots and the stash
-        left out) and its sessions of work (transcripts.is_work: prompted, typed
-        or relayed, two minutes or longer), in the clone or any of its worktrees;
+        left out) and its sessions of work (ARCHITECTURE.md, debrief, Sessions),
+        in the clone or any of its worktrees;
       - its notebook work: the notebook store's commits touching its notebook and
         no other project's. A commit touching several (a note moved across
         notebooks, a sync of edits made in several) is no one's; file times are
         never read: a pull or a move rewrites them;
   - its open tasks and its unanswered questions and actions on the user, those of
-    no goal, then per goal (goals are optional); a TODO.md still in the former format
-    (You / Now / Next / Later) is said so;
+    no goal, then per goal (goals are optional);
   - CI: each workflow's latest run on the clone's default branch (gh), shown
     projects only.
 
@@ -26,9 +25,12 @@ Shown (/debrief now): the focus list's projects, in its order, one line each wit
 its tasks of no goal, then its goals (open tasks, those on the user, a due date), or
 saying nothing is open; the
 focus list's lines naming no project; then, on one line, the projects not in it
-worked on in the last ACTIVE_DAYS days (latest first): Others active this week.
+worked on in the last ACTIVE_DAYS days (latest first): Others active this week; then,
+if any, the clones left out (Clones left out).
 
-At risk, only what is wrong, of the shown projects: past-due goals and items, failed CI.
+At risk, only what is wrong: first, of every owner of DEBRIEF_OWNERS, a repository
+cloned twice (the clone left out; several: their number, on one line); then, of the
+shown projects, past-due goals and items, failed CI.
 """
 
 import json
@@ -37,27 +39,13 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format and places
 from health import run_command
-from repositories import (
-    COMMIT_REFS,
-    GITHUB_REMOTE,
-    STORE_MARKER,
-    clones_named,
-)
+from places import LOCAL_NOTEBOOK, NOTEBOOK_MARKER, Owner, find_owner
+from repositories import COMMIT_REFS, GITHUB_REMOTE, shorten_home
+from todo_format import TODO_FILE, is_managed, parse, parse_due
 from transcripts import latest_work
-from waiting import (
-    TODO_FILE,
-    TODO_MARKER,
-    find_notebooks,
-    find_stores,
-    list_goals,
-    name_place,
-    no_store,
-    parse_due,
-    parse_goal,
-    parse_todo,
-    read_setting,
-)
+from waiting import name_place, no_store, read_setting
 
 ACTIVE_DAYS = 7  # how recent a project not in focus must be to be shown
 # todo.sh owns the focus list's format: <owner>/<name> lines, "#" comments.
@@ -67,6 +55,8 @@ RUNS_READ = 20
 # A workflow run's conclusions that mean it failed (not success, skipped, neutral,
 # cancelled, or waiting for an approval).
 FAILED_CONCLUSIONS = ("failure", "timed_out", "startup_failure")
+# At risk's line for several clones left out, after their number.
+STRAYS_SAID = "clones left out: `/debrief now` lists them."
 BOT_SUFFIX = "[bot]"  # a bot's author name, as GitHub's apps sign
 
 
@@ -83,7 +73,8 @@ class Project:
     owner: str
     name: str
     home: Path  # its notebook folder
-    clone: Path | None
+    clone: Path | None  # resolved, as git names it
+    is_local: bool = False  # a clone's own notebook: its activity is the clone's
     no_goal: Goal = field(default_factory=lambda: Goal("", None))  # its other tasks
     goals: list[Goal] = field(default_factory=list)
     todo_problem: str = ""  # why its TODO.md cannot be shown, and the /todo command
@@ -96,10 +87,6 @@ class Project:
     def label(self) -> str:
         """<owner>/<name>, as the focus list names it."""
         return f"{self.owner}/{self.name}"
-
-    def is_local(self) -> bool:
-        """A clone's own notebook: its activity is the clone's."""
-        return self.home.parent == self.clone
 
 
 def days_since(moment: datetime, now: datetime) -> int:
@@ -119,19 +106,33 @@ def git(clone: Path, *arguments: str) -> str:
     return output.strip() if is_ok else ""
 
 
-def find_clone(owner: str, name: str) -> Path | None:
-    """The one clone of <owner>/<name>; none, or several, is no clone."""
-    clones = clones_named(owner, name)
-    return clones[0] if len(clones) == 1 else None
-
-
-def find_projects(owner: str, stores: list[Path]) -> list[Project]:
-    """The owner's projects: its notebooks (find_notebooks), each with its clone."""
+def name_strays(owner: str, found: Owner) -> list[str]:
+    """The owner's clones left out (memo's places: which one counts), each with its
+    own notebook, if any, not read, and the clone that counts."""
     return [
-        Project(owner, name, notebook, find_clone(owner, name))
-        if (notebook.parent / STORE_MARKER).exists()
-        else Project(owner, name, notebook, notebook.parent)  # a clone's own notebook
-        for name, notebook in find_notebooks(owner, stores).items()
+        f"{owner}/{stray.name}: a clone left out, {shorten_home(str(stray))}"
+        + (
+            " with its own notebook, not read"
+            if (stray / LOCAL_NOTEBOOK / NOTEBOOK_MARKER).exists()
+            else ""
+        )
+        + f" ({shorten_home(str(counted))} counts)."
+        for stray, counted in found.strays
+    ]
+
+
+def find_projects(owner: str, found: Owner) -> list[Project]:
+    """The owner's projects: its notebooks (memo's places), each with its clone."""
+    return [
+        Project(
+            owner,
+            name,
+            # A clone's own notebook resolved with its clone: one key in Changed.
+            notebook.path.resolve() if notebook.is_local else notebook.path,
+            notebook.clone.resolve() if notebook.clone else None,
+            notebook.is_local,
+        )
+        for name, notebook in found.notebooks.items()
     ]
 
 
@@ -147,16 +148,13 @@ def read_goals(project: Project, today: date) -> None:
     except (OSError, UnicodeDecodeError):
         project.todo_problem = "TODO.md not read (Waits on you says why)"
         return
-    if text.partition("\n")[0] != TODO_MARKER:  # as todo.sh reads it
+    if not is_managed(text):
         project.todo_problem = "TODO.md not managed by /todo: `/todo convert`"
         return
-    headings, items = parse_todo(text)
-    names = list_goals(headings)
-    if names is None:
-        project.todo_problem = "TODO.md in the former format: `/todo convert`"
-    goals = {name: Goal(*parse_goal(name)) for name in names or []}
-    for item in items:
-        goal = goals.get(item.section, project.no_goal)
+    todo = parse(text)
+    goals = {goal.name: Goal(goal.name, goal.due) for goal in todo.goals}
+    for item in todo.open_items():
+        goal = goals.get(item.goal, project.no_goal)
         goal.open_tasks += 1
         goal.on_user += item.is_on_user()
         text, due = parse_due(item.title)  # on its own line, as memo reads it
@@ -215,7 +213,7 @@ def read_activity(projects: list[Project], now: datetime) -> None:
     clones = sorted({project.clone for project in projects if project.clone})
     stores: dict[Path, dict[str, Project]] = {}
     for project in projects:  # a store's notebook is a folder of it
-        if not project.is_local():  # a clone's own notebook: the clone's work
+        if not project.is_local:  # a clone's own notebook: the clone's work
             stores.setdefault(project.home.parent, {})[project.name] = project
     # Mostly waiting on git: one pool for every store and clone.
     with ThreadPoolExecutor() as pool:
@@ -353,10 +351,12 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
     now = datetime.now().astimezone()
     every: list[Project] = []
     not_set_up: list[str] = []
+    strays: list[str] = []
     for owner in owners:
-        stores = find_stores(owner)
-        every += find_projects(owner, stores)
-        if not stores:
+        found = find_owner(owner)
+        every += find_projects(owner, found)
+        strays += name_strays(owner, found)
+        if not found.stores:
             not_set_up.append(f"- {owner}: {no_store(owner)}")
     for project in every:
         read_goals(project, now.date())
@@ -389,8 +389,13 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
     lines += not_set_up
     lines.append("# Others active this week")
     lines.append("- " + ", ".join(p.label for p in active) if active else "- none")
-    # The shown projects' only: one left out of focus and quiet stays out of sight.
-    risks = [risk for project in shown for risk in assess_risks(project, now.date())]
+    if strays:  # all of them here: At risk may count some among its "more"
+        lines += ["# Clones left out", *(f"- {stray}" for stray in strays)]
+    # Clones left out on one line, first: never counted among "more", never more
+    # than one line. Then the shown projects' only: one left out of focus and quiet
+    # stays out of sight.
+    risks = list(strays) if len(strays) <= 1 else [f"{len(strays)} {STRAYS_SAID}"]
+    risks += [risk for project in shown for risk in assess_risks(project, now.date())]
     reasons: dict[str, list[str]] = {}
     for project in shown:  # one line per reason, not per project
         if project.ci_not_read:

@@ -5,7 +5,7 @@
 set -euo pipefail
 
 readonly TODO_SCRIPT="${CLAUDE_PLUGIN_ROOT}/skills/todo/scripts/todo.sh"
-readonly NOT_MANAGED=2   # todo.sh check's exit code for a missing or unmanaged file
+readonly NOT_MANAGED=2   # todo.sh check's exit code for a missing, unreadable or unmanaged file
 
 readonly FOCUS_FILE="$HOME/.config/mneme/focus"  # todo.sh's
 

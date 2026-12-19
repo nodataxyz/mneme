@@ -83,6 +83,7 @@ from transcripts import (
     RELAYED,
     find_transcript,
     is_work,
+    is_work_record,
     local_midnight,
     parse_timestamp,
     prompt_content,
@@ -265,7 +266,7 @@ def read_session(path: Path, window: Window | None) -> Session:
         if kind == "custom-title":
             custom_title = record.get("customTitle", custom_title)
             continue
-        if "timestamp" not in record or record.get("isSidechain"):
+        if not isinstance(record.get("timestamp"), str) or record.get("isSidechain"):
             continue
         origin = prompt_origin(record)
         session.is_prompted |= origin is not None
@@ -291,8 +292,9 @@ def read_session(path: Path, window: Window | None) -> Session:
             continue
         session.cwd = record.get("cwd", session.cwd)
         session.branch = record.get("gitBranch", session.branch)
-        session.start = min(session.start or moment, moment)
-        session.end = max(session.end or moment, moment)
+        if is_work_record(record):  # a recap is no work
+            session.start = min(session.start or moment, moment)
+            session.end = max(session.end or moment, moment)
     end_turn()
     session.title = custom_title or ai_title  # the user's /rename wins
     return session
@@ -311,8 +313,9 @@ def read_sessions(window: Window) -> list[Session]:
     return sorted(kept, key=lambda session: session.start or window.start)
 
 
-def find_clones(argument: str) -> list[Path]:
-    """The clones <argument> names: a path, `<owner>/<name>` or `<name>`."""
+def find_clones(argument: str, is_stray_kept: bool = False) -> list[Path]:
+    """The clones <argument> names: a path, `<owner>/<name>` or `<name>` (those that
+    count, with the strays if kept)."""
     if not argument:
         raise UsageError("an empty repository name")
     # A path starts with ~, /, . or ..; a name like .github does not.
@@ -324,7 +327,7 @@ def find_clones(argument: str) -> list[Path]:
         raise UsageError(
             f"not a repository name (<name> or <owner>/<name>): {argument}"
         )
-    return clones_named(owner or "*", name)
+    return clones_named(owner or None, name, is_stray_kept)
 
 
 def resolve_repository(argument: str) -> Path:
@@ -671,7 +674,8 @@ def select_root(target: str | None) -> Path | None:
     current_root = find_repo_root(str(Path.cwd()))
     if current_root:  # separation: this clone only, whatever else shares its name
         if target is None or (
-            target != MACHINE and current_root in find_clones(target)
+            target != MACHINE
+            and current_root in find_clones(target, is_stray_kept=True)
         ):
             return current_root
         raise ScopeError(
@@ -752,8 +756,8 @@ def collect_detail(
 
 def collect_overview(session_id: str | None) -> list[str]:
     """The machine's overview, rendered: Running, Waits on you, Changed since you last
-    looked, and At risk when something is wrong; then, when Changed was read in full,
-    now is the user's last look."""
+    looked, and At risk when something is wrong; then the next look recorded, as far
+    as Changed was read (changes.next_look), unless the projects were not."""
     now = datetime.now().astimezone()
     look = read_last_look(now)
     lines = [f"# Debrief, {socket.gethostname()}, now ({format_time(now)})"]
@@ -769,14 +773,13 @@ def collect_overview(session_id: str | None) -> list[str]:
             lines += running.result()
         except Exception as error:  # noqa: BLE001 - any failure stays in its section
             lines += not_read("# Running", error)
-        is_read_in_full = True  # else the next look reads again from the last
+        # Said in Changed, the look then kept: no repository is known.
+        projects_failure = "" if owners else "- not set up: DEBRIEF_OWNERS is not set"
         try:
             report = projects.result()
         except Exception as error:  # noqa: BLE001
-            report = ProjectsReport(
-                [], [f"- projects: not read: {describe_failure(error)}"]
-            )
-            is_read_in_full = False
+            projects_failure = f"- projects: not read: {describe_failure(error)}"
+            report = ProjectsReport([], [projects_failure])
         try:
             lines += render_waits_on_you(waiting.result(), report.order)
         except Exception as error:  # noqa: BLE001
@@ -790,20 +793,17 @@ def collect_overview(session_id: str | None) -> list[str]:
             merged_failure = (
                 f"- pull requests merged: not read: {describe_failure(error)}"
             )
-            is_read_in_full = False
         rank = {label: index for index, label in enumerate(report.order)}
         in_order = sorted(report.projects, key=lambda p: rank.get(p.label, len(rank)))
-        commits: dict[str, str] = {}
+        next_look: LastLook | None = None  # nothing read: the look kept as it was
         try:
-            changes, read_commits = collect_changes(
-                in_order, look, merged_lines, merged_failure
+            failures = [f for f in (projects_failure, merged_failure) if f]
+            changes, next_look = collect_changes(
+                in_order, look, now, merged_lines, failures, not merged_failure
             )
             lines += changes
-            is_read_in_full = is_read_in_full and read_commits is not None
-            commits = read_commits or {}
         except Exception as error:  # noqa: BLE001
             lines.append(f"- not read: {describe_failure(error)}")
-            is_read_in_full = False
         risks = report.risks
         try:
             risks += health_problems(health.result())
@@ -813,9 +813,9 @@ def collect_overview(session_id: str | None) -> list[str]:
             more = len(risks) - AT_RISK_SHOWN
             lines += ["# At risk", *risks[:AT_RISK_SHOWN]]
             lines += [f"… and {more} more"] if more > 0 else []
-    if is_read_in_full:
+    if next_look and not projects_failure:  # else an unknown repository moves on
         try:
-            record_last_look(LastLook(now, commits))
+            record_last_look(next_look)
         except OSError as error:
             lines.append(f"- last look not recorded: {describe_failure(error)}")
     return lines
@@ -823,7 +823,7 @@ def collect_overview(session_id: str | None) -> list[str]:
 
 def collect_now() -> list[str]:
     """/debrief now: the focus list's projects with their tasks and goals, then the others
-    active this week."""
+    active this week, then the clones left out, if any."""
     now = datetime.now().astimezone()
     lines = [f"# Debrief, {socket.gethostname()}, what now ({format_time(now)})"]
     try:

@@ -1,6 +1,6 @@
 ---
 name: debrief
-description: One read-only report on dixie. On the machine, the overview - Running (the Claude sessions running now, those waiting on the user first), Waits on you (the questions and actions in the projects' TODO.md files, questions first, in the focus list's order; the rest and the pull requests counted for /triage), Changed since you last looked (tasks done, per goal if any, pull requests merged), At risk (only when something is wrong - past-due goals and items, failed CI, health problems); `now` - the focus list's projects with their tasks and goals, then the others active this week; with detail, or for one repository, Done (what was done, from git, GitHub events and Claude Code transcripts), Running, Waiting on you. Use when the user asks where they are, what now, what was done, what is running, what is waiting on them, for a debrief, a status (of the machine or of one repository), or a summary of a day or week. Arguments, all optional - machine, now, or a repository (<name>, <owner>/<name> or a path; default: the clone of the current folder, else the machine; inside a clone, only that clone), then a period for Done (today, yesterday, week, YYYY-MM-DD, or YYYY-MM-DD to YYYY-MM-DD; default today; on the machine it gives the detail), then detail for the full report.
+description: One read-only report on dixie. On the machine, the overview - Running (the Claude sessions running now, those waiting on the user first), Waits on you (the questions and actions in the projects' TODO.md files, questions first, in the focus list's order; the rest and the pull requests counted for /triage), Changed since you last looked (tasks done, per goal if any, pull requests merged), At risk (only when something is wrong - a clone left out, past-due goals and items, failed CI, health problems); `now` - the focus list's projects with their tasks and goals, then the others active this week; with detail, or for one repository, Done (what was done, from git, GitHub events and Claude Code transcripts), Running, Waiting on you. Use when the user asks where they are, what now, what was done, what is running, what is waiting on them, for a debrief, a status (of the machine or of one repository), or a summary of a day or week. Arguments, all optional - machine, now, or a repository (<name>, <owner>/<name> or a path; default: the clone of the current folder, else the machine; inside a clone, only that clone), then a period for Done (today, yesterday, week, YYYY-MM-DD, or YYYY-MM-DD to YYYY-MM-DD; default today; on the machine it gives the detail), then detail for the full report.
 argument-hint: "[machine|now|<repository>] [period] [detail]"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/collect.py *)
 ---
@@ -23,8 +23,8 @@ ${CLAUDE_SKILL_DIR}/scripts/collect.py ['machine' | 'now' | '<repository>'] ['<p
 Read all of it: when the output is saved to a file, read that file in full. Its
 first line, `# Debrief, …`, is the title; then `# ` sections: on the machine the
 overview, Running, Waits on you, Changed since you last looked, and At risk when
-something is wrong; with `now`, Focus and Others active this week; with
-`detail` or a period, Done, Running, Waiting on you, Health; for one repository,
+something is wrong; with `now`, Focus, Others active this week and Clones left out if
+any; with `detail` or a period, Done, Running, Waiting on you, Health; for one repository,
 Done, Running, Waiting on you. Render the overview and `now` with "Overview and
 now", the others with "Detail". Session lines are `you:` (the user's prompts),
 `relayed:` (another session's), `claude:` (the final reply of a turn) and `recap:`.
@@ -78,7 +78,7 @@ offer to set it (`/todo focus`).
 - [<owner>/<notebook>](<TODO.md path>): ! <action, shortened>
 
 ## Health
-- <check>: <problem, and the command that shows or fixes it>
+<as collected>
 ```
 
 **Done**
@@ -103,19 +103,16 @@ to home (`~/…`); mark this session. Shorten each recap to its next step.
 
 **Waiting on you**
 - One group per `## ` heading of the section, in its order, items in their order.
-- One line per item. Shorten a TODO item to what the user has to answer or do;
-  keep its recommendation. Group Dependabot pull requests of one repository into
-  one line with their numbers.
+- One line per item (a repository's Dependabot pull requests already on one).
+  Shorten a TODO item to what the user has to answer or do; keep its
+  recommendation.
 - Leave out empty groups. Nothing waiting at all: say so in one line.
 
-**Health** (the machine only): the problems only, one line each; the `folio check`
-findings together in one line, by kind, as the overview writes it (e.g. "notebooks
-(`folio check`): orphan (<owner>/<notebook>, …); stray folder (…)"), then the fix of
-each kind (`folio mv` or `folio forget` for an orphan). All `ok`: `All healthy.`
+**Health** (the machine only): as collected.
 
 - `not set up` (a setting, store or tool absent from this host): one line per
   section naming them. `not read` (a failure) or `incomplete`: say so in one line
-  at the end of its section.
+  at the end of its section. Health's are already so.
 
 All: change nothing (no commits, edits, reviews, merges or comments); the overview
 only records when the user looked (`~/.cache/mneme/last-looked`), for its next
