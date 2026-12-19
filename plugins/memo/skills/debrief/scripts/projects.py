@@ -107,11 +107,10 @@ def git(clone: Path, *arguments: str) -> str:
 
 
 def name_strays(owner: str, found: Owner) -> list[str]:
-    """The owner's repositories cloned twice: the clone left out (its own notebook,
-    if any, not read), and the one that counts (memo's places: ~/src's first, then by
-    host)."""
+    """The owner's clones left out (memo's places: which one counts), each with its
+    own notebook, if any, not read, and the clone that counts."""
     return [
-        f"{owner}/{stray.name}: two clones, {shorten_home(str(stray))} left out"
+        f"{owner}/{stray.name}: a clone left out, {shorten_home(str(stray))}"
         + (
             " with its own notebook, not read"
             if (stray / LOCAL_NOTEBOOK / NOTEBOOK_MARKER).exists()

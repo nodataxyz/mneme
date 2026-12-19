@@ -9,8 +9,8 @@ them (the name trigger, debrief): one rule, git-free (folders and folio's marker
   checkout (its .git a folder: a worktree's is a file), not a store, under no hidden
   folder. A link to a clone is that clone, named by the clone's own folder when both
   are found, ranked where it was best found (a clone linked into ~/src is ~/src's).
-  Two clones of one <owner>/<name> (the name case aside, as GitHub names it; both
-  layouts, or two hosts): the first counts, ~/src's before ~/<host>'s, a folder before
+  Two clones of one <owner>/<name> (case aside, as GitHub names it; both layouts, or
+  two hosts): the first counts, ~/src's before ~/<host>'s, a folder before
   a link, then by the path found; the other is a stray, said at risk.
 - A notebook: a folder of a store (.notebook), or a clone's own notes/ (folio's
   `init --local`); a store's wins over a clone's of the same name.
@@ -19,7 +19,6 @@ Locating a path (a session's folder, a worktree) is not finding: debrief asks gi
 (repositories.find_repo_root), the name trigger its own rule (locate_session).
 """
 
-import glob
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -67,18 +66,18 @@ def clone_roots() -> tuple[Path, Path]:
     return home / CODE_ROOT, home
 
 
-def owner_pattern(owner: str | None) -> str:
-    """A glob's owner part: any owner for None, else the owner's name taken literally."""
-    return "*" if owner is None else glob.escape(owner)
+def is_owner(folder: str, owner: str | None) -> bool:
+    """Whether an owner folder is the owner's (None: anyone's), case aside, as GitHub
+    and debrief's other sections compare owners."""
+    return owner is None or folder.lower() == owner.lower()
 
 
 def find_stores(owner: str | None = None) -> dict[str, list[Path]]:
-    """The owners' notebook stores, by owner (None: every owner's)."""
+    """The owners' notebook stores, by owner folder (None: every owner's)."""
     stores: dict[str, list[Path]] = {}
-    pattern = f"*/{owner_pattern(owner)}/{STORE_FOLDER}/{STORE_MARKER}"
-    for marker in sorted(Path.home().glob(pattern)):
+    for marker in sorted(Path.home().glob(f"*/*/{STORE_FOLDER}/{STORE_MARKER}")):
         host, owner_folder = marker.parents[2].name, marker.parents[1].name
-        if is_owner_folder(host, owner_folder):
+        if is_owner_folder(host, owner_folder) and is_owner(owner_folder, owner):
             stores.setdefault(owner_folder, []).append(marker.parent)
     return stores
 
@@ -87,20 +86,22 @@ def find_repositories(
     owner: str | None = None,
 ) -> tuple[dict[str, Path], list[tuple[Path, Path]]]:
     """The clone that counts of each repository of the owner (None: every owner's), by
-    "<owner>/<name>" (the owner as its folder writes it, as DEBRIEF_OWNERS and folio
-    name it; the name lowercased, as GitHub names it), and the strays: (a clone left
-    out, the one that counts). A clone found through links too is named by its own
-    folder and ranks where it was best found: ~/src before ~/<host>, a folder before
-    a link, then by the path it was found at."""
+    "<owner>/<name>" lowercased (case aside, as GitHub names them), and the strays:
+    (a clone left out, the one that counts). A clone found through links too is named
+    by its own folder and ranks where it was best found: ~/src before ~/<host>, a
+    folder before a link, then by the path it was found at."""
     best: dict[Path, tuple[int, bool, Path]] = {}  # each clone's real folder: its rank
     path_of: dict[Path, Path] = {}  # and the path that names it
     for depth, root in enumerate(clone_roots()):
-        for git_folder in sorted(root.glob(f"*/{owner_pattern(owner)}/*/.git")):
+        for git_folder in sorted(root.glob("*/*/*/.git")):
             clone = git_folder.parent
-            # A repository's main checkout (a worktree's .git is a file), not a store.
-            if not is_owner_folder(clone.parents[1].name, clone.parent.name) or not (
-                git_folder.is_dir() and not (clone / STORE_MARKER).exists()
+            host, owner_folder = clone.parents[1].name, clone.parent.name
+            if not is_owner_folder(host, owner_folder) or not is_owner(
+                owner_folder, owner
             ):
+                continue
+            # A repository's main checkout (a worktree's .git is a file), not a store.
+            if not git_folder.is_dir() or (clone / STORE_MARKER).exists():
                 continue
             real, is_link = clone.resolve(), clone.is_symlink()
             best[real] = min(
@@ -112,7 +113,7 @@ def find_repositories(
     strays: list[tuple[Path, Path]] = []
     for real in sorted(best, key=best.__getitem__):
         clone = path_of[real]
-        repository = f"{clone.parent.name}/{clone.name.lower()}"
+        repository = f"{clone.parent.name}/{clone.name}".lower()
         if repository in counted:
             strays.append((clone, counted[repository]))
         else:
@@ -124,7 +125,7 @@ def find_owner(owner: str) -> Owner:
     """The owner's stores, its notebooks (its stores' folders, a name in two: the
     first store's; then its clones' own notes/, a store's name winning), its clones
     that count and its strays."""
-    stores = find_stores(owner).get(owner, [])
+    stores = [store for found in find_stores(owner).values() for store in found]
     counted, strays = find_repositories(owner)
     clones = {clone.name: clone for clone in counted.values()}
     by_name = {name.lower(): clone for name, clone in clones.items()}  # case aside

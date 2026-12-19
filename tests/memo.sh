@@ -235,7 +235,6 @@ ln -s "$places_home/GitHub/o/twin" "$places_home/src/GitHub/o/a-twin"
 # A ~/<host> clone linked into ~/src, beside another host's clone of that name.
 mkdir -p "$places_home/GitHub/o/x/.git" "$places_home/Codeberg/o/x/.git"
 ln -s "$places_home/GitHub/o/x" "$places_home/src/GitHub/o/x"
-mkdir -p "$places_home/src/GitHub/O/x/.git" # another owner, as its folder writes it
 mkdir -p "$places_home/notes/o/notebooks/both" "$places_home/tmp/o/notebooks" \
   "$places_home/src/GitHub/o/local/notes" "$places_home/GitHub/o/both/notes"
 touch "$places_home/notes/o/notebooks/.folio" "$places_home/tmp/o/notebooks/.folio" \
@@ -276,12 +275,11 @@ sys.path.insert(0, sys.argv[2])
 from name_trigger import index_owner
 names, _ = index_owner("o")
 assert names["local"].notebook == home / "src/GitHub/o/local/notes", names["local"]
-assert find_repositories("o*") == ({}, []) and find_stores("*") == {}, "an owner is literal"
-every, _ = find_repositories()
-assert every["O/x"] == home / "src/GitHub/O/x" and every["o/x"] == home / "GitHub/o/x", every
+assert find_repositories("o*") == ({}, []) and find_stores("*") == {}, "an owner is no pattern"
+assert find_owner("O") == found and find_repositories("O") == (counted, strays), "case aside"
 assert names["r"].clone == home / "src/GitHub/o/r", names["r"]
 ' "$REPO_DIR/plugins/memo/lib" "$REPO_DIR/plugins/memo/hooks" 2>&1) || status=$?
-check "places: ~/tmp, ~/scratch, hidden folders, worktrees and links to a clone left out; ~/src first, then by host; notebooks before root notes; owners literal" \
+check "places: ~/tmp, ~/scratch, hidden folders, worktrees and links to a clone left out; ~/src first, then by host; notebooks before root notes; owners literal, case aside" \
   exits 0 "$status"
 
 # The focus list: <owner>/<name> lines, the user's order, in a private HOME.
