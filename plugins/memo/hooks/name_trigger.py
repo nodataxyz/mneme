@@ -93,11 +93,11 @@ def index_owner(owner: str) -> tuple[dict[str, Target], dict[str, Target]]:
     found = find_owner(owner)
     # Its stores' notebooks, then their root notes, then its clones (a clone's own
     # notebook with it): the first target of a name wins.
-    names: dict[str, Target] = {
-        name.lower(): Target(owner, name, notebook=notebook.path, clone=notebook.clone)
-        for name, notebook in found.notebooks.items()
-        if not notebook.is_local
-    }
+    names: dict[str, Target] = {}
+    for name, notebook in found.notebooks.items():
+        if not notebook.is_local:
+            target = Target(owner, name, notebook=notebook.path, clone=notebook.clone)
+            names.setdefault(name.lower(), target)
     for note in sorted(note for store in found.stores for note in store.glob("*.md")):
         if note.is_file():
             names.setdefault(note.stem.lower(), Target(owner, note.stem, note=note))

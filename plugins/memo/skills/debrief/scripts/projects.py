@@ -104,9 +104,9 @@ def git(clone: Path, *arguments: str) -> str:
 
 def name_strays(owner: str, found: Owner) -> list[str]:
     """The owner's repositories cloned twice: the clone left out, and the one that
-    counts (memo's places: ~/src's first)."""
+    counts (memo's places: ~/src's first, then by host)."""
     return [
-        f"{owner}/{stray.name}: cloned twice, {shorten_home(str(stray))} left out"
+        f"{owner}/{stray.name}: two clones, {shorten_home(str(stray))} left out"
         f" ({shorten_home(str(counted))} counts)."
         for stray, counted in found.strays
     ]

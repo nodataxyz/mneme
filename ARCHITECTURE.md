@@ -91,9 +91,10 @@ alone: a user with notebooks and no logbook enables `memo` only.
   name trigger, debrief), git-free, in memo's `lib/places.py` (`find_owner`: an
   owner's stores, notebooks, clones and strays, in one call): no copy under `~/tmp`
   or `~/scratch` (test runs, the sandbox, scratch topics) nor under a hidden folder
-  counts; a worktree is no clone; a repository cloned in both layouts counts once,
-  `~/src`'s, the other said at risk; a store's notebook wins over a clone's own
-  `notes/` of the same name. logbook (`common.sh`) keeps its own, the price of each
+  counts; a worktree is no clone, a link to a clone is that clone; two clones of one
+  `<owner>/<name>` (both layouts, or two hosts) count once, `~/src`'s first, then by
+  host, the other said at risk; a store's notebook wins over a clone's own `notes/` of
+  the same name (in the name trigger, a store's root note does too). logbook (`common.sh`) keeps its own, the price of each
   plugin working alone.
 - **Typed prompts**: what the user typed to Claude is a `user` record whose
   `origin.kind` is `human`, its content a string or blocks (text beside an image),

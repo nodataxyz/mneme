@@ -759,7 +759,7 @@ from places import find_owner
 from pathlib import Path
 assert clones_named("nodataxyz", "fresh") == [(Path.home() / "src/GitHub/nodataxyz/fresh").resolve()]
 strays = name_strays("nodataxyz", find_owner("nodataxyz"))
-assert strays == ["nodataxyz/fresh: cloned twice, ~/GitHub/nodataxyz/fresh left out (~/src/GitHub/nodataxyz/fresh counts)."], strays
+assert strays == ["nodataxyz/fresh: two clones, ~/GitHub/nodataxyz/fresh left out (~/src/GitHub/nodataxyz/fresh counts)."], strays
 import os
 from collect import select_root
 stray = (Path.home() / "GitHub/nodataxyz/fresh").resolve()
