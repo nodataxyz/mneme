@@ -823,7 +823,7 @@ def collect_overview(session_id: str | None) -> list[str]:
 
 def collect_now() -> list[str]:
     """/debrief now: the focus list's projects with their tasks and goals, then the others
-    active this week."""
+    active this week, then the clones left out, if any."""
     now = datetime.now().astimezone()
     lines = [f"# Debrief, {socket.gethostname()}, what now ({format_time(now)})"]
     try:

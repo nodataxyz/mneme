@@ -766,12 +766,23 @@ from collect import select_root
 from projects import collect_projects
 report = collect_projects(is_ci_read=False)
 assert report.lines[-2:] == ["# Clones left out", "- " + strays[0]], report.lines
-assert report.risks[-1] == "- " + strays[0], report.risks
+assert report.risks[0] == "- " + strays[0], report.risks
 stray = (Path.home() / "GitHub/nodataxyz/fresh").resolve()
 os.chdir(stray)  # inside the clone left out, it is the one covered
 assert select_root("nodataxyz/fresh") == stray, select_root("nodataxyz/fresh")
 ' "$(dirname "$COLLECT")"
-rm -rf "$HOME/GitHub/nodataxyz/fresh"
+# Several clones left out: one At risk line, /debrief now lists them all.
+git init -q "$HOME/GitHub/nodataxyz/docsrepo"
+check "projects: several clones left out, one At risk line first" python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from projects import STRAYS_SAID, collect_projects
+report = collect_projects(is_ci_read=False)
+assert report.risks[0] == f"- 2 {STRAYS_SAID}", report.risks
+listed = report.lines[report.lines.index("# Clones left out") + 1:]
+assert [line.split(":")[0] for line in listed] == ["- nodataxyz/docsrepo", "- nodataxyz/fresh"], listed
+' "$(dirname "$COLLECT")"
+rm -rf "$HOME/GitHub/nodataxyz/fresh" "$HOME/GitHub/nodataxyz/docsrepo"
 
 if ((failures > 0)); then
   printf '%s check(s) failed; last output:\n%s\n' "$failures" "$output" >&2

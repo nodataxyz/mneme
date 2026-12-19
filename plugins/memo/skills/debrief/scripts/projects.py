@@ -28,8 +28,9 @@ focus list's lines naming no project; then, on one line, the projects not in it
 worked on in the last ACTIVE_DAYS days (latest first): Others active this week; then,
 if any, the clones left out (Clones left out).
 
-At risk, only what is wrong, of the shown projects: past-due goals and items, failed CI;
-then, of every owner of DEBRIEF_OWNERS, a repository cloned twice (the clone left out).
+At risk, only what is wrong: first, of every owner of DEBRIEF_OWNERS, a repository
+cloned twice (the clone left out; several: their number, on one line); then, of the
+shown projects, past-due goals and items, failed CI.
 """
 
 import json
@@ -54,6 +55,8 @@ RUNS_READ = 20
 # A workflow run's conclusions that mean it failed (not success, skipped, neutral,
 # cancelled, or waiting for an approval).
 FAILED_CONCLUSIONS = ("failure", "timed_out", "startup_failure")
+# At risk's line for several clones left out, after their number.
+STRAYS_SAID = "repositories cloned twice: `/debrief now` lists the clones left out."
 BOT_SUFFIX = "[bot]"  # a bot's author name, as GitHub's apps sign
 
 
@@ -389,8 +392,11 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
     lines.append("- " + ", ".join(p.label for p in active) if active else "- none")
     if strays:  # all of them here: At risk may count some among its "more"
         lines += ["# Clones left out", *(f"- {stray}" for stray in strays)]
-    # The shown projects' only: one left out of focus and quiet stays out of sight.
-    risks = [risk for project in shown for risk in assess_risks(project, now.date())]
+    # Clones left out on one line, first: never counted among "more", never more
+    # than one line. Then the shown projects' only: one left out of focus and quiet
+    # stays out of sight.
+    risks = strays if len(strays) <= 1 else [f"{len(strays)} {STRAYS_SAID}"]
+    risks += [risk for project in shown for risk in assess_risks(project, now.date())]
     reasons: dict[str, list[str]] = {}
     for project in shown:  # one line per reason, not per project
         if project.ci_not_read:
@@ -399,7 +405,6 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
         f"{', '.join(n)}: CI could not be read ({why.rstrip('.')})."
         for why, n in reasons.items()
     ]
-    risks += strays
     return ProjectsReport(
         lines, [f"- {risk}" for risk in risks], [p.label for p in shown], every
     )
