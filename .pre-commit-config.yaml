@@ -28,24 +28,25 @@ repos:
         entry: ty check
         language: system
         types: [python]
+      # A suite reading tests/prompts.jsonl (its PROMPTS_FIXTURE) lists it in files.
       - id: home-layouts
         name: tests/home-layouts.sh
         entry: tests/home-layouts.sh
         language: system
         pass_filenames: false
-        files: ^(plugins/logbook/skills/.*\.sh|tests/home-layouts\.sh)$
+        files: ^(plugins/logbook/skills/.*\.sh|tests/home-layouts\.sh|tests/prompts\.jsonl)$
       - id: debrief
         name: tests/debrief.sh
         entry: tests/debrief.sh
         language: system
         pass_filenames: false
-        files: ^(plugins/memo/skills/debrief/scripts/.*\.py|plugins/memo/skills/todo/.*|plugins/memo/lib/.*|tests/debrief\.sh)$
+        files: ^(plugins/memo/skills/debrief/scripts/.*\.py|plugins/memo/skills/todo/.*|plugins/memo/lib/.*|tests/debrief\.sh|tests/prompts\.jsonl)$
       - id: retro
         name: tests/retro.sh
         entry: tests/retro.sh
         language: system
         pass_filenames: false
-        files: ^(plugins/logbook/skills/retro/scripts/.*\.py|tests/retro\.sh)$
+        files: ^(plugins/logbook/skills/retro/scripts/.*\.py|tests/retro\.sh|tests/prompts\.jsonl)$
       - id: memo
         name: tests/memo.sh
         entry: tests/memo.sh

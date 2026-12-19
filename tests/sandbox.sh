@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks sandbox.sh build in a temporary $HOME: the data copied with git pushes blocked,
-# the rest linked, the real data untouched, a rebuild fresh, and its refusals.
+# the rest linked, the real data untouched, a rebuild fresh, and its refusals; and its
+# stop: waiting for the sandbox's plugin processes, refusing when nothing runs.
 # Usage: tests/sandbox.sh     Prints each check; exit 1 on a failure.
 set -euo pipefail
 
@@ -14,7 +15,8 @@ unset $(git rev-parse --local-env-vars)
 
 HOME=$(mktemp -d)
 export HOME
-trap 'rm -rf -- "$HOME"' EXIT
+# Its background jobs still running end with it, even on an early exit.
+trap 'kill $(jobs -pr) 2>/dev/null || true; rm -rf -- "$HOME"' EXIT
 # A private tmux server: a running sandbox must not make build refuse here.
 export TMUX_TMPDIR=$HOME
 unset TMUX
@@ -84,15 +86,22 @@ printf -- '- [ ] A newer task.\n' >>"$store/project/TODO.md"
 check "the marker names the plugins folder the sandbox loads" \
   test "$(cat "$SANDBOX_HOME/.mneme-sandbox")" = "$REPO_DIR/plugins"
 # A process of the sandbox's plugins (logbook's writer), and a daemon it left.
-HOME=$SANDBOX_HOME bash -c 'exec -a "$1" sleep 30' _ "$REPO_DIR/plugins/logbook/writer" &
+# Both outlive every check below (stop's wait included); each is killed when done.
+HOME=$SANDBOX_HOME bash -c 'exec -a "$1" sleep 300' _ "$REPO_DIR/plugins/logbook/writer" &
 writer=$!
-HOME=$SANDBOX_HOME "$(command -v sleep)" 30 &  # a path in its command line
+HOME=$SANDBOX_HOME "$(command -v sleep)" 300 &  # a path in its command line
 daemon=$!
 sleep 0.2  # exec done
 refusal=$("$SANDBOX_SCRIPT" build 2>&1) || true
 check "refuses while a process of its plugins runs" grep -q "processes still run in the sandbox (ps -p $writer)" <<<"$refusal"
-kill "$writer"
+(sleep 1 && kill "$writer") &  # its writer ends a second after the stop
+check "stop, without its tmux session, waits for its plugins' processes" "$SANDBOX_SCRIPT" stop
+check "the stop returned once they ended" test ! -e "/proc/$writer"
 wait "$writer" 2>/dev/null || true
+status=0
+refusal=$("$SANDBOX_SCRIPT" stop 2>&1) || status=$?
+check "stop fails when nothing of it runs (a daemon it left aside)" test "$status" -ne 0
+check "and says the sandbox does not run" grep -q 'does not run' <<<"$refusal"
 echo / >"$SANDBOX_HOME/.mneme-sandbox"  # rewritten in the sandbox
 check "a daemon it left does not hold it, even with a rewritten marker" "$SANDBOX_SCRIPT" build
 kill "$daemon"

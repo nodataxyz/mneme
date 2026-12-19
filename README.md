@@ -38,8 +38,8 @@ push encrypted archives to) and `LOGBOOK_BACKUP_RECIPIENTS` (an age recipients f
 holding public keys only) in the `env` of your Claude Code settings. Design and
 restore: `ARCHITECTURE.md` › Backup.
 
-`memo` needs [folio](https://github.com/dixie6502/folio) on `PATH` and GNU
-`date` (due dates), and `note` needs `wkref` for its links. Every `TODO.md` and note lives in the current
+`memo` needs [folio](https://github.com/dixie6502/folio) on `PATH`, and `note` needs GNU
+`date` (a note's age) and `wkref` for its links. Every `TODO.md` and note lives in the current
 folder's folio notebook, outside the clones: the owner's store
 (`~/notes/<owner>/notebooks`, or `~/<Host>/<owner>/notebooks` beside the clones),
 or a local `notes/` folder elsewhere. folio's `folio-sync` service syncs the
