@@ -88,7 +88,8 @@ alone: a user with notebooks and no logbook enables `memo` only.
   written in one layout still reads the same in the other. A notebook store moved to
   `~/notes/<owner>/notebooks` is named `notes/<owner>/notebooks` in the log (accepted).
 - **Where stores, clones and notebooks are**: one rule for every memo screen (the
-  name trigger, debrief), git-free, in memo's `lib/places.py`: no copy under `~/tmp`
+  name trigger, debrief), git-free, in memo's `lib/places.py` (`find_owner`: an
+  owner's stores, notebooks, clones and strays, in one call): no copy under `~/tmp`
   or `~/scratch` (test runs, the sandbox, scratch topics) nor under a hidden folder
   counts; a worktree is no clone; a repository cloned in both layouts counts once,
   `~/src`'s, the other said at risk; a store's notebook wins over a clone's own

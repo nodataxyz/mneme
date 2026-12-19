@@ -40,12 +40,10 @@ from pathlib import Path
 # memo's lib: where stores, clones and notebooks are, as debrief finds them too.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from places import (
+    CLONE_ROOTS,
     CODE_ROOT,
-    LOCAL_NOTEBOOK,
-    NOTEBOOK_MARKER,
     STORE_FOLDER,
-    count_clones,
-    find_clones,
+    find_owner,
     find_stores,
     is_host,
 )
@@ -59,8 +57,6 @@ MIN_PREFIX = 3  # a shorter part before a hyphen ("my-site", "go-tools") is no n
 SEEN_DIR = Path.home() / ".cache/mneme/seen"
 SESSION_ID = re.compile(r"^[A-Za-z0-9_-]+$")  # used as a file name
 SEEN_KEPT_SECONDS = 7 * 24 * 3600  # a session's record outlives it by a week
-# Clone roots, deepest first: ~/src/<host>/<owner>/<repo>, ~/<host>/<owner>/<repo>.
-CLONE_ROOTS = (Path.home() / CODE_ROOT, Path.home())
 
 
 @dataclass
@@ -92,27 +88,19 @@ def read_aliases(note: Path) -> list[str]:
     return []
 
 
-def index_owner(
-    owner: str, stores: list[Path]
-) -> tuple[dict[str, Target], dict[str, Target]]:
+def index_owner(owner: str) -> tuple[dict[str, Target], dict[str, Target]]:
     """An owner's names (notebooks, root notes, clones) and the aliases they declare."""
-    names: dict[str, Target] = {}
+    found = find_owner(owner)
+    names: dict[str, Target] = {
+        name.lower(): Target(owner, name, notebook=notebook.path, clone=notebook.clone)
+        for name, notebook in found.notebooks.items()
+    }
+    for note in sorted(note for store in found.stores for note in store.glob("*.md")):
+        if note.is_file():
+            names.setdefault(note.stem.lower(), Target(owner, note.stem, note=note))
+    for name, clone in found.clones.items():
+        names.setdefault(name.lower(), Target(owner, name, clone=clone))
     aliases: dict[str, Target] = {}
-    for entry in sorted(entry for store in stores for entry in store.iterdir()):
-        if (entry / NOTEBOOK_MARKER).exists():
-            target = Target(owner, entry.name, notebook=entry)
-        elif entry.suffix == ".md" and entry.is_file():
-            target = Target(owner, entry.stem, note=entry)
-        else:
-            continue
-        names.setdefault(target.name.lower(), target)
-    for clone in count_clones(find_clones(owner))[0].values():
-        target = names.setdefault(clone.name.lower(), Target(owner, clone.name))
-        if target.note is None and target.clone is None:
-            target.clone = clone
-            local = clone / LOCAL_NOTEBOOK  # folio's `init --local`, in the repository
-            if target.notebook is None and (local / NOTEBOOK_MARKER).exists():
-                target.notebook = local
     for target in names.values():  # a note's own, or its notebook's index.md
         source = target.note or (target.notebook and target.notebook / INDEX_FILE)
         for alias in read_aliases(source) if source else []:
@@ -136,7 +124,7 @@ def locate_session(
             break
     else:
         return None, None
-    is_code = parts[:1] == ("src",)
+    is_code = parts[:1] == (CODE_ROOT,)
     if is_code:
         parts = parts[1:]
     if len(parts) < 2 or not is_host(parts[0]):
@@ -235,7 +223,7 @@ def pointers(event: dict) -> list[str]:
     names: dict[str, Target] = {}
     aliases: dict[str, Target] = {}
     for store_owner in owners:
-        owner_names, owner_aliases = index_owner(store_owner, stores[store_owner])
+        owner_names, owner_aliases = index_owner(store_owner)
         for name, target in owner_names.items():
             names.setdefault(name, target)
         for alias, target in owner_aliases.items():

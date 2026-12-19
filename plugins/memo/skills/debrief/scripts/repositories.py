@@ -7,7 +7,7 @@ from functools import cache
 from pathlib import Path
 
 import lib_path  # noqa: F401 - memo's lib/ on the path, for places
-from places import count_clones, find_clones
+from places import find_repositories
 
 TRANSCRIPTS_DIR = Path.home() / ".claude/projects"
 # The commits a report reads: every ref but the stash (its commits are no work done).
@@ -41,7 +41,7 @@ def find_repo_root(folder: str) -> Path | None:
 def clones_named(owner: str, name: str) -> list[Path]:
     """The clones of <owner>/<name> (owner "*": any) that count, one per repository
     (memo's places), resolved: as git names them."""
-    counted, _ = count_clones(find_clones(owner, name))
+    counted, _ = find_repositories(owner, name)
     return sorted(clone.resolve() for clone in counted.values())
 
 

@@ -753,10 +753,13 @@ git init -q "$HOME/GitHub/nodataxyz/fresh"
 check "projects: a repository cloned twice, the clone left out at risk" python3 -I -c '
 import sys
 sys.path.insert(0, sys.argv[1])
-from projects import find_clone, name_strays
+from projects import name_strays
+from repositories import clones_named
+from places import find_owner
 from pathlib import Path
-assert find_clone("nodataxyz", "fresh") == (Path.home() / "src/GitHub/nodataxyz/fresh").resolve()
-assert name_strays("nodataxyz") == ["nodataxyz/fresh: cloned twice, ~/GitHub/nodataxyz/fresh left out (~/src/GitHub/nodataxyz/fresh counts)."], name_strays("nodataxyz")
+assert clones_named("nodataxyz", "fresh") == [(Path.home() / "src/GitHub/nodataxyz/fresh").resolve()]
+strays = name_strays("nodataxyz", find_owner("nodataxyz"))
+assert strays == ["nodataxyz/fresh: cloned twice, ~/GitHub/nodataxyz/fresh left out (~/src/GitHub/nodataxyz/fresh counts)."], strays
 ' "$(dirname "$COLLECT")"
 rm -rf "$HOME/GitHub/nodataxyz/fresh"
 

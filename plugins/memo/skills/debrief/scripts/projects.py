@@ -39,17 +39,11 @@ from pathlib import Path
 
 import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format
 from health import run_command
-from places import STORE_MARKER, count_clones, find_clones
-from repositories import COMMIT_REFS, GITHUB_REMOTE, clones_named, shorten_home
+from places import Owner, find_owner
+from repositories import COMMIT_REFS, GITHUB_REMOTE, shorten_home
 from todo_format import TODO_FILE, is_managed, parse, parse_due
 from transcripts import latest_work
-from waiting import (
-    find_notebooks,
-    find_stores,
-    name_place,
-    no_store,
-    read_setting,
-)
+from waiting import name_place, no_store, read_setting
 
 ACTIVE_DAYS = 7  # how recent a project not in focus must be to be shown
 # todo.sh owns the focus list's format: <owner>/<name> lines, "#" comments.
@@ -75,7 +69,8 @@ class Project:
     owner: str
     name: str
     home: Path  # its notebook folder
-    clone: Path | None
+    clone: Path | None  # resolved, as git names it
+    is_local: bool = False  # a clone's own notebook: its activity is the clone's
     no_goal: Goal = field(default_factory=lambda: Goal("", None))  # its other tasks
     goals: list[Goal] = field(default_factory=list)
     todo_problem: str = ""  # why its TODO.md cannot be shown, and the /todo command
@@ -88,10 +83,6 @@ class Project:
     def label(self) -> str:
         """<owner>/<name>, as the focus list names it."""
         return f"{self.owner}/{self.name}"
-
-    def is_local(self) -> bool:
-        """A clone's own notebook: its activity is the clone's."""
-        return self.home.parent == self.clone
 
 
 def days_since(moment: datetime, now: datetime) -> int:
@@ -111,29 +102,27 @@ def git(clone: Path, *arguments: str) -> str:
     return output.strip() if is_ok else ""
 
 
-def find_clone(owner: str, name: str) -> Path | None:
-    """The clone of <owner>/<name> that counts (clones_named), if any."""
-    return next(iter(clones_named(owner, name)), None)
-
-
-def name_strays(owner: str) -> list[str]:
+def name_strays(owner: str, found: Owner) -> list[str]:
     """The owner's repositories cloned twice: the clone left out, and the one that
     counts (memo's places: ~/src's first)."""
-    counted, strays = count_clones(find_clones(owner))
     return [
         f"{owner}/{stray.name}: cloned twice, {shorten_home(str(stray))} left out"
-        f" ({shorten_home(str(counted[f'{owner}/{stray.name}']))} counts)."
-        for stray in strays
+        f" ({shorten_home(str(counted))} counts)."
+        for stray, counted in found.strays
     ]
 
 
-def find_projects(owner: str, stores: list[Path]) -> list[Project]:
-    """The owner's projects: its notebooks (find_notebooks), each with its clone."""
+def find_projects(owner: str, found: Owner) -> list[Project]:
+    """The owner's projects: its notebooks (memo's places), each with its clone."""
     return [
-        Project(owner, name, notebook, find_clone(owner, name))
-        if (notebook.parent / STORE_MARKER).exists()
-        else Project(owner, name, notebook, notebook.parent)  # a clone's own notebook
-        for name, notebook in find_notebooks(owner, stores).items()
+        Project(
+            owner,
+            name,
+            notebook.path,
+            notebook.clone.resolve() if notebook.clone else None,
+            notebook.is_local,
+        )
+        for name, notebook in found.notebooks.items()
     ]
 
 
@@ -214,7 +203,7 @@ def read_activity(projects: list[Project], now: datetime) -> None:
     clones = sorted({project.clone for project in projects if project.clone})
     stores: dict[Path, dict[str, Project]] = {}
     for project in projects:  # a store's notebook is a folder of it
-        if not project.is_local():  # a clone's own notebook: the clone's work
+        if not project.is_local:  # a clone's own notebook: the clone's work
             stores.setdefault(project.home.parent, {})[project.name] = project
     # Mostly waiting on git: one pool for every store and clone.
     with ThreadPoolExecutor() as pool:
@@ -354,10 +343,10 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
     not_set_up: list[str] = []
     strays: list[str] = []
     for owner in owners:
-        stores = find_stores(owner)
-        every += find_projects(owner, stores)
-        strays += name_strays(owner)
-        if not stores:
+        found = find_owner(owner)
+        every += find_projects(owner, found)
+        strays += name_strays(owner, found)
+        if not found.stores:
             not_set_up.append(f"- {owner}: {no_store(owner)}")
     for project in every:
         read_goals(project, now.date())

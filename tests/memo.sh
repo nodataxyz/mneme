@@ -230,20 +230,23 @@ output=$(HOME=$places_home python3 -I -c '
 import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-from places import count_clones, find_clones, find_notebooks, find_stores
+from places import Notebook, find_owner, find_repositories, find_stores
 home = Path.home()
 def named(paths):
     return [str(path.relative_to(home)) for path in paths]
 stores = find_stores()
 assert {o: named(s) for o, s in stores.items()} == {"o": ["notes/o/notebooks"]}, stores
-clones = find_clones("o")
-assert named(clones) == ["src/GitHub/o/local", "src/GitHub/o/r", "GitHub/o/both", "GitHub/o/r"], clones
-counted, strays = count_clones(clones)
+counted, strays = find_repositories("o")
 assert named(counted.values()) == ["src/GitHub/o/local", "src/GitHub/o/r", "GitHub/o/both"], counted
-assert named(strays) == ["GitHub/o/r"], strays
-notebooks = find_notebooks("o", stores["o"])
-assert {n: str(p.relative_to(home)) for n, p in notebooks.items()} == {
-    "both": "notes/o/notebooks/both", "local": "src/GitHub/o/local/notes"}, notebooks
+assert [named(pair) for pair in strays] == [["GitHub/o/r", "src/GitHub/o/r"]], strays
+found = find_owner("o")
+assert named(found.stores) == ["notes/o/notebooks"], found.stores
+assert {n: str(c.relative_to(home)) for n, c in found.clones.items()} == {
+    "local": "src/GitHub/o/local", "r": "src/GitHub/o/r", "both": "GitHub/o/both"}, found.clones
+assert found.notebooks == {
+    "both": Notebook(home / "notes/o/notebooks/both", home / "GitHub/o/both", False),
+    "local": Notebook(home / "src/GitHub/o/local/notes", home / "src/GitHub/o/local", True),
+}, found.notebooks
 ' "$REPO_DIR/plugins/memo/lib" 2>&1) || status=$?
 check "places: ~/tmp, ~/scratch, hidden folders, worktrees and links left out; ~/src first; a store's notebook first" \
   exits 0 "$status"

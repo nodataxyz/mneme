@@ -23,7 +23,7 @@ Sources, read-only:
       - every open pull request of each go repository.
     A pull request is listed once, in the first of these groups it falls in.
   - The questions and actions (`? `, `! `) of each TODO.md managed by `todo`,
-    in the owners' notebooks (find_notebooks: each notebook of their stores,
+    in the owners' notebooks (memo's places: each notebook of their stores,
     ~/*/<owner>/notebooks, marked by folio's .folio and .notebook, and their clones'
     own), or the repository's own notebook (`folio --dir` in its clone); questions
     first; ticked and answered items are left out: they wait on Claude.
@@ -41,15 +41,11 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format
-import places
 from health import run_command
-from places import LOCAL_NOTEBOOK, STORE_MARKER
+from places import LOCAL_NOTEBOOK, STORE_FOLDER, find_owner
 from repositories import shorten_home
 from todo_format import TODO_FILE, parse
 
-# An owner's notebook stores, as folio finds them: ~/<host>/<owner>/notebooks beside
-# the clones, ~/notes/<owner>/notebooks in its layout by role; folio marks each one.
-STORE_PATTERN = "*/{owner}/notebooks"
 # Most pull requests read per GitHub query.
 SEARCH_LIMIT = 100
 # Items shown on the overview; the rest are counted, for /triage.
@@ -213,36 +209,21 @@ def read_user_group(label: str, todo_file: Path) -> Group | None:
     )
 
 
-def find_stores(owner: str) -> list[Path]:
-    """The owner's notebook stores (memo's places)."""
-    return places.find_stores(owner).get(owner, [])
-
-
 def no_store(owner: str) -> str:
     """Why the owner has no store: a `not set up` note."""
-    return f"not set up: no notebook store at ~/{STORE_PATTERN.format(owner=owner)}"
-
-
-def find_notebooks(owner: str, stores: list[Path]) -> dict[str, Path]:
-    """The owner's projects' notebooks, by name (memo's places): a clone's own one
-    resolved, as git names its clone."""
-    return {
-        name: notebook
-        if (notebook.parent / STORE_MARKER).exists()
-        else notebook.resolve()
-        for name, notebook in places.find_notebooks(owner, stores).items()
-    }
+    return f"not set up: no notebook store at ~/*/{owner}/{STORE_FOLDER}"
 
 
 def read_store_groups(owners: list[str]) -> list[Group]:
     """The questions and actions of the TODO.md of every notebook of the owners."""
     groups = []
     for owner in owners:
-        stores = find_stores(owner)
-        if not stores:
+        found = find_owner(owner)
+        if not found.stores:
             groups.append(Group("", note=no_store(owner)))
-        for name, notebook in find_notebooks(owner, stores).items():
-            if group := read_user_group(f"{owner}/{name}", notebook / TODO_FILE):
+        for name, notebook in found.notebooks.items():
+            todo_file = notebook.path / TODO_FILE
+            if group := read_user_group(f"{owner}/{name}", todo_file):
                 groups.append(group)
     return groups
 
