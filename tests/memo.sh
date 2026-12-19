@@ -212,6 +212,79 @@ run_todo check "$work/TODO.md"
 check "format: a file with CRLF line ends reads as one with LF" exits 0 "$status"
 check "format: its answer still read" contains $'Answered, to act on and delete:\n  5: ? Asked? \xe2\x86\x92 yes' "$output"
 
+# Where stores, clones and notebooks are (lib/places.py), in a private HOME.
+places_home=$work/places-home
+for folder in src/GitHub/o/r GitHub/o/r src/GitHub/o/local GitHub/o/both scratch/o/x tmp/o/y \
+  .hidden/o/z src/GitHub/.o/w; do
+  mkdir -p "$places_home/$folder/.git"
+done
+mkdir -p "$places_home/src/GitHub/o/tree" && echo 'gitdir: elsewhere' >"$places_home/src/GitHub/o/tree/.git"
+ln -s "$places_home/src/GitHub/o/r" "$places_home/GitHub/o/link"
+ln -s "$places_home/src/GitHub/o/r" "$places_home/src/GitHub/o/alias" # sorts before r
+# One name on two hosts, and a ~/src clone linked from elsewhere beside an old copy.
+mkdir -p "$places_home/src/Codeberg/o/mirror/.git" "$places_home/src/GitHub/o/mirror/.git" \
+  "$work/far/.git" "$places_home/GitHub/o/far/.git"
+ln -s "$work/far" "$places_home/src/GitHub/o/far"
+# A ~/src link to a ~/<host> clone, named otherwise; a name differing in case only;
+# a ~/src clone beside a ~/src link to its ~/<host> copy.
+ln -s "$places_home/GitHub/o/both" "$places_home/src/GitHub/o/aaa"
+mkdir -p "$places_home/GitHub/o/Local/.git" "$places_home/src/GitHub/o/twin/.git" \
+  "$places_home/GitHub/o/twin/.git" "$places_home/notes/o/notebooks/Mirror"
+touch "$places_home/notes/o/notebooks/Mirror/.notebook"
+ln -s "$places_home/GitHub/o/twin" "$places_home/src/GitHub/o/a-twin"
+# A ~/<host> clone linked into ~/src, beside another host's clone of that name.
+mkdir -p "$places_home/GitHub/o/x/.git" "$places_home/Codeberg/o/x/.git"
+ln -s "$places_home/GitHub/o/x" "$places_home/src/GitHub/o/x"
+mkdir -p "$places_home/src/GitHub/o/nested/n/.git" # below a folder that is no clone
+mkdir -p "$places_home/notes/o/notebooks/both" "$places_home/tmp/o/notebooks" \
+  "$places_home/src/GitHub/o/local/notes" "$places_home/GitHub/o/both/notes"
+touch "$places_home/notes/o/notebooks/.folio" "$places_home/tmp/o/notebooks/.folio" \
+  "$places_home/notes/o/notebooks/both/.notebook" "$places_home/src/GitHub/o/local/notes/.notebook" \
+  "$places_home/GitHub/o/both/notes/.notebook" "$places_home/notes/o/notebooks/local.md"
+status=0
+output=$(HOME=$places_home python3 -I -c '
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from places import Notebook, find_owner, find_repositories, find_stores
+home = Path.home()
+def named(paths):
+    return [str(path.relative_to(home)) for path in paths]
+stores = find_stores()
+assert {o: named(s) for o, s in stores.items()} == {"o": ["notes/o/notebooks"]}, stores
+counted, strays = find_repositories("o")
+assert {k: str(v.relative_to(home)) for k, v in counted.items()} == {
+    "o/mirror": "src/Codeberg/o/mirror", "o/far": "src/GitHub/o/far",
+    "o/local": "src/GitHub/o/local", "o/r": "src/GitHub/o/r", "o/twin": "src/GitHub/o/twin",
+    "o/both": "GitHub/o/both", "o/x": "GitHub/o/x", "o/Local": "GitHub/o/Local"}, counted
+assert [named(pair) for pair in strays] == [
+    ["src/GitHub/o/mirror", "src/Codeberg/o/mirror"], ["GitHub/o/twin", "src/GitHub/o/twin"],
+    ["Codeberg/o/x", "GitHub/o/x"],
+    ["GitHub/o/far", "src/GitHub/o/far"], ["GitHub/o/r", "src/GitHub/o/r"]], strays
+found = find_owner("o")
+assert named(found.stores) == ["notes/o/notebooks"], found.stores
+assert {n: str(c.relative_to(home)) for n, c in found.clones.items()} == {
+    "mirror": "src/Codeberg/o/mirror", "far": "src/GitHub/o/far", "local": "src/GitHub/o/local",
+    "r": "src/GitHub/o/r", "twin": "src/GitHub/o/twin", "both": "GitHub/o/both",
+    "x": "GitHub/o/x", "Local": "GitHub/o/Local"}, found.clones
+assert found.notebooks == {
+    "Mirror": Notebook(home / "notes/o/notebooks/Mirror", None, False),
+    "both": Notebook(home / "notes/o/notebooks/both", home / "GitHub/o/both", False),
+    "local": Notebook(home / "src/GitHub/o/local/notes", home / "src/GitHub/o/local", True),
+}, found.notebooks
+sys.path.insert(0, sys.argv[2])
+from name_trigger import index_owner
+names, _ = index_owner("o")
+assert names["local"].notebook == home / "src/GitHub/o/local/notes", names["local"]
+assert find_repositories("o*") == ({}, []) and find_stores("*") == {}, "an owner is no pattern"
+assert find_repositories("o/nested") == ({}, []), "an owner is one folder"
+assert find_repositories("O") == ({}, []), "an owner as its folder writes it"
+assert names["r"].clone == home / "src/GitHub/o/r", names["r"]
+assert names["mirror"].clone == home / "src/Codeberg/o/mirror", names["mirror"]
+' "$REPO_DIR/plugins/memo/lib" "$REPO_DIR/plugins/memo/hooks" 2>&1) || status=$?
+check "places: ~/tmp, ~/scratch, hidden folders, worktrees and links to a clone left out; ~/src first, then by host; notebooks before root notes; owners and names as written" \
+  exits 0 "$status"
+
 # The focus list: <owner>/<name> lines, the user's order, in a private HOME.
 focus_home=$work/focus-home
 mkdir -p "$focus_home/.config/mneme"

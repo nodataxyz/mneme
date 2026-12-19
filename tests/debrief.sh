@@ -748,6 +748,42 @@ assert not session("/tmp/run", 5).is_kept(), "/tmp"
 assert not session(str(Path.home() / "tmp/run"), 5).is_kept(), "~/tmp"
 ' "$(dirname "$COLLECT")"
 
+# One repository cloned twice: the ~/src clone counts, the other is said at risk.
+git init -q "$HOME/GitHub/nodataxyz/fresh"
+mkdir -p "$HOME/GitHub/nodataxyz/fresh/notes" && touch "$HOME/GitHub/nodataxyz/fresh/notes/.notebook"
+check "projects: a repository cloned twice, the clone left out at risk and still covered from inside" python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from projects import name_strays
+from repositories import clones_named
+from places import find_owner
+from pathlib import Path
+assert clones_named("nodataxyz", "fresh") == [(Path.home() / "src/GitHub/nodataxyz/fresh").resolve()]
+strays = name_strays("nodataxyz", find_owner("nodataxyz"))
+assert strays == ["nodataxyz/fresh: a clone left out, ~/GitHub/nodataxyz/fresh with its own notebook, not read (~/src/GitHub/nodataxyz/fresh counts)."], strays
+import os
+from collect import select_root
+from projects import collect_projects
+report = collect_projects(is_ci_read=False)
+assert report.lines[-2:] == ["# Clones left out", "- " + strays[0]], report.lines
+assert report.risks[0] == "- " + strays[0], report.risks
+stray = (Path.home() / "GitHub/nodataxyz/fresh").resolve()
+os.chdir(stray)  # inside the clone left out, it is the one covered
+assert select_root("nodataxyz/fresh") == stray, select_root("nodataxyz/fresh")
+' "$(dirname "$COLLECT")"
+# Several clones left out: one At risk line, /debrief now lists them all.
+git init -q "$HOME/GitHub/nodataxyz/docsrepo"
+check "projects: several clones left out, one At risk line first" python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from projects import STRAYS_SAID, collect_projects
+report = collect_projects(is_ci_read=False)
+assert report.risks[0] == f"- 2 {STRAYS_SAID}", report.risks
+listed = report.lines[report.lines.index("# Clones left out") + 1:]
+assert [line.split(":")[0] for line in listed] == ["- nodataxyz/docsrepo", "- nodataxyz/fresh"], listed
+' "$(dirname "$COLLECT")"
+rm -rf "$HOME/GitHub/nodataxyz/fresh" "$HOME/GitHub/nodataxyz/docsrepo"
+
 if ((failures > 0)); then
   printf '%s check(s) failed; last output:\n%s\n' "$failures" "$output" >&2
   exit 1

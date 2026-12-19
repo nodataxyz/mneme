@@ -37,10 +37,17 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-STORE_MARKER = ".folio"  # folio's marker of a notebook store
-NOTEBOOK_MARKER = ".notebook"  # and of a notebook
-LOCAL_NOTEBOOK = "notes"  # a folder's own notebook (folio's `init --local`)
-STORE_FOLDER = "notebooks"  # a store: ~/<host or notes>/<owner>/notebooks
+# memo's lib: where stores, clones and notebooks are, as debrief finds them too.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from places import (
+    CODE_ROOT,
+    STORE_FOLDER,
+    clone_roots,
+    find_owner,
+    find_stores,
+    is_host,
+)
+
 INDEX_FILE = "index.md"
 TODO_FILE = "TODO.md"
 ALIASES = re.compile(r"^aliases:\s*(.+)$", re.IGNORECASE)
@@ -50,10 +57,6 @@ MIN_PREFIX = 3  # a shorter part before a hyphen ("my-site", "go-tools") is no n
 SEEN_DIR = Path.home() / ".cache/mneme/seen"
 SESSION_ID = re.compile(r"^[A-Za-z0-9_-]+$")  # used as a file name
 SEEN_KEPT_SECONDS = 7 * 24 * 3600  # a session's record outlives it by a week
-# Clone roots, deepest first: ~/src/<host>/<owner>/<repo>, ~/<host>/<owner>/<repo>.
-CLONE_ROOTS = (Path.home() / "src", Path.home())
-# Home folders whose clones are no owner's: scratch topics, test runs.
-NOT_HOSTS = ("scratch", "tmp")
 
 
 @dataclass
@@ -71,42 +74,6 @@ class Target:
         return str(self.note or self.notebook or self.clone)
 
 
-def find_stores() -> dict[str, list[Path]]:
-    """Every owner's notebook stores, in either layout: {owner: stores}."""
-    stores: dict[str, list[Path]] = {}
-    for marker in sorted(Path.home().glob(f"*/*/{STORE_FOLDER}/{STORE_MARKER}")):
-        if is_host(marker.parents[2].name):  # not a copy in ~/tmp or ~/scratch
-            stores.setdefault(marker.parent.parent.name, []).append(marker.parent)
-    return stores
-
-
-def is_clone(folder: Path) -> bool:
-    """A repository's main checkout, outside hidden folders, and not a notebook store."""
-    # debrief's repositories.is_clone rules, without git: a worktree's .git is a file;
-    # its folders count, not its own name (a .github repository is a clone).
-    folders = folder.relative_to(Path.home()).parts[:-1]
-    return (
-        (folder / ".git").is_dir()
-        and not (folder / STORE_MARKER).exists()
-        and not any(part.startswith(".") for part in folders)
-    )
-
-
-def is_host(folder: str) -> bool:
-    """A clone root's folder that holds owners' clones (GitHub, Codeberg)."""
-    return not folder.startswith(".") and folder not in NOT_HOSTS
-
-
-def find_clones(owner: str) -> list[Path]:
-    """The owner's clones, in either layout."""
-    return [
-        git_dir.parent
-        for root in CLONE_ROOTS
-        for git_dir in sorted(root.glob(f"*/{owner}/*/.git"))
-        if is_host(git_dir.parents[2].name) and is_clone(git_dir.parent)
-    ]
-
-
 def read_aliases(note: Path) -> list[str]:
     """The aliases an "aliases:" line among a note's first lines declares."""
     try:
@@ -121,27 +88,24 @@ def read_aliases(note: Path) -> list[str]:
     return []
 
 
-def index_owner(
-    owner: str, stores: list[Path]
-) -> tuple[dict[str, Target], dict[str, Target]]:
+def index_owner(owner: str) -> tuple[dict[str, Target], dict[str, Target]]:
     """An owner's names (notebooks, root notes, clones) and the aliases they declare."""
+    found = find_owner(owner)
+    # Its notebooks (a clone's own with its clone), then its stores' root notes, then
+    # its other clones: the first target of a name wins, a notebook taking the clone
+    # of its name case aside.
     names: dict[str, Target] = {}
-    aliases: dict[str, Target] = {}
-    for entry in sorted(entry for store in stores for entry in store.iterdir()):
-        if (entry / NOTEBOOK_MARKER).exists():
-            target = Target(owner, entry.name, notebook=entry)
-        elif entry.suffix == ".md" and entry.is_file():
-            target = Target(owner, entry.stem, note=entry)
-        else:
-            continue
-        names.setdefault(target.name.lower(), target)
-    for clone in find_clones(owner):
-        target = names.setdefault(clone.name.lower(), Target(owner, clone.name))
+    for name, notebook in found.notebooks.items():
+        target = Target(owner, name, notebook=notebook.path, clone=notebook.clone)
+        names.setdefault(name.lower(), target)
+    for note in sorted(note for store in found.stores for note in store.glob("*.md")):
+        if note.is_file():
+            names.setdefault(note.stem.lower(), Target(owner, note.stem, note=note))
+    for name, clone in found.clones.items():  # a notebook of its name, case aside
+        target = names.setdefault(name.lower(), Target(owner, name))
         if target.note is None and target.clone is None:
             target.clone = clone
-            local = clone / LOCAL_NOTEBOOK  # folio's `init --local`, in the repository
-            if target.notebook is None and (local / NOTEBOOK_MARKER).exists():
-                target.notebook = local
+    aliases: dict[str, Target] = {}
     for target in names.values():  # a note's own, or its notebook's index.md
         source = target.note or (target.notebook and target.notebook / INDEX_FILE)
         for alias in read_aliases(source) if source else []:
@@ -165,7 +129,7 @@ def locate_session(
             break
     else:
         return None, None
-    is_code = parts[:1] == ("src",)
+    is_code = parts[:1] == (CODE_ROOT,)
     if is_code:
         parts = parts[1:]
     if len(parts) < 2 or not is_host(parts[0]):
@@ -177,7 +141,7 @@ def locate_session(
         is_code or store.parents[1].name == host for store in stores.get(owner, [])
     )
     has_clone = any(
-        next((root / host / owner).glob("*/.git"), None) for root in CLONE_ROOTS
+        next((root / host / owner).glob("*/.git"), None) for root in clone_roots()
     )
     return (owner, project) if has_store or has_clone else (None, None)
 
@@ -264,7 +228,7 @@ def pointers(event: dict) -> list[str]:
     names: dict[str, Target] = {}
     aliases: dict[str, Target] = {}
     for store_owner in owners:
-        owner_names, owner_aliases = index_owner(store_owner, stores[store_owner])
+        owner_names, owner_aliases = index_owner(store_owner)
         for name, target in owner_names.items():
             names.setdefault(name, target)
         for alias, target in owner_aliases.items():
