@@ -20,6 +20,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import lib_path  # noqa: F401 - memo's lib/ on the path, for places
+from places import STORE_FOLDER
 from repositories import shorten_home
 
 # logbook's paths, owned by its log/scripts/common.sh.
@@ -30,7 +32,6 @@ RUN_LOG = f"{LOGBOOK_STATE}/run.log"
 # The sweep backs up daily; one missed day is not news.
 BACKUP_MAX_AGE_DAYS = 2
 FOLIO_SYNC_UNIT = "folio-sync.service"
-STORE_FOLDER = "notebooks"  # folio's: a store is ~/<host or notes>/<owner>/notebooks
 # A problem's pointer to where to look (", see <log>", ", in `<command>`"): the
 # detail's, not the overview's.
 POINTER = re.compile(r",\s+(?:see|in)\s+.*$")

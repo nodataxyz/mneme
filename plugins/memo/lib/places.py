@@ -7,8 +7,8 @@ them (the name trigger, debrief): one rule, git-free (folders and folio's marker
 - A store: ~/<host>/<owner>/notebooks, marked by folio's .folio.
 - A clone: ~/src/<host>/<owner>/<name> or ~/<host>/<owner>/<name>, a repository's main
   checkout (its .git a folder: a worktree's is a file), not a store, under no hidden
-  folder. A link to another clone is that clone. One repository (<owner>/<name>)
-  cloned twice: the first counts, ~/src's before ~/<host>'s; the other is a stray.
+  folder. A link to another clone is that clone. One repository
+  (<host>/<owner>/<name>) cloned in both layouts: ~/src's counts, the other is a stray.
 - A notebook: a folder of a store (.notebook), or a clone's own notes/ (folio's
   `init --local`); a store's wins over a clone's of the same name.
 
@@ -79,26 +79,33 @@ def find_repositories(
     owner: str = "*", name: str = "*"
 ) -> tuple[dict[str, Path], list[tuple[Path, Path]]]:
     """The clone that counts of each repository <owner>/<name> ("*": any), by
-    "<owner>/<name>" (~/src's first), and the strays: (a clone left out, the one that
-    counts). A link to a clone already found is that clone."""
+    "<host>/<owner>/<name>" (~/src's first), and the strays: (a clone left out, the
+    one that counts). A link to a clone found is that clone, under the clone's name."""
     home = Path.home()
+    candidates = [
+        git_folder.parent
+        for root in CLONE_ROOTS
+        for git_folder in sorted(root.glob(f"*/{owner}/{name}/.git"))
+        if not (root == home and git_folder.parents[2].name == CODE_ROOT)
+    ]  # ~/src seen from home left out
     counted: dict[str, Path] = {}
     strays: list[tuple[Path, Path]] = []
     seen: set[Path] = set()
-    for root in CLONE_ROOTS:
-        for git_folder in sorted(root.glob(f"*/{owner}/{name}/.git")):
-            clone = git_folder.parent
-            host = clone.parents[1].name
-            if (root == home and host == CODE_ROOT) or not is_host(host):
-                continue  # ~/src seen from home, or no host
-            if not is_clone(clone) or (real := clone.resolve()) in seen:
-                continue
-            seen.add(real)
-            repository = f"{clone.parent.name}/{clone.name}"
-            if repository in counted:
-                strays.append((clone, counted[repository]))
-            else:
-                counted[repository] = clone
+    # Folders before links: a clone keeps its name when a link to it is found too.
+    for clone in sorted(candidates, key=Path.is_symlink):
+        host = clone.parents[1].name
+        if (
+            not is_host(host)
+            or not is_clone(clone)
+            or (real := clone.resolve()) in seen
+        ):
+            continue
+        seen.add(real)
+        repository = f"{host}/{clone.parent.name}/{clone.name}"
+        if repository in counted:
+            strays.append((clone, counted[repository]))
+        else:
+            counted[repository] = clone
     return counted, strays
 
 
@@ -108,7 +115,9 @@ def find_owner(owner: str) -> Owner:
     that count and its strays."""
     stores = find_stores(owner).get(owner, [])
     counted, strays = find_repositories(owner)
-    clones = {clone.name: clone for clone in counted.values()}
+    clones: dict[str, Path] = {}  # a name on two hosts: the first's
+    for clone in counted.values():
+        clones.setdefault(clone.name, clone)
     notebooks: dict[str, Notebook] = {}
     for store in stores:
         for marker in sorted(store.glob(f"*/{NOTEBOOK_MARKER}")):

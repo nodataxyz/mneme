@@ -313,8 +313,9 @@ def read_sessions(window: Window) -> list[Session]:
     return sorted(kept, key=lambda session: session.start or window.start)
 
 
-def find_clones(argument: str) -> list[Path]:
-    """The clones <argument> names: a path, `<owner>/<name>` or `<name>`."""
+def find_clones(argument: str, is_stray_kept: bool = False) -> list[Path]:
+    """The clones <argument> names: a path, `<owner>/<name>` or `<name>` (those that
+    count, with the strays if kept)."""
     if not argument:
         raise UsageError("an empty repository name")
     # A path starts with ~, /, . or ..; a name like .github does not.
@@ -326,7 +327,7 @@ def find_clones(argument: str) -> list[Path]:
         raise UsageError(
             f"not a repository name (<name> or <owner>/<name>): {argument}"
         )
-    return clones_named(owner or "*", name)
+    return clones_named(owner or "*", name, is_stray_kept)
 
 
 def resolve_repository(argument: str) -> Path:
@@ -673,7 +674,8 @@ def select_root(target: str | None) -> Path | None:
     current_root = find_repo_root(str(Path.cwd()))
     if current_root:  # separation: this clone only, whatever else shares its name
         if target is None or (
-            target != MACHINE and current_root in find_clones(target)
+            target != MACHINE
+            and current_root in find_clones(target, is_stray_kept=True)
         ):
             return current_root
         raise ScopeError(

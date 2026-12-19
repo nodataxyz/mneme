@@ -220,11 +220,13 @@ for folder in src/GitHub/o/r GitHub/o/r src/GitHub/o/local GitHub/o/both scratch
 done
 mkdir -p "$places_home/src/GitHub/o/tree" && echo 'gitdir: elsewhere' >"$places_home/src/GitHub/o/tree/.git"
 ln -s "$places_home/src/GitHub/o/r" "$places_home/GitHub/o/link"
+ln -s "$places_home/src/GitHub/o/r" "$places_home/src/GitHub/o/alias" # sorts before r
+mkdir -p "$places_home/src/Codeberg/o/r/.git" # another repository of that name
 mkdir -p "$places_home/notes/o/notebooks/both" "$places_home/tmp/o/notebooks" \
   "$places_home/src/GitHub/o/local/notes" "$places_home/GitHub/o/both/notes"
 touch "$places_home/notes/o/notebooks/.folio" "$places_home/tmp/o/notebooks/.folio" \
   "$places_home/notes/o/notebooks/both/.notebook" "$places_home/src/GitHub/o/local/notes/.notebook" \
-  "$places_home/GitHub/o/both/notes/.notebook"
+  "$places_home/GitHub/o/both/notes/.notebook" "$places_home/notes/o/notebooks/local.md"
 status=0
 output=$(HOME=$places_home python3 -I -c '
 import sys
@@ -237,18 +239,24 @@ def named(paths):
 stores = find_stores()
 assert {o: named(s) for o, s in stores.items()} == {"o": ["notes/o/notebooks"]}, stores
 counted, strays = find_repositories("o")
-assert named(counted.values()) == ["src/GitHub/o/local", "src/GitHub/o/r", "GitHub/o/both"], counted
+assert named(counted.values()) == [
+    "src/Codeberg/o/r", "src/GitHub/o/local", "src/GitHub/o/r", "GitHub/o/both"], counted
 assert [named(pair) for pair in strays] == [["GitHub/o/r", "src/GitHub/o/r"]], strays
 found = find_owner("o")
 assert named(found.stores) == ["notes/o/notebooks"], found.stores
 assert {n: str(c.relative_to(home)) for n, c in found.clones.items()} == {
-    "local": "src/GitHub/o/local", "r": "src/GitHub/o/r", "both": "GitHub/o/both"}, found.clones
+    "r": "src/Codeberg/o/r", "local": "src/GitHub/o/local", "both": "GitHub/o/both"}, found.clones
 assert found.notebooks == {
     "both": Notebook(home / "notes/o/notebooks/both", home / "GitHub/o/both", False),
     "local": Notebook(home / "src/GitHub/o/local/notes", home / "src/GitHub/o/local", True),
 }, found.notebooks
-' "$REPO_DIR/plugins/memo/lib" 2>&1) || status=$?
-check "places: ~/tmp, ~/scratch, hidden folders, worktrees and links left out; ~/src first; a store's notebook first" \
+sys.path.insert(0, sys.argv[2])
+from name_trigger import index_owner
+names, _ = index_owner("o")
+assert names["local"].note == home / "notes/o/notebooks/local.md", names["local"]
+assert names["r"].clone == home / "src/Codeberg/o/r", names["r"]
+' "$REPO_DIR/plugins/memo/lib" "$REPO_DIR/plugins/memo/hooks" 2>&1) || status=$?
+check "places: ~/tmp, ~/scratch, hidden folders, worktrees and links left out; ~/src first; a store's notebook, then a root note, first" \
   exits 0 "$status"
 
 # The focus list: <owner>/<name> lines, the user's order, in a private HOME.

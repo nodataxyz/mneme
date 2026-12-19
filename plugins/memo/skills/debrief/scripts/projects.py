@@ -118,7 +118,8 @@ def find_projects(owner: str, found: Owner) -> list[Project]:
         Project(
             owner,
             name,
-            notebook.path,
+            # A clone's own notebook resolved with its clone: one key in Changed.
+            notebook.path.resolve() if notebook.is_local else notebook.path,
             notebook.clone.resolve() if notebook.clone else None,
             notebook.is_local,
         )

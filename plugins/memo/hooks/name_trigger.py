@@ -91,15 +91,22 @@ def read_aliases(note: Path) -> list[str]:
 def index_owner(owner: str) -> tuple[dict[str, Target], dict[str, Target]]:
     """An owner's names (notebooks, root notes, clones) and the aliases they declare."""
     found = find_owner(owner)
+    # Its stores' notebooks, then their root notes, then its clones (a clone's own
+    # notebook with it): the first target of a name wins.
     names: dict[str, Target] = {
         name.lower(): Target(owner, name, notebook=notebook.path, clone=notebook.clone)
         for name, notebook in found.notebooks.items()
+        if not notebook.is_local
     }
     for note in sorted(note for store in found.stores for note in store.glob("*.md")):
         if note.is_file():
             names.setdefault(note.stem.lower(), Target(owner, note.stem, note=note))
     for name, clone in found.clones.items():
-        names.setdefault(name.lower(), Target(owner, name, clone=clone))
+        local = found.notebooks.get(name)
+        notebook = local.path if local and local.is_local else None
+        names.setdefault(
+            name.lower(), Target(owner, name, notebook=notebook, clone=clone)
+        )
     aliases: dict[str, Target] = {}
     for target in names.values():  # a note's own, or its notebook's index.md
         source = target.note or (target.notebook and target.notebook / INDEX_FILE)

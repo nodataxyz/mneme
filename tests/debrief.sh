@@ -750,7 +750,7 @@ assert not session(str(Path.home() / "tmp/run"), 5).is_kept(), "~/tmp"
 
 # One repository cloned twice: the ~/src clone counts, the other is said at risk.
 git init -q "$HOME/GitHub/nodataxyz/fresh"
-check "projects: a repository cloned twice, the clone left out at risk" python3 -I -c '
+check "projects: a repository cloned twice, the clone left out at risk and still covered from inside" python3 -I -c '
 import sys
 sys.path.insert(0, sys.argv[1])
 from projects import name_strays
@@ -760,6 +760,11 @@ from pathlib import Path
 assert clones_named("nodataxyz", "fresh") == [(Path.home() / "src/GitHub/nodataxyz/fresh").resolve()]
 strays = name_strays("nodataxyz", find_owner("nodataxyz"))
 assert strays == ["nodataxyz/fresh: cloned twice, ~/GitHub/nodataxyz/fresh left out (~/src/GitHub/nodataxyz/fresh counts)."], strays
+import os
+from collect import select_root
+stray = (Path.home() / "GitHub/nodataxyz/fresh").resolve()
+os.chdir(stray)  # inside the clone left out, it is the one covered
+assert select_root("nodataxyz/fresh") == stray, select_root("nodataxyz/fresh")
 ' "$(dirname "$COLLECT")"
 rm -rf "$HOME/GitHub/nodataxyz/fresh"
 
