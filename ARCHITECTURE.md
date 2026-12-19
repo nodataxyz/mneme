@@ -93,7 +93,7 @@ alone: a user with notebooks and no logbook enables `memo` only.
   or `~/scratch` (test runs, the sandbox, scratch topics) nor under a hidden folder
   counts; a worktree is no clone, a link to a clone is that clone (named by its folder,
   ranked where best found: one linked into `~/src` is `~/src`'s); two clones of one
-  `<owner>/<name>` (case aside, as GitHub; both layouts, or two hosts) count once,
+  `<owner>/<name>` (case included; both layouts, or two hosts) count once,
   `~/src`'s first, a folder before a link, then by path, the other said at risk; a store's notebook wins over a clone's own `notes/` of
   the same name, and both over a store's root note (the name trigger). logbook (`common.sh`) keeps its own, the price of each
   plugin working alone.

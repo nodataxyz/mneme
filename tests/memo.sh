@@ -225,7 +225,7 @@ ln -s "$places_home/src/GitHub/o/r" "$places_home/src/GitHub/o/alias" # sorts be
 mkdir -p "$places_home/src/Codeberg/o/mirror/.git" "$places_home/src/GitHub/o/mirror/.git" \
   "$work/far/.git" "$places_home/GitHub/o/far/.git"
 ln -s "$work/far" "$places_home/src/GitHub/o/far"
-# A ~/src link to a ~/<host> clone, named otherwise; a name differing only in case;
+# A ~/src link to a ~/<host> clone, named otherwise; a name differing in case only;
 # a ~/src clone beside a ~/src link to its ~/<host> copy.
 ln -s "$places_home/GitHub/o/both" "$places_home/src/GitHub/o/aaa"
 mkdir -p "$places_home/GitHub/o/Local/.git" "$places_home/src/GitHub/o/twin/.git" \
@@ -255,19 +255,19 @@ counted, strays = find_repositories("o")
 assert {k: str(v.relative_to(home)) for k, v in counted.items()} == {
     "o/mirror": "src/Codeberg/o/mirror", "o/far": "src/GitHub/o/far",
     "o/local": "src/GitHub/o/local", "o/r": "src/GitHub/o/r", "o/twin": "src/GitHub/o/twin",
-    "o/both": "GitHub/o/both", "o/x": "GitHub/o/x"}, counted
+    "o/both": "GitHub/o/both", "o/x": "GitHub/o/x", "o/Local": "GitHub/o/Local"}, counted
 assert [named(pair) for pair in strays] == [
     ["src/GitHub/o/mirror", "src/Codeberg/o/mirror"], ["GitHub/o/twin", "src/GitHub/o/twin"],
-    ["Codeberg/o/x", "GitHub/o/x"], ["GitHub/o/Local", "src/GitHub/o/local"],
+    ["Codeberg/o/x", "GitHub/o/x"],
     ["GitHub/o/far", "src/GitHub/o/far"], ["GitHub/o/r", "src/GitHub/o/r"]], strays
 found = find_owner("o")
 assert named(found.stores) == ["notes/o/notebooks"], found.stores
 assert {n: str(c.relative_to(home)) for n, c in found.clones.items()} == {
     "mirror": "src/Codeberg/o/mirror", "far": "src/GitHub/o/far", "local": "src/GitHub/o/local",
     "r": "src/GitHub/o/r", "twin": "src/GitHub/o/twin", "both": "GitHub/o/both",
-    "x": "GitHub/o/x"}, found.clones
+    "x": "GitHub/o/x", "Local": "GitHub/o/Local"}, found.clones
 assert found.notebooks == {
-    "Mirror": Notebook(home / "notes/o/notebooks/Mirror", home / "src/Codeberg/o/mirror", False),
+    "Mirror": Notebook(home / "notes/o/notebooks/Mirror", None, False),
     "both": Notebook(home / "notes/o/notebooks/both", home / "GitHub/o/both", False),
     "local": Notebook(home / "src/GitHub/o/local/notes", home / "src/GitHub/o/local", True),
 }, found.notebooks
@@ -276,10 +276,10 @@ from name_trigger import index_owner
 names, _ = index_owner("o")
 assert names["local"].notebook == home / "src/GitHub/o/local/notes", names["local"]
 assert find_repositories("o*") == ({}, []) and find_stores("*") == {}, "an owner is no pattern"
-assert find_owner("O") == found and find_repositories("O") == (counted, strays), "case aside"
+assert find_repositories("O") == ({}, []), "an owner as its folder writes it"
 assert names["r"].clone == home / "src/GitHub/o/r", names["r"]
 ' "$REPO_DIR/plugins/memo/lib" "$REPO_DIR/plugins/memo/hooks" 2>&1) || status=$?
-check "places: ~/tmp, ~/scratch, hidden folders, worktrees and links to a clone left out; ~/src first, then by host; notebooks before root notes; owners literal, case aside" \
+check "places: ~/tmp, ~/scratch, hidden folders, worktrees and links to a clone left out; ~/src first, then by host; notebooks before root notes; owners and names as written" \
   exits 0 "$status"
 
 # The focus list: <owner>/<name> lines, the user's order, in a private HOME.

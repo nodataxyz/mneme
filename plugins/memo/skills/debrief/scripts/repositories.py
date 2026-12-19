@@ -46,9 +46,7 @@ def clones_named(
     counted, strays = find_repositories(owner)
     kept = [stray for stray, _ in strays] if is_stray_kept else []
     return sorted(
-        clone.resolve()
-        for clone in [*counted.values(), *kept]
-        if clone.name.lower() == name.lower()
+        clone.resolve() for clone in [*counted.values(), *kept] if clone.name == name
     )
 
 
