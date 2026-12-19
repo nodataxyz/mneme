@@ -38,12 +38,18 @@ def find_repo_root(folder: str) -> Path | None:
     return common_dir.parent if common_dir.name == ".git" else common_dir
 
 
-def clones_named(owner: str, name: str, is_stray_kept: bool = False) -> list[Path]:
-    """The clones of <owner>/<name> (owner "*": any) that count, one per repository
+def clones_named(
+    owner: str | None, name: str, is_stray_kept: bool = False
+) -> list[Path]:
+    """The clones of <owner>/<name> (owner None: any) that count, one per repository
     (memo's places), with the strays if kept, resolved: as git names them."""
-    counted, strays = find_repositories(owner, name)
+    counted, strays = find_repositories(owner)
     kept = [stray for stray, _ in strays] if is_stray_kept else []
-    return sorted(clone.resolve() for clone in [*counted.values(), *kept])
+    return sorted(
+        clone.resolve()
+        for clone in [*counted.values(), *kept]
+        if clone.name.lower() == name.lower()
+    )
 
 
 def shorten_home(path: str) -> str:

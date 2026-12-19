@@ -327,7 +327,7 @@ def find_clones(argument: str, is_stray_kept: bool = False) -> list[Path]:
         raise UsageError(
             f"not a repository name (<name> or <owner>/<name>): {argument}"
         )
-    return clones_named(owner or "*", name, is_stray_kept)
+    return clones_named(owner or None, name, is_stray_kept)
 
 
 def resolve_repository(argument: str) -> Path:

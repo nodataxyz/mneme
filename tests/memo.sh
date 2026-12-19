@@ -263,10 +263,11 @@ assert found.notebooks == {
 sys.path.insert(0, sys.argv[2])
 from name_trigger import index_owner
 names, _ = index_owner("o")
-assert names["local"].note == home / "notes/o/notebooks/local.md", names["local"]
+assert names["local"].notebook == home / "src/GitHub/o/local/notes", names["local"]
+assert find_repositories("o*") == ({}, []) and find_stores("*") == {}, "an owner is literal"
 assert names["r"].clone == home / "src/GitHub/o/r", names["r"]
 ' "$REPO_DIR/plugins/memo/lib" "$REPO_DIR/plugins/memo/hooks" 2>&1) || status=$?
-check "places: ~/tmp, ~/scratch, hidden folders, worktrees and links to a clone left out; ~/src first, then by host; a store's notebook, then a root note, first" \
+check "places: ~/tmp, ~/scratch, hidden folders, worktrees and links to a clone left out; ~/src first, then by host; notebooks before root notes; owners literal" \
   exits 0 "$status"
 
 # The focus list: <owner>/<name> lines, the user's order, in a private HOME.

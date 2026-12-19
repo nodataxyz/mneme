@@ -39,7 +39,7 @@ from pathlib import Path
 
 import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format and places
 from health import run_command
-from places import Owner, find_owner
+from places import LOCAL_NOTEBOOK, NOTEBOOK_MARKER, Owner, find_owner
 from repositories import COMMIT_REFS, GITHUB_REMOTE, shorten_home
 from todo_format import TODO_FILE, is_managed, parse, parse_due
 from transcripts import latest_work
@@ -103,11 +103,17 @@ def git(clone: Path, *arguments: str) -> str:
 
 
 def name_strays(owner: str, found: Owner) -> list[str]:
-    """The owner's repositories cloned twice: the clone left out, and the one that
-    counts (memo's places: ~/src's first, then by host)."""
+    """The owner's repositories cloned twice: the clone left out (its own notebook,
+    if any, not read), and the one that counts (memo's places: ~/src's first, then by
+    host)."""
     return [
         f"{owner}/{stray.name}: two clones, {shorten_home(str(stray))} left out"
-        f" ({shorten_home(str(counted))} counts)."
+        + (
+            " with its own notebook, not read"
+            if (stray / LOCAL_NOTEBOOK / NOTEBOOK_MARKER).exists()
+            else ""
+        )
+        + f" ({shorten_home(str(counted))} counts)."
         for stray, counted in found.strays
     ]
 
@@ -380,8 +386,11 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
     lines += not_set_up
     lines.append("# Others active this week")
     lines.append("- " + ", ".join(p.label for p in active) if active else "- none")
-    # The shown projects' only: one left out of focus and quiet stays out of sight.
-    risks = [risk for project in shown for risk in assess_risks(project, now.date())]
+    # A clone left out first: no other screen shows it. Then the shown projects'
+    # only: one left out of focus and quiet stays out of sight.
+    risks = strays + [
+        risk for project in shown for risk in assess_risks(project, now.date())
+    ]
     reasons: dict[str, list[str]] = {}
     for project in shown:  # one line per reason, not per project
         if project.ci_not_read:
@@ -390,7 +399,6 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
         f"{', '.join(n)}: CI could not be read ({why.rstrip('.')})."
         for why, n in reasons.items()
     ]
-    risks += strays
     return ProjectsReport(
         lines, [f"- {risk}" for risk in risks], [p.label for p in shown], every
     )

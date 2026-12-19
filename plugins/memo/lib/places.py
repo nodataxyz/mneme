@@ -18,6 +18,7 @@ Locating a path (a session's folder, a worktree) is not finding: debrief asks gi
 (repositories.find_repo_root), the name trigger its own rule (locate_session).
 """
 
+import glob
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,9 +27,7 @@ STORE_MARKER = ".folio"  # folio's marker of a notebook store
 NOTEBOOK_MARKER = ".notebook"  # and of a notebook
 LOCAL_NOTEBOOK = "notes"  # a folder's own notebook (folio's `init --local`)
 CODE_ROOT = "src"  # ~/src/<host>/<owner>/<name>: the layout by role
-# Clone roots, deepest first: ~/src/<host>/<owner>/<name>, ~/<host>/<owner>/<name>.
-CLONE_ROOTS = (Path.home() / CODE_ROOT, Path.home())
-NOT_HOSTS = ("scratch", "tmp")
+NOT_HOSTS = (CODE_ROOT, "scratch", "tmp")  # ~/src holds hosts; the others, copies
 
 
 @dataclass(frozen=True)
@@ -51,48 +50,53 @@ class Owner:
 
 
 def is_host(name: str) -> bool:
-    """Whether a home folder (or one of ~/src) holds owners' clones or stores."""
+    """Whether a folder of home or of ~/src holds owners' clones or stores."""
     return not name.startswith(".") and name not in NOT_HOSTS
 
 
-def is_clone(folder: Path) -> bool:
-    """A repository's main checkout, not a store, under no hidden folder of home."""
+def is_owner_folder(host: str, owner: str) -> bool:
+    """Whether <host>/<owner> is an owner's folder: a host's, not hidden."""
+    return is_host(host) and not owner.startswith(".")
+
+
+def clone_roots() -> tuple[Path, Path]:
+    """Where clones are, deepest first: ~/src/<host>/<owner>/<name>, then
+    ~/<host>/<owner>/<name>."""
     home = Path.home()
-    folders = folder.relative_to(home).parts[:-1] if folder.is_relative_to(home) else ()
-    return (
-        (folder / ".git").is_dir()
-        and not (folder / STORE_MARKER).exists()
-        and not any(part.startswith(".") for part in folders)
-    )
+    return home / CODE_ROOT, home
 
 
-def find_stores(owner: str = "*") -> dict[str, list[Path]]:
-    """The owners' notebook stores, by owner (owner "*": every one)."""
+def owner_pattern(owner: str | None) -> str:
+    """A glob's owner part: any owner for None, else the owner's name taken literally."""
+    return "*" if owner is None else glob.escape(owner)
+
+
+def find_stores(owner: str | None = None) -> dict[str, list[Path]]:
+    """The owners' notebook stores, by owner (None: every owner's)."""
     stores: dict[str, list[Path]] = {}
-    pattern = f"*/{owner}/{STORE_FOLDER}/{STORE_MARKER}"
+    pattern = f"*/{owner_pattern(owner)}/{STORE_FOLDER}/{STORE_MARKER}"
     for marker in sorted(Path.home().glob(pattern)):
         host, owner_folder = marker.parents[2].name, marker.parents[1].name
-        if is_host(host) and host != CODE_ROOT and not owner_folder.startswith("."):
+        if is_owner_folder(host, owner_folder):
             stores.setdefault(owner_folder, []).append(marker.parent)
     return stores
 
 
 def find_repositories(
-    owner: str = "*", name: str = "*"
+    owner: str | None = None,
 ) -> tuple[dict[str, Path], list[tuple[Path, Path]]]:
-    """The clone that counts of each <owner>/<name> ("*": any; case aside, as GitHub
-    names it), by "<owner>/<name>" lowercased (~/src's first, then by host), and the
-    strays: (a clone left out, the one that counts). A clone found through a link too
-    is named by its folder, at the first place either was found."""
-    home = Path.home()
+    """The clone that counts of each repository of the owner (None: every owner's), by
+    "<owner>/<name>" lowercased, as GitHub names them (~/src's first, then by host),
+    and the strays: (a clone left out, the one that counts). A clone found through a
+    link too is named by its folder, at the first place either was found."""
     named: dict[Path, Path] = {}  # each clone's real folder: the path that names it
-    for root in CLONE_ROOTS:
-        for git_folder in sorted(root.glob(f"*/{owner}/{name}/.git")):
+    for root in clone_roots():
+        for git_folder in sorted(root.glob(f"*/{owner_pattern(owner)}/*/.git")):
             clone = git_folder.parent
-            host = clone.parents[1].name
-            if (root == home and host == CODE_ROOT) or not is_host(host):
-                continue  # ~/src seen from home, or no host
-            if not is_clone(clone):
+            # A repository's main checkout (a worktree's .git is a file), not a store.
+            if not is_owner_folder(clone.parents[1].name, clone.parent.name) or not (
+                git_folder.is_dir() and not (clone / STORE_MARKER).exists()
+            ):
                 continue
             real = clone.resolve()
             if real not in named or (

@@ -40,9 +40,9 @@ from pathlib import Path
 # memo's lib: where stores, clones and notebooks are, as debrief finds them too.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from places import (
-    CLONE_ROOTS,
     CODE_ROOT,
     STORE_FOLDER,
+    clone_roots,
     find_owner,
     find_stores,
     is_host,
@@ -91,22 +91,17 @@ def read_aliases(note: Path) -> list[str]:
 def index_owner(owner: str) -> tuple[dict[str, Target], dict[str, Target]]:
     """An owner's names (notebooks, root notes, clones) and the aliases they declare."""
     found = find_owner(owner)
-    # Its stores' notebooks, then their root notes, then its clones (a clone's own
-    # notebook with it): the first target of a name wins.
+    # Its notebooks (a clone's own with its clone), then its stores' root notes, then
+    # its other clones: the first target of a name wins.
     names: dict[str, Target] = {}
     for name, notebook in found.notebooks.items():
-        if not notebook.is_local:
-            target = Target(owner, name, notebook=notebook.path, clone=notebook.clone)
-            names.setdefault(name.lower(), target)
+        target = Target(owner, name, notebook=notebook.path, clone=notebook.clone)
+        names.setdefault(name.lower(), target)
     for note in sorted(note for store in found.stores for note in store.glob("*.md")):
         if note.is_file():
             names.setdefault(note.stem.lower(), Target(owner, note.stem, note=note))
     for name, clone in found.clones.items():
-        local = found.notebooks.get(name)
-        notebook = local.path if local and local.is_local else None
-        names.setdefault(
-            name.lower(), Target(owner, name, notebook=notebook, clone=clone)
-        )
+        names.setdefault(name.lower(), Target(owner, name, clone=clone))
     aliases: dict[str, Target] = {}
     for target in names.values():  # a note's own, or its notebook's index.md
         source = target.note or (target.notebook and target.notebook / INDEX_FILE)
@@ -143,7 +138,7 @@ def locate_session(
         is_code or store.parents[1].name == host for store in stores.get(owner, [])
     )
     has_clone = any(
-        next((root / host / owner).glob("*/.git"), None) for root in CLONE_ROOTS
+        next((root / host / owner).glob("*/.git"), None) for root in clone_roots()
     )
     return (owner, project) if has_store or has_clone else (None, None)
 
