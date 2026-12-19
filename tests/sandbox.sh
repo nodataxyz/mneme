@@ -16,7 +16,7 @@ unset $(git rev-parse --local-env-vars)
 HOME=$(mktemp -d)
 export HOME
 # Its background jobs still running end with it, even on an early exit.
-trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf -- "$HOME"' EXIT
+trap 'kill $(jobs -pr) 2>/dev/null || true; rm -rf -- "$HOME"' EXIT
 # A private tmux server: a running sandbox must not make build refuse here.
 export TMUX_TMPDIR=$HOME
 unset TMUX
