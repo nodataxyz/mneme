@@ -37,7 +37,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format
+import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format and places
 from health import run_command
 from places import Owner, find_owner
 from repositories import COMMIT_REFS, GITHUB_REMOTE, shorten_home

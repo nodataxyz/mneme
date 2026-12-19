@@ -40,7 +40,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format
+import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format and places
 from health import run_command
 from places import LOCAL_NOTEBOOK, STORE_FOLDER, find_owner
 from repositories import shorten_home
