@@ -15,9 +15,6 @@ them (the name trigger, debrief): one rule, git-free (folders and folio's marker
 - A notebook: a folder of a store (.notebook), or a clone's own notes/ (folio's
   `init --local`); a store's wins over a clone's of the same name.
 
-The name trigger matches a prompt's words case aside: it pairs a notebook with the
-clone of its name case aside too (index_owner).
-
 Locating a path (a session's folder, a worktree) is not finding: debrief asks git
 (repositories.find_repo_root), the name trigger its own rule (locate_session).
 """

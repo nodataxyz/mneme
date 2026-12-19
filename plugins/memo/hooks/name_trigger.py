@@ -238,10 +238,8 @@ def pointers(event: dict) -> list[str]:
     pointed: dict[str, str] = {}  # target key: its pointer line
     for name in match_names(prompt, names):
         target = names[name]
-        is_own = (  # names case aside, as the trigger matches them
-            target.note is None
-            and target.owner == owner
-            and target.name.lower() == (project or "").lower()
+        is_own = (
+            target.note is None and target.owner == owner and target.name == project
         )
         if target.key() in seen or target.key() in pointed or is_own:
             continue
