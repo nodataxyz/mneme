@@ -22,6 +22,7 @@ gone (a rebase) falls back to the last commit before its cursor's time.
 """
 
 import json
+import os
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -112,19 +113,20 @@ def record_last_look(look: LastLook) -> None:
             for repository, cursor in look.cursors.items()
         },
     }
-    # A file of its own, renamed over it: never read half-written, even while
-    # another overview writes its own.
+    # A file of its own, synced, then renamed over it: never read half-written, even
+    # while another overview writes (the last one renamed wins).
     with tempfile.NamedTemporaryFile(
         "w", encoding="utf-8", dir=path.parent, prefix=path.name, delete=False
     ) as written:
         temporary = Path(written.name)
         try:
             written.write(json.dumps(record, indent=1) + "\n")
+            written.flush()
+            os.fsync(written.fileno())
             written.close()
             temporary.replace(path)
-        except OSError:
-            temporary.unlink(missing_ok=True)
-            raise
+        finally:
+            temporary.unlink(missing_ok=True)  # gone once renamed
 
 
 def next_look(
