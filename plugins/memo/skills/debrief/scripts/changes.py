@@ -21,7 +21,7 @@ did not see, so the next look reads it from the same point while the others move
 gone (a rebase) falls back to the last commit before its cursor's time.
 """
 
-import contextlib
+import errno
 import json
 import os
 import subprocess
@@ -103,6 +103,10 @@ def read_last_look(now: datetime) -> LastLook:
         return LastLook(now - FIRST_LOOK)
 
 
+# fsync's errors for a filesystem that cannot sync (FUSE, some network mounts).
+SYNC_UNSUPPORTED = (errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP)
+
+
 def record_last_look(look: LastLook) -> None:
     """Keep the look; raise OSError when it cannot be written."""
     path = Path.home() / LAST_LOOK
@@ -114,8 +118,8 @@ def record_last_look(look: LastLook) -> None:
             for repository, cursor in look.cursors.items()
         },
     }
-    # A file of its own, synced, then renamed over it: never read half-written, even
-    # while another overview writes (the last one renamed wins).
+    # A file of its own, synced where the filesystem can, then renamed over it: never
+    # read half-written, even while another overview writes (the last renamed wins).
     with tempfile.NamedTemporaryFile(
         "w", encoding="utf-8", dir=path.parent, prefix=path.name, delete=False
     ) as written:
@@ -123,8 +127,11 @@ def record_last_look(look: LastLook) -> None:
         try:
             written.write(json.dumps(record, indent=1) + "\n")
             written.flush()
-            with contextlib.suppress(OSError):  # some mounts refuse it: best effort
+            try:
                 os.fsync(written.fileno())
+            except OSError as error:  # some mounts cannot sync; any other error is one
+                if error.errno not in SYNC_UNSUPPORTED:
+                    raise
             written.close()
             temporary.replace(path)
         finally:

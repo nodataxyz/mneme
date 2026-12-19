@@ -15,9 +15,8 @@ unset $(git rev-parse --local-env-vars)
 
 HOME=$(mktemp -d)
 export HOME
-# The background processes it starts (none yet) end with it, even on an early exit.
-background=()
-trap 'kill "${background[@]}" 2>/dev/null || true; rm -rf -- "$HOME"' EXIT
+# Its background jobs still running end with it, even on an early exit.
+trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf -- "$HOME"' EXIT
 # A private tmux server: a running sandbox must not make build refuse here.
 export TMUX_TMPDIR=$HOME
 unset TMUX
@@ -92,7 +91,6 @@ HOME=$SANDBOX_HOME bash -c 'exec -a "$1" sleep 300' _ "$REPO_DIR/plugins/logbook
 writer=$!
 HOME=$SANDBOX_HOME "$(command -v sleep)" 300 &  # a path in its command line
 daemon=$!
-background=("$writer" "$daemon")
 sleep 0.2  # exec done
 refusal=$("$SANDBOX_SCRIPT" build 2>&1) || true
 check "refuses while a process of its plugins runs" grep -q "processes still run in the sandbox (ps -p $writer)" <<<"$refusal"
