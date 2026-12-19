@@ -56,7 +56,7 @@ RUNS_READ = 20
 # cancelled, or waiting for an approval).
 FAILED_CONCLUSIONS = ("failure", "timed_out", "startup_failure")
 # At risk's line for several clones left out, after their number.
-STRAYS_SAID = "repositories cloned twice: `/debrief now` lists the clones left out."
+STRAYS_SAID = "clones left out: `/debrief now` lists them."
 BOT_SUFFIX = "[bot]"  # a bot's author name, as GitHub's apps sign
 
 
@@ -395,7 +395,7 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
     # Clones left out on one line, first: never counted among "more", never more
     # than one line. Then the shown projects' only: one left out of focus and quiet
     # stays out of sight.
-    risks = strays if len(strays) <= 1 else [f"{len(strays)} {STRAYS_SAID}"]
+    risks = list(strays) if len(strays) <= 1 else [f"{len(strays)} {STRAYS_SAID}"]
     risks += [risk for project in shown for risk in assess_risks(project, now.date())]
     reasons: dict[str, list[str]] = {}
     for project in shown:  # one line per reason, not per project

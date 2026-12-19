@@ -9,9 +9,9 @@ them (the name trigger, debrief): one rule, git-free (folders and folio's marker
   checkout (its .git a folder: a worktree's is a file), not a store, under no hidden
   folder. A link to a clone is that clone, named by the clone's own folder when both
   are found, ranked where it was best found (a clone linked into ~/src is ~/src's).
-  Two clones of one <owner>/<name> (case aside, as GitHub names it; both layouts, or
-  two hosts): the first counts, ~/src's before ~/<host>'s, a folder before a link,
-  then by host; the other is a stray, said at risk.
+  Two clones of one <owner>/<name> (the name case aside, as GitHub names it; both
+  layouts, or two hosts): the first counts, ~/src's before ~/<host>'s, a folder before
+  a link, then by the path found; the other is a stray, said at risk.
 - A notebook: a folder of a store (.notebook), or a clone's own notes/ (folio's
   `init --local`); a store's wins over a clone's of the same name.
 
@@ -87,10 +87,11 @@ def find_repositories(
     owner: str | None = None,
 ) -> tuple[dict[str, Path], list[tuple[Path, Path]]]:
     """The clone that counts of each repository of the owner (None: every owner's), by
-    "<owner>/<name>" lowercased, as GitHub names it, and the strays: (a clone left out,
-    the one that counts). A clone found through links too is named by its own folder
-    and ranks where it was best found: ~/src before ~/<host>, a folder before a link,
-    then by path (~/src/<host> and ~/<host> by host)."""
+    "<owner>/<name>" (the owner as its folder writes it, as DEBRIEF_OWNERS and folio
+    name it; the name lowercased, as GitHub names it), and the strays: (a clone left
+    out, the one that counts). A clone found through links too is named by its own
+    folder and ranks where it was best found: ~/src before ~/<host>, a folder before
+    a link, then by the path it was found at."""
     best: dict[Path, tuple[int, bool, Path]] = {}  # each clone's real folder: its rank
     path_of: dict[Path, Path] = {}  # and the path that names it
     for depth, root in enumerate(clone_roots()):
@@ -111,7 +112,7 @@ def find_repositories(
     strays: list[tuple[Path, Path]] = []
     for real in sorted(best, key=best.__getitem__):
         clone = path_of[real]
-        repository = f"{clone.parent.name}/{clone.name}".lower()
+        repository = f"{clone.parent.name}/{clone.name.lower()}"
         if repository in counted:
             strays.append((clone, counted[repository]))
         else:
