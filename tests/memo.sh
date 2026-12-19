@@ -278,6 +278,7 @@ names, _ = index_owner("o")
 assert names["local"].notebook == home / "src/GitHub/o/local/notes", names["local"]
 assert find_repositories("o*") == ({}, []) and find_stores("*") == {}, "an owner is no pattern"
 assert find_repositories("o/nested") == ({}, []), "an owner is one folder"
+assert find_repositories("O") == ({}, []), "an owner as its folder writes it"
 assert names["r"].clone == home / "src/GitHub/o/r", names["r"]
 assert names["mirror"].clone == home / "src/Codeberg/o/mirror", names["mirror"]
 ' "$REPO_DIR/plugins/memo/lib" "$REPO_DIR/plugins/memo/hooks" 2>&1) || status=$?

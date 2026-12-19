@@ -87,16 +87,18 @@ alone: a user with notebooks and no logbook enables `memo` only.
   `<Host>/<owner>/<repo>` (`home_key` in `common.sh`, `src/` dropped), and a path
   written in one layout still reads the same in the other. A notebook store moved to
   `~/notes/<owner>/notebooks` is named `notes/<owner>/notebooks` in the log (accepted).
-- **Where stores, clones and notebooks are**: one rule for every memo screen (the
-  name trigger, debrief), git-free, in memo's `lib/places.py` (`find_owner`: an
-  owner's stores, notebooks, clones and strays, in one call): no copy under `~/tmp`
-  or `~/scratch` (test runs, the sandbox, scratch topics) nor under a hidden folder
-  counts; a worktree is no clone, a link to a clone is that clone (named by its folder,
-  ranked where best found: one linked into `~/src` is `~/src`'s); two clones of one
-  `<owner>/<name>` (case included; both layouts, or two hosts) count once,
-  `~/src`'s first, a folder before a link, then by path, the other said at risk; a store's notebook wins over a clone's own `notes/` of
-  the same name, and both over a store's root note (the name trigger). logbook (`common.sh`) keeps its own, the price of each
-  plugin working alone.
+- **Where stores, clones and notebooks are**: one rule for every memo screen (the name
+  trigger, debrief), git-free, in memo's `lib/places.py` (`find_owner`: an owner's
+  stores, notebooks, clones and strays, in one call): no copy under `~/tmp` or
+  `~/scratch` (test runs, the sandbox, scratch topics) nor under a hidden folder counts;
+  a worktree is no clone, a link to a clone is that clone (named by its folder, ranked
+  where best found: one linked into `~/src` is `~/src`'s); two clones of one
+  `<owner>/<name>` (case included; both layouts, or two hosts) count once, `~/src`'s
+  first, a folder before a link, then by path, the other said at risk; a store's
+  notebook wins over a clone's own `notes/` of the same name, and both over a store's
+  root note (the name trigger, which matches a prompt's words case aside, so pairs a
+  notebook with its clone case aside too). logbook (`common.sh`) keeps its own, the
+  price of each plugin working alone.
 - **Typed prompts**: what the user typed to Claude is a `user` record whose
   `origin.kind` is `human`, its content a string or blocks (text beside an image),
   or a `queued_command` attachment of that origin (a prompt sent while Claude
