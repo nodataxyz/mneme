@@ -21,6 +21,7 @@ did not see, so the next look reads it from the same point while the others move
 gone (a rebase) falls back to the last commit before its cursor's time.
 """
 
+import contextlib
 import json
 import os
 import subprocess
@@ -122,7 +123,8 @@ def record_last_look(look: LastLook) -> None:
         try:
             written.write(json.dumps(record, indent=1) + "\n")
             written.flush()
-            os.fsync(written.fileno())
+            with contextlib.suppress(OSError):  # some mounts refuse it: best effort
+                os.fsync(written.fileno())
             written.close()
             temporary.replace(path)
         finally:
