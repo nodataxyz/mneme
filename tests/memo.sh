@@ -454,10 +454,16 @@ HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
 check "ics: the rank counts each project once, a line naming none not at all" \
   contains $'\t#2 [acme/alpha] ' "$(read_events)"
 # A goal named twice (a format error, still read), and one question undated then dated.
-printf '%s\n' '- [ ] ? Renew the domain?' '- [ ] ? Renew the domain? due 2027-02-01' '' \
-  '## Launch due 2027-03-05' '## Launch due 2027-04-05' >>"$calendar_store/beta/TODO.md"
+printf '%s\n' '- [ ] ? Renew the domain?' '- [ ] ? Renew the domain? due 2027-02-01' \
+  '- [ ] Move v2. → v3 config. due 2027-02-02' '' \
+  '## Launch due 2027-03-05' '## Launch due 2027-04-05 · [[launch]]' >>"$calendar_store/beta/TODO.md"
 HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
-check "ics: a goal named twice, two UIDs" exits "$(read_events | wc -l)" "$(unique_uids)"
+launches=$(read_events | grep $'\t#1 \[acme/beta\] Launch\t' | cut -f1,3)
+check "ics: a goal named twice, its date before its note: both events" \
+  exits $'20270305\n20270405' "$(cut -f1 <<<"$launches")"
+check "ics: and two UIDs" exits 2 "$(cut -f2 <<<"$launches" | sort -u | wc -l)"
+check "ics: an arrow inside a dated task's text" \
+  contains $'\t#1 [acme/beta] Move v2. → v3 config\t' "$(read_events)"
 renewal_uid=$(day_uid 20270201)
 sed -i 's/^- \[ \] ? Renew the domain?$/- [ ] ? Renew the domain? → yes/' "$calendar_store/beta/TODO.md"
 HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics

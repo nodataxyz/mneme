@@ -31,7 +31,9 @@ if ((check_status != 0 && check_status != NOT_MANAGED)); then
   echo "$check_output" >&2
   hook_status=2
 fi
-if ((calendar_status != 0 && calendar_status != NOT_SET_UP)); then
+# Said after a managed file's edit only: a TODO.md check cannot read or that is not
+# managed gets no report, its calendar's included (an unrelated repo's own TODO.md).
+if ((calendar_status != 0 && calendar_status != NOT_SET_UP && check_status != NOT_MANAGED)); then
   echo "due-date calendar not written: $calendar_output" >&2
   hook_status=2
 fi
