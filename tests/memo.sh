@@ -345,10 +345,11 @@ check "list: TODO.md not listed" lacks "TODO.md" "$output"
 
 # The hook: the focus list's and TODO.md's errors go back to Claude, other files are
 # ignored.
-hook() {
+hook() {  # hook <edited file>, in $hook_home (default: the focus list's HOME)
   status=0
   output=$(jq -n --arg file "$1" '{tool_input: {file_path: $file}}' \
-    | HOME=$focus_home CLAUDE_PLUGIN_ROOT="$REPO_DIR/plugins/memo" "$HOOK" 2>&1) || status=$?
+    | HOME=${hook_home:-$focus_home} CLAUDE_PLUGIN_ROOT="$REPO_DIR/plugins/memo" "$HOOK" 2>&1) ||
+    status=$?
 }
 echo 'acme/alpha' >>"$focus_home/.config/mneme/focus"
 hook "$focus_home/.config/mneme/focus"
@@ -408,8 +409,7 @@ for line in text.split("\r\n"):
         event[name] = value
 ' "$calendar"
 }
-status=0
-output=$(HOME=$cal_home DEBRIEF_OWNERS=acme "$TODO_SCRIPT" ics 2>&1) || status=$?
+HOME=$cal_home DEBRIEF_OWNERS=acme run_todo ics
 check "ics: written" exits 0 "$status"
 check "ics: says how many due dates" contains "due.ics: 4 due date(s)" "$output"
 check "ics: mode 600" exits 600 "$(stat -c %a "$calendar")"
@@ -431,23 +431,19 @@ HOME=$cal_home DEBRIEF_OWNERS=acme "$TODO_SCRIPT" ics >/dev/null
 moved=$(read_events)
 check "ics: a new date keeps every UID" exits "$uids" "$(cut -f3 <<<"$moved" | sort)"
 check "ics: and moves the event" contains $'\n20270116\t' $'\n'"$moved"
-status=0
-output=$(HOME=$cal_home DEBRIEF_OWNERS='' "$TODO_SCRIPT" ics 2>&1) || status=$?
+HOME=$cal_home DEBRIEF_OWNERS='' run_todo ics
 check "ics: not set up without DEBRIEF_OWNERS" exits 2 "$status"
 check "ics: says so" contains "DEBRIEF_OWNERS is not set" "$output"
-check "ics: an option is usage" exits 64 "$(HOME=$cal_home "$TODO_SCRIPT" ics -x >/dev/null 2>&1; echo $?)"
+HOME=$cal_home run_todo ics -x
+check "ics: an option is usage" exits 64 "$status"
+HOME=$cal_home run_todo ics a b
+check "ics: two files are usage" exits 64 "$status"
 rm "$calendar"
 write_alpha 2027-01-17
-status=0
-output=$(jq -n --arg file "$cal_store/alpha/TODO.md" '{tool_input: {file_path: $file}}' \
-  | HOME=$cal_home DEBRIEF_OWNERS=acme CLAUDE_PLUGIN_ROOT="$REPO_DIR/plugins/memo" "$HOOK" 2>&1) ||
-  status=$?
+hook_home=$cal_home DEBRIEF_OWNERS=acme hook "$cal_store/alpha/TODO.md"
 check "hook: an edited TODO.md passes" exits 0 "$status"
 check "hook: and rewrites the calendar" contains $'\n20270117\t' $'\n'"$(read_events)"
-status=0
-output=$(jq -n --arg file "$cal_store/alpha/TODO.md" '{tool_input: {file_path: $file}}' \
-  | HOME=$cal_home DEBRIEF_OWNERS='' CLAUDE_PLUGIN_ROOT="$REPO_DIR/plugins/memo" "$HOOK" 2>&1) ||
-  status=$?
+hook_home=$cal_home DEBRIEF_OWNERS='' hook "$cal_store/alpha/TODO.md"
 check "hook: a calendar not set up says nothing" exits "0:" "$status:$output"
 
 # The name trigger: a message naming a notebook gets a pointer line, in a private HOME.

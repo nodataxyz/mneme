@@ -39,7 +39,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format and places
+import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format, places, focus
 from focus import read_focus
 from health import run_command
 from places import LOCAL_NOTEBOOK, NOTEBOOK_MARKER, Owner, find_owner

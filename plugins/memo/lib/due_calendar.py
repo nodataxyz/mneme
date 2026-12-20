@@ -1,5 +1,5 @@
-"""The due-date calendar: one iCalendar file (RFC 5545) of every open goal and task with
-a due day, across the projects /debrief finds, to see deadlines in a calendar.
+"""The due-date calendar: one iCalendar file (RFC 5545) of every open goal and task due
+on a day, across the projects /debrief finds, to see deadlines in a calendar.
 
 - Projects: the notebooks of DEBRIEF_OWNERS' owners (memo's places), each its managed
   TODO.md.
@@ -7,11 +7,11 @@ a due day, across the projects /debrief finds, to see deadlines in a calendar.
   in a month only (`due YYYY-MM`), ticked or answered is left out. SUMMARY
   `[<owner>/<name>] <text>`, prefixed `#<n> ` with the project's rank in the focus
   list; DESCRIPTION the TODO.md's path.
-- UID: the project, goal or task, and its text without its date: a new date updates
-  the event, a renamed item is a new one.
-- The file: ~/.local/share/mneme/due.ics by default, mode 600, rewritten whole (a
-  temporary file renamed over it); never synced. memo's edit hook rewrites it after
-  every edit of a TODO.md or the focus list.
+- UID: the project, goal or task, and its text without its date: a new date moves the
+  event, a renamed item is a new one.
+- The file: ~/.local/share/mneme/due.ics by default, mode 600, written whole; local,
+  never synced or published. memo's edit hook rewrites it after every edit of a
+  TODO.md or the focus list.
 
 Usage: due_calendar.py [file]   (todo.sh ics [file])
 Exit codes: 0 written, 2 not set up (DEBRIEF_OWNERS unset), 64 usage.
@@ -20,14 +20,14 @@ Exit codes: 0 written, 2 not set up (DEBRIEF_OWNERS unset), 64 usage.
 import hashlib
 import os
 import sys
-import tempfile
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+from atomic import write_atomically
 from focus import read_focus
 from places import find_owner
-from todo_format import DUE, TODO_FILE, is_managed, parse, parse_due
+from todo_format import TODO_FILE, parse, parse_due_day
 
 CALENDAR_FILE = ".local/share/mneme/due.ics"  # under home
 OWNERS_SETTING = "DEBRIEF_OWNERS"  # debrief's: the owners whose projects are read
@@ -53,31 +53,21 @@ class Due:
         return f"{hashlib.sha256(key).hexdigest()[:32]}@mneme"
 
 
-def due_day(text: str) -> date | None:
-    """The day a text is due, when its date names one (`due YYYY-MM-DD`)."""
-    match = DUE.search(text)
-    return parse_due(text)[1] if match and match[2] else None
-
-
 def read_dues(project: str, todo_file: Path) -> list[Due]:
     """A managed TODO.md's open goals and tasks due on a day; none for any other file."""
     try:
-        text = todo_file.read_text(encoding="utf-8")
+        parsed = parse(todo_file.read_text(encoding="utf-8"))  # unmanaged: empty
     except (OSError, UnicodeDecodeError):
         return []
-    if not is_managed(text):
-        return []
-    parsed = parse(text)
     dues = [
         Due(project, "goal", goal.name, day, todo_file)
         for goal in parsed.goals
-        if (day := due_day(goal.heading))
+        if (day := parse_due_day(goal.heading)[1])
     ]
-    dues += [
-        Due(project, "task", parse_due(item.title)[0], day, todo_file)
-        for item in parsed.open_items()
-        if not item.is_answered() and (day := due_day(item.title))
-    ]
+    for item in parsed.open_items():
+        text, day = parse_due_day(item.title)
+        if day and not item.is_answered():
+            dues.append(Due(project, "task", text, day, todo_file))
     return dues
 
 
@@ -89,7 +79,9 @@ def collect_dues(owners: list[str]) -> list[Due]:
         for name, notebook in find_owner(owner).notebooks.items()
         for due in read_dues(f"{owner}/{name}", notebook.path / TODO_FILE)
     ]
-    unique = {due.uid(): due for due in reversed(dues)}  # the first of a UID kept
+    unique: dict[str, Due] = {}
+    for due in dues:
+        unique.setdefault(due.uid(), due)  # the first of a UID
     return sorted(unique.values(), key=lambda due: (due.day, due.project, due.text))
 
 
@@ -144,21 +136,6 @@ def render(dues: list[Due], ranks: dict[str, int], now: datetime) -> bytes:
     return b"".join(fold(line) for line in lines)
 
 
-def write_calendar(path: Path, content: bytes) -> None:
-    """Rewrite the calendar whole, mode 600: a temporary file renamed over it."""
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(  # created mode 600
-        dir=path.parent, prefix=path.name, delete=False
-    ) as written:
-        temporary = Path(written.name)
-        try:
-            written.write(content)
-            written.close()
-            temporary.replace(path)
-        finally:
-            temporary.unlink(missing_ok=True)  # gone once renamed
-
-
 def main(arguments: list[str]) -> int:
     """Write the calendar to [file], by default ~/.local/share/mneme/due.ics."""
     if len(arguments) > 1 or (arguments and arguments[0].startswith("-")):
@@ -171,7 +148,8 @@ def main(arguments: list[str]) -> int:
     path = Path(arguments[0]) if arguments else Path.home() / CALENDAR_FILE
     dues = collect_dues(owners)
     ranks = {label: rank for rank, label in enumerate(read_focus() or [], 1)}
-    write_calendar(path, render(dues, ranks, datetime.now(UTC)))
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    write_atomically(path, render(dues, ranks, datetime.now(UTC)))
     print(f"{path}: {len(dues)} due date(s)")
     return 0
 

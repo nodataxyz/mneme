@@ -26,13 +26,13 @@ check_output=$("$TODO_SCRIPT" "${check[@]}" "$edited_file" 2>&1) || check_status
 ((check_status != NOT_MANAGED)) || exit 0
 calendar_status=0
 calendar_output=$("$TODO_SCRIPT" ics 2>&1 >/dev/null) || calendar_status=$?
-reported=0
+hook_status=0
 if ((check_status != 0)); then
   echo "$check_output" >&2
-  reported=1
+  hook_status=2
 fi
 if ((calendar_status != 0 && calendar_status != NOT_SET_UP)); then
   echo "due-date calendar not written: $calendar_output" >&2
-  reported=1
+  hook_status=2
 fi
-((reported == 0)) || exit 2
+exit "$hook_status"

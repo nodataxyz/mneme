@@ -103,10 +103,7 @@ main() {
       [[ ${2:-} == check && ${3:-} != -* ]] || usage
       check_focus "${3:-$FOCUS_FILE}"
       ;;
-    ics)
-      (($# <= 2)) && [[ $managed_file != -* ]] || usage
-      exec python3 "$CALENDAR_SCRIPT" ${managed_file:+"$managed_file"}
-      ;;
+    ics) exec python3 "$CALENDAR_SCRIPT" "${@:2}" ;;  # it checks its arguments
     *) usage ;;
   esac
 }

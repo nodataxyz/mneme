@@ -1,5 +1,6 @@
 """Puts memo's lib/ (todo_format: the TODO.md format; places: where stores, clones and
-notebooks are) on the import path; imported first by the modules that need it."""
+notebooks are; focus: the focus list; atomic: a file written whole) on the import path;
+imported first by the modules that need it."""
 
 import sys
 from pathlib import Path

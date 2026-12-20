@@ -109,6 +109,14 @@ def parse_due(text: str) -> tuple[str, date | None]:
     return text[: match.start()].rstrip(" ."), day
 
 
+def parse_due_day(text: str) -> tuple[str, date | None]:
+    """(text without its due date and final period, the day it is due); none for a
+    date naming a month only."""
+    stripped, day = parse_due(text)
+    match = DUE.search(text)
+    return stripped, day if match and match[2] else None
+
+
 def strip_answer(title: str) -> str:
     """An item's line without the user's answer after its text, if any."""
     match = ANSWER.search(title)

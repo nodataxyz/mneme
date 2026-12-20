@@ -160,12 +160,10 @@ acme/website
 - **Focus** (only on the user's word): show the focus list, or write it as they say:
   add a project (last unless they place it), remove one, reorder. Create the file and
   its folder when they first set it. Run `focus check` after every edit.
-- **Calendar:** `todo.sh ics [file]` writes every open goal and task due on a day
-  (not a month only, not ticked or answered), across the projects of
-  `DEBRIEF_OWNERS`, as one iCalendar file, `~/.local/share/mneme/due.ics` by default
-  (mode 600, local, never synced: never publish or send it). The edit hook rewrites
-  it after every edit of a `TODO.md` or the focus list; run it by hand only when
-  asked.
+- **Calendar:** `todo.sh ics [file]` writes the due dates as a local iCalendar file,
+  `~/.local/share/mneme/due.ics` by default (what it holds: its script,
+  `lib/due_calendar.py`). The edit hook rewrites it after every edit; run it by hand
+  only when asked. Never publish or send it.
 - **Check / fix:** `todo.sh check [file]` prints each format error with its line number
   and lists ticked and answered items, to act on and delete. Fix by hand, keeping the
   wording, and rerun until it passes.
