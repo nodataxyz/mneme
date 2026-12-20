@@ -50,13 +50,18 @@ UNEXPECTED_LINE = (
 @dataclass(frozen=True)
 class Goal:
     """One goal: its heading after "## ", its name (no note link, no due date), its due
-    date (a month's: its 1st), and the day it is due when its date names one."""
+    date (a month's: its 1st)."""
 
     line: int
     heading: str
     name: str
     due: date | None
-    day: date | None = None
+    is_month: bool = False  # its date names a month only
+
+    @property
+    def day(self) -> date | None:
+        """The day it is due, when its date names one."""
+        return None if self.is_month else self.due
 
 
 @dataclass(frozen=True)
@@ -181,8 +186,8 @@ def parse(text: str) -> TodoFile:
             earlier = [known.line for known in parsed.goals if known.name == goal]
             if earlier:
                 errors.append((number, f"goal already on line {earlier[-1]}"))
-            day = parse_due_day(without_note)[1]
-            parsed.goals.append(Goal(number, heading, goal, due, day))
+            is_month = due is not None and parse_due_day(without_note)[1] is None
+            parsed.goals.append(Goal(number, heading, goal, due, is_month))
         elif line.startswith((OPEN, TICKED)):
             end_item()
             title = line[len(OPEN) :].strip()

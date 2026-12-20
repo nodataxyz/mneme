@@ -168,7 +168,7 @@ text = "\n".join([
     "  A detail. → yes", "- [x] Done.", "- [ ] ! Open Settings → Users.",
 ])
 todo = parse(text)
-assert todo.goals == [Goal(5, "Ship it · [[ship]] due 2027-01-15", "Ship it", date(2027, 1, 15), date(2027, 1, 15))], todo
+assert todo.goals == [Goal(5, "Ship it · [[ship]] due 2027-01-15", "Ship it", date(2027, 1, 15))], todo
 items = todo.open_items()
 assert [(i.goal, i.line) for i in items] == [("", 4), ("Ship it", 6), ("Ship it", 9)]
 assert items[1].text == "? Keep it? Recommended: yes. A detail. → yes"
@@ -442,11 +442,15 @@ check "ics: an owner named twice read once" contains "due.ics: 7 due date(s)" "$
 unique_uids() { read_events | cut -f3 | sort -u | wc -l; }
 check "ics: and its UIDs unique" exits 7 "$(unique_uids)"
 day_uid() { grep $'^'"$1"$'\t' <<<"$(read_events)" | cut -f3; }
+first_invoice=$(day_uid 20270131)
 sed -i 's/^- \[ \] Pay the invoice. due 2027-01-31$/- [x] Pay the invoice. due 2027-01-31/' \
   "$calendar_store/beta/TODO.md"
 HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
 check "ics: a ticked task's event goes, its twin's stays" \
   exits "0 1" "$(grep -c $'^20270131\t' <<<"$(read_events)") $(grep -c $'^20270228\t' <<<"$(read_events)")"
+check "ics: the twin renumbered, as documented: the ticked one's UID" \
+  exits "$first_invoice" "$(day_uid 20270228)"
+check "ics: its UIDs still unique" exits "$(read_events | wc -l)" "$(unique_uids)"
 printf '%s\n' acme/gone acme/beta acme/beta acme/alpha >"$calendar_home/.config/mneme/focus"
 HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
 check "ics: the rank counts each project once, a line naming none not at all" \
@@ -454,12 +458,14 @@ check "ics: the rank counts each project once, a line naming none not at all" \
 # A goal named twice (a format error, still read), and one question undated then dated.
 printf '%s\n' '- [ ] ? Renew the domain?' '- [ ] ? Renew the domain? due 2027-02-01' \
   '- [ ] Move v2. → v3 config. due 2027-02-02' '' \
-  '## Launch due 2027-03-05' '## Launch due 2027-04-05 · [[launch]]' >>"$calendar_store/beta/TODO.md"
+  '## Launch due 2027-03-05' '## Launch due 2027-04-05 · [[launch]]' '## Someday due 2027-06' \
+  >>"$calendar_store/beta/TODO.md"
 HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
 launches=$(read_events | grep $'\t#1 \[acme/beta\] Launch\t' | cut -f1,3)
 check "ics: a goal named twice, its date before its note: both events" \
   exits $'20270305\n20270405' "$(cut -f1 <<<"$launches")"
 check "ics: and two UIDs" exits 2 "$(cut -f2 <<<"$launches" | sort -u | wc -l)"
+check "ics: a goal due in a month only, no event" lacks "Someday" "$(read_events)"
 check "ics: an arrow inside a dated task's text" \
   contains $'\t#1 [acme/beta] Move v2. → v3 config\t' "$(read_events)"
 renewal_uid=$(day_uid 20270201)
