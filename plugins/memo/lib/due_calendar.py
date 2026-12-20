@@ -29,7 +29,7 @@ from pathlib import Path
 from atomic import write_atomically
 from focus import read_focus
 from places import find_owner
-from todo_format import TODO_FILE, parse, parse_due_day
+from todo_format import TODO_FILE, parse, parse_due_day, strip_answer
 
 CALENDAR_FILE = ".local/share/mneme/due.ics"  # under home
 OWNERS_SETTING = "DEBRIEF_OWNERS"  # debrief's: the owners whose projects are read
@@ -46,13 +46,12 @@ class Due:
     project: str  # <owner>/<name>
     kind: str  # "goal" or "task"
     text: str  # without its due date
-    occurrence: int  # 1, then 2... for the same text again in the file, in order
+    occurrence: int  # 1, then 2... for the same name or text again in the file
     day: date
     todo_file: Path
 
     def uid(self) -> str:
-        """Stable across a new date: the project, the kind, the text and which
-        occurrence of it."""
+        """Stable across a new date: the project, kind, text and occurrence."""
         key = "\n".join((self.project, self.kind, self.text, str(self.occurrence)))
         return f"{hashlib.sha256(key.encode()).hexdigest()[:32]}@mneme"
 
@@ -63,41 +62,42 @@ def read_dues(project: str, todo_file: Path) -> list[Due]:
         parsed = parse(todo_file.read_text(encoding="utf-8"))  # unmanaged: empty
     except (OSError, UnicodeDecodeError):
         return []
-    dues = [
-        Due(project, "goal", goal.name, 1, day, todo_file)
-        for goal in parsed.goals
-        if (day := parse_due_day(goal.heading)[1])
-    ]
-    seen: Counter[str] = Counter()  # every task's text, dated or not, ticked or not
+    # Every goal's name and task's text, dated or not, ticked or answered or not.
+    seen: Counter[tuple[str, str]] = Counter()
+    dues = []
+    for goal in parsed.goals:  # a name twice is a format error, still read
+        seen["goal", goal.name] += 1
+        if day := parse_due_day(goal.heading)[1]:
+            occurrence = seen["goal", goal.name]
+            dues.append(Due(project, "goal", goal.name, occurrence, day, todo_file))
     for item in parsed.items:
-        text, day = parse_due_day(item.title)
-        seen[text] += 1
+        text, day = parse_due_day(strip_answer(item.title))
+        seen["task", text] += 1
         if day and not item.is_ticked and not item.is_answered():
-            dues.append(Due(project, "task", text, seen[text], day, todo_file))
+            occurrence = seen["task", text]
+            dues.append(Due(project, "task", text, occurrence, day, todo_file))
     return dues
 
 
-def collect_dues(owners: list[str]) -> list[Due]:
-    """Every project's dues, by day, then project and text."""
-    dues = [
-        due
+def find_todo_files(owners: list[str]) -> dict[str, Path]:
+    """Each project's TODO.md, by <owner>/<name>."""
+    return {
+        f"{owner}/{name}": notebook.path / TODO_FILE
         for owner in owners
         for name, notebook in find_owner(owner).notebooks.items()
-        for due in read_dues(f"{owner}/{name}", notebook.path / TODO_FILE)
-    ]
-    return sorted(dues, key=lambda due: (due.day, due.project, due.text))
+    }
 
 
-def read_ranks() -> dict[str, int]:
-    """Each project's rank among the focus list's projects (a project listed twice: its
-    first); none when the list cannot be read."""
+def read_ranks(projects: set[str]) -> dict[str, int]:
+    """Each project's rank among the focus list's projects, as /debrief orders them."""
     try:
         focus = read_focus() or []
     except (OSError, UnicodeDecodeError):
-        focus = []
+        focus = []  # not read: no rank
     ranks: dict[str, int] = {}
-    for label in focus:  # a project listed twice: its first line
-        ranks.setdefault(label, len(ranks) + 1)
+    for label in focus:  # a line naming no project, or one twice, is no rank
+        if label in projects:
+            ranks.setdefault(label, len(ranks) + 1)
     return ranks
 
 
@@ -163,8 +163,16 @@ def main(arguments: list[str]) -> int:
         print(f"not set up: {OWNERS_SETTING} is not set", file=sys.stderr)
         return NOT_SET_UP
     path = Path(arguments[0]) if arguments else Path.home() / CALENDAR_FILE
-    dues = collect_dues(owners)
-    ranks = read_ranks()
+    todo_files = find_todo_files(owners)
+    dues = sorted(
+        (
+            due
+            for project, todo in todo_files.items()
+            for due in read_dues(project, todo)
+        ),
+        key=lambda due: (due.day, due.project, due.text),
+    )
+    ranks = read_ranks(set(todo_files))
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     write_atomically(path, render(dues, ranks, datetime.now(UTC)))
     print(f"{path}: {len(dues)} due date(s)")
