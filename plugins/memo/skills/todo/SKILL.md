@@ -32,8 +32,10 @@ unmanaged `TODO.md`, except through `convert`.
 
 `${CLAUDE_SKILL_DIR}/scripts/todo.sh init [--local|file] | check [file] | focus check [file] | ics [file]`.
 Exit 0 ok, 1 format errors, 2 missing / not read / not managed / already exists / no
-store, 3 not set up (`ics` without `DEBRIEF_OWNERS`). On exit 2, relay its message and stop: it names the command to run (`/todo
-init`, `/todo focus` or `/todo convert`). Never create a file unasked.
+store, 3 not set up (`ics` without `DEBRIEF_OWNERS`). On exit 2, relay its message and
+stop: it names the command to run (`/todo init`, `/todo focus` or `/todo convert`). On
+exit 3, say that `DEBRIEF_OWNERS` (debrief's setting) is not set and stop. Never create
+a file unasked.
 
 ## Format
 

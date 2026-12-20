@@ -7,9 +7,9 @@ on a day, across the projects /debrief finds, to see deadlines in a calendar.
   in a month only (`due YYYY-MM`), ticked or answered is left out. SUMMARY
   `[<owner>/<name>] <text>`, prefixed `#<n> ` with the project's rank in the focus
   list; DESCRIPTION the TODO.md's path.
-- UID: the project, goal or task, a task's goal, its text without its date, and which
-  occurrence of that text: a new date moves the event, a renamed item (or a task moved
-  to another goal) is a new one.
+- UID: the project, goal or task, its text without its date, and which occurrence of
+  that text in the file: a new date moves the event, a renamed item is a new one, and
+  deleting the earlier of two tasks of one text renumbers the later.
 - The file: ~/.local/share/mneme/due.ics by default, mode 600, written whole; local,
   never synced or published. memo's edit hook rewrites it after every edit of a
   TODO.md or the focus list.
@@ -45,18 +45,15 @@ class Due:
 
     project: str  # <owner>/<name>
     kind: str  # "goal" or "task"
-    goal: str  # a task's goal ("" for none; a goal's own name)
     text: str  # without its due date
-    occurrence: int  # 1, then 2... for the same text again under the same goal
+    occurrence: int  # 1, then 2... for the same text again in the file, in order
     day: date
     todo_file: Path
 
     def uid(self) -> str:
-        """Stable across a new date: the project, the kind, the goal, the text and
-        which occurrence of it."""
-        key = "\n".join(
-            (self.project, self.kind, self.goal, self.text, str(self.occurrence))
-        )
+        """Stable across a new date: the project, the kind, the text and which
+        occurrence of it."""
+        key = "\n".join((self.project, self.kind, self.text, str(self.occurrence)))
         return f"{hashlib.sha256(key.encode()).hexdigest()[:32]}@mneme"
 
 
@@ -66,22 +63,17 @@ def read_dues(project: str, todo_file: Path) -> list[Due]:
         parsed = parse(todo_file.read_text(encoding="utf-8"))  # unmanaged: empty
     except (OSError, UnicodeDecodeError):
         return []
-    found = [
-        ("goal", goal.name, goal.name, day)
+    dues = [
+        Due(project, "goal", goal.name, 1, day, todo_file)
         for goal in parsed.goals
         if (day := parse_due_day(goal.heading)[1])
     ]
-    for item in parsed.open_items():
+    seen: Counter[str] = Counter()  # every task's text, dated or not, ticked or not
+    for item in parsed.items:
         text, day = parse_due_day(item.title)
-        if day and not item.is_answered():
-            found.append(("task", item.goal, text, day))
-    seen: Counter[tuple[str, str, str]] = Counter()
-    dues = []
-    for kind, goal, text, day in found:
-        seen[kind, goal, text] += 1
-        dues.append(
-            Due(project, kind, goal, text, seen[kind, goal, text], day, todo_file)
-        )
+        seen[text] += 1
+        if day and not item.is_ticked and not item.is_answered():
+            dues.append(Due(project, "task", text, seen[text], day, todo_file))
     return dues
 
 
@@ -97,14 +89,15 @@ def collect_dues(owners: list[str]) -> list[Due]:
 
 
 def read_ranks() -> dict[str, int]:
-    """Each project's rank in the focus list, its first line; none when unreadable."""
+    """Each project's rank among the focus list's projects (a project listed twice: its
+    first); none when the list cannot be read."""
     try:
         focus = read_focus() or []
     except (OSError, UnicodeDecodeError):
         focus = []
     ranks: dict[str, int] = {}
-    for rank, label in enumerate(focus, 1):
-        ranks.setdefault(label, rank)
+    for label in focus:  # a project listed twice: its first line
+        ranks.setdefault(label, len(ranks) + 1)
     return ranks
 
 
@@ -165,7 +158,7 @@ def main(arguments: list[str]) -> int:
     if len(arguments) > 1 or (arguments and arguments[0].startswith("-")):
         print("usage: todo.sh ics [file]", file=sys.stderr)
         return USAGE
-    owners = os.environ.get(OWNERS_SETTING, "").split()
+    owners = list(dict.fromkeys(os.environ.get(OWNERS_SETTING, "").split()))
     if not owners:
         print(f"not set up: {OWNERS_SETTING} is not set", file=sys.stderr)
         return NOT_SET_UP

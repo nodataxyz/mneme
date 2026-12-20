@@ -437,6 +437,20 @@ HOME=$calendar_home DEBRIEF_OWNERS=acme "$TODO_SCRIPT" ics >/dev/null
 moved=$(read_events)
 check "ics: a new date keeps every UID" exits "$uids" "$(cut -f3 <<<"$moved" | sort)"
 check "ics: and moves the event" contains $'\n20270116\t' $'\n'"$moved"
+HOME=$calendar_home DEBRIEF_OWNERS='acme acme' run_todo ics
+check "ics: an owner named twice read once" contains "due.ics: 7 due date(s)" "$output"
+invoice_uid() { grep $'^'"$1"$'\t' <<<"$(read_events)" | cut -f3; }
+second_invoice=$(invoice_uid 20270228)
+sed -i 's/^- \[ \] Pay the invoice. due 2027-01-31$/- [x] Pay the invoice. due 2027-01-31/' \
+  "$calendar_store/beta/TODO.md"
+HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
+check "ics: ticking the first of one text leaves the second's UID" \
+  exits "$second_invoice" "$(invoice_uid 20270228)"
+check "ics: and its event goes" lacks $'\n20270131\t' $'\n'"$(read_events)"
+printf '%s\n' acme/beta acme/beta acme/alpha >"$calendar_home/.config/mneme/focus"
+HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
+check "ics: the rank counts each project once" contains $'\t#2 [acme/alpha] ' "$(read_events)"
+echo 'acme/beta' >"$calendar_home/.config/mneme/focus"
 HOME=$calendar_home DEBRIEF_OWNERS='' run_todo ics
 check "ics: not set up without DEBRIEF_OWNERS" exits 3 "$status"
 check "ics: says so" contains "DEBRIEF_OWNERS is not set" "$output"
