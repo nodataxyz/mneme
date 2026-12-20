@@ -3,7 +3,9 @@
 # edits it, then rewrite the due-date calendar (todo.sh ics), which reads both.
 # Other files are ignored; an unmanaged TODO.md is not checked. Format errors, and a
 # calendar not written, are reported back to Claude (exit 2, stderr) without undoing
-# the edit; a calendar not set up (DEBRIEF_OWNERS unset) is not.
+# the edit; a calendar not set up (DEBRIEF_OWNERS unset) is not, nor anything after
+# the edit of a TODO.md check cannot read or that is not managed (an unrelated repo's
+# own TODO.md, but also one just unmanaged: its calendar failure goes unsaid).
 set -euo pipefail
 
 readonly TODO_SCRIPT="${CLAUDE_PLUGIN_ROOT}/skills/todo/scripts/todo.sh"
@@ -31,8 +33,6 @@ if ((check_status != 0 && check_status != NOT_MANAGED)); then
   echo "$check_output" >&2
   hook_status=2
 fi
-# Said after a managed file's edit only: a TODO.md check cannot read or that is not
-# managed gets no report, its calendar's included (an unrelated repo's own TODO.md).
 if ((calendar_status != 0 && calendar_status != NOT_SET_UP && check_status != NOT_MANAGED)); then
   echo "due-date calendar not written: $calendar_output" >&2
   hook_status=2

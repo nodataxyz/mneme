@@ -7,10 +7,10 @@ on a day, across the projects /debrief finds, to see deadlines in a calendar.
   in a month only (`due YYYY-MM`), ticked or answered is left out. SUMMARY
   `[<owner>/<name>] <text>`, prefixed `#<n> ` with the project's rank in the focus
   list; DESCRIPTION the TODO.md's path.
-- UID: the project, goal or task, its name or text (without its date or answer), and
-  which occurrence of it in the file (every goal or task counted, dated or not): a new
-  date moves the event, a renamed item is a new one, and deleting the earlier of two
-  of one text renumbers the later.
+- UID: the project, goal or task, its name or text without its date, and which of
+  the file's events of that name or text it is: a new date moves the event; a renamed
+  item is a new one, and so is a later one of the same text when an earlier one is
+  ticked, answered, undated or deleted (accepted: such twins are rare).
 - The file: ~/.local/share/mneme/due.ics by default, mode 600, written whole; local,
   never synced or published. memo's edit hook rewrites it after every edit of a
   TODO.md or the focus list.
@@ -30,7 +30,7 @@ from pathlib import Path
 from atomic import write_atomically
 from focus import read_focus
 from places import find_owner
-from todo_format import GOAL_NOTE, TODO_FILE, parse, parse_due_day, strip_answer
+from todo_format import TODO_FILE, parse, parse_due_day
 
 CALENDAR_FILE = ".local/share/mneme/due.ics"  # under home
 OWNERS_SETTING = "DEBRIEF_OWNERS"  # debrief's: the owners whose projects are read
@@ -47,7 +47,7 @@ class Due:
     project: str  # <owner>/<name>
     kind: str  # "goal" or "task"
     text: str  # without its due date
-    occurrence: int  # 1, then 2... for the same name or text again in the file
+    occurrence: int  # 1, then 2... for another event of the same text in the file
     day: date
     todo_file: Path
 
@@ -63,22 +63,16 @@ def read_dues(project: str, todo_file: Path) -> list[Due]:
         parsed = parse(todo_file.read_text(encoding="utf-8"))  # unmanaged: empty
     except (OSError, UnicodeDecodeError):
         return []
-    # Every goal's name and task's text, dated or not, ticked or answered or not.
-    seen: Counter[tuple[str, str]] = Counter()
+    found = [("goal", goal.name, goal.day) for goal in parsed.goals if goal.day]
+    for item in parsed.open_items():
+        text, day = parse_due_day(item.title)
+        if day and not item.is_answered():
+            found.append(("task", text, day))
+    seen: Counter[tuple[str, str]] = Counter()  # the events' names and texts
     dues = []
-    for goal in parsed.goals:  # a name twice is a format error, still read
-        seen["goal", goal.name] += 1
-        if day := parse_due_day(GOAL_NOTE.sub("", goal.heading, count=1))[1]:
-            occurrence = seen["goal", goal.name]
-            dues.append(Due(project, "goal", goal.name, occurrence, day, todo_file))
-    for item in parsed.items:
-        text, day = parse_due_day(item.title)  # a date before the answer: both cut
-        if not day and item.is_asked():  # counted without its answer, as when dated
-            text = parse_due_day(strip_answer(item.title))[0]
-        seen["task", text] += 1
-        if day and not item.is_ticked and not item.is_answered():
-            occurrence = seen["task", text]
-            dues.append(Due(project, "task", text, occurrence, day, todo_file))
+    for kind, text, day in found:
+        seen[kind, text] += 1
+        dues.append(Due(project, kind, text, seen[kind, text], day, todo_file))
     return dues
 
 

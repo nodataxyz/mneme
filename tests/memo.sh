@@ -168,7 +168,7 @@ text = "\n".join([
     "  A detail. → yes", "- [x] Done.", "- [ ] ! Open Settings → Users.",
 ])
 todo = parse(text)
-assert todo.goals == [Goal(5, "Ship it · [[ship]] due 2027-01-15", "Ship it", date(2027, 1, 15))], todo
+assert todo.goals == [Goal(5, "Ship it · [[ship]] due 2027-01-15", "Ship it", date(2027, 1, 15), date(2027, 1, 15))], todo
 items = todo.open_items()
 assert [(i.goal, i.line) for i in items] == [("", 4), ("Ship it", 6), ("Ship it", 9)]
 assert items[1].text == "? Keep it? Recommended: yes. A detail. → yes"
@@ -442,13 +442,11 @@ check "ics: an owner named twice read once" contains "due.ics: 7 due date(s)" "$
 unique_uids() { read_events | cut -f3 | sort -u | wc -l; }
 check "ics: and its UIDs unique" exits 7 "$(unique_uids)"
 day_uid() { grep $'^'"$1"$'\t' <<<"$(read_events)" | cut -f3; }
-second_invoice=$(day_uid 20270228)
 sed -i 's/^- \[ \] Pay the invoice. due 2027-01-31$/- [x] Pay the invoice. due 2027-01-31/' \
   "$calendar_store/beta/TODO.md"
 HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
-check "ics: ticking the first of one text leaves the second's UID" \
-  exits "$second_invoice" "$(day_uid 20270228)"
-check "ics: and its event goes" lacks $'\n20270131\t' $'\n'"$(read_events)"
+check "ics: a ticked task's event goes, its twin's stays" \
+  exits "0 1" "$(grep -c $'^20270131\t' <<<"$(read_events)") $(grep -c $'^20270228\t' <<<"$(read_events)")"
 printf '%s\n' acme/gone acme/beta acme/beta acme/alpha >"$calendar_home/.config/mneme/focus"
 HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
 check "ics: the rank counts each project once, a line naming none not at all" \
