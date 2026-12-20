@@ -1,7 +1,7 @@
 ---
 name: todo
-description: Track the current project's tasks in its TODO.md, kept in the folder's folio notebook, outside the repo, grouped into goals only when the user wants - init, convert, goals (group a TODO's tasks into goals, proposed by Claude, corrected by the user, only on the user's word), what's next, add, answer, finish, reorder, check and fix - and the machine's focus list, the user's order of projects across owners (focus). Use whenever work leaves something open (a task, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends, when the user asks "what's next", when they want a project's work grouped into goals, when they state a deadline, or when they say which projects they focus on, in which order, or drop one from their focus. Acts only on files managed by /todo. Argument, if any, is an optional `@path/TODO.md` then what to do (e.g. "init", "goals", "add ...", "check", "focus ...").
-argument-hint: "[@path/TODO.md] [init|convert|goals|check|fix|add ...|focus ...]"
+description: Track the current project's tasks in its TODO.md, kept in the folder's folio notebook, outside the repo, grouped into goals only when the user wants - init, convert, goals (group a TODO's tasks into goals, proposed by Claude, corrected by the user, only on the user's word), what's next, add, answer, finish, reorder, check and fix, calendar (a local .ics file of the due dates) - and the machine's focus list, the user's order of projects across owners (focus). Use whenever work leaves something open (a task, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends, when the user asks "what's next", when they want a project's work grouped into goals, when they state a deadline, or when they say which projects they focus on, in which order, or drop one from their focus. Acts only on files managed by /todo. Argument, if any, is an optional `@path/TODO.md` then what to do (e.g. "init", "goals", "add ...", "check", "focus ...").
+argument-hint: "[@path/TODO.md] [init|convert|goals|check|fix|add ...|focus ...|calendar]"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/todo.sh *), Bash(folio --dir), Read(~/*/*/notebooks/**), Edit(~/*/*/notebooks/**), Write(~/*/*/notebooks/**), Read(~/**/notes/**), Edit(~/**/notes/**), Write(~/**/notes/**), Read(~/.config/mneme/**), Edit(~/.config/mneme/**), Write(~/.config/mneme/**)
 ---
 
@@ -30,10 +30,12 @@ unmanaged `TODO.md`, except through `convert`.
 
 ## Script
 
-`${CLAUDE_SKILL_DIR}/scripts/todo.sh init [--local|file] | check [file] | focus check [file]`.
+`${CLAUDE_SKILL_DIR}/scripts/todo.sh init [--local|file] | check [file] | focus check [file] | ics [file]`.
 Exit 0 ok, 1 format errors, 2 missing / not read / not managed / already exists / no
-store. On exit 2, relay its message and stop: it names the command to run (`/todo
-init`, `/todo focus` or `/todo convert`). Never create a file unasked.
+store, 3 not set up (`ics` without `DEBRIEF_OWNERS`). On exit 2, relay its message and
+stop: it names the command to run (`/todo init`, `/todo focus` or `/todo convert`). On
+exit 3, say that `DEBRIEF_OWNERS` (debrief's setting) is not set and stop. Never create
+a file unasked.
 
 ## Format
 
@@ -160,6 +162,10 @@ acme/website
 - **Focus** (only on the user's word): show the focus list, or write it as they say:
   add a project (last unless they place it), remove one, reorder. Create the file and
   its folder when they first set it. Run `focus check` after every edit.
+- **Calendar:** `todo.sh ics [file]` writes the due dates as a local iCalendar file,
+  `~/.local/share/mneme/due.ics` by default (what it holds: its script,
+  `lib/due_calendar.py`). The edit hook rewrites it after every edit; run it by hand
+  only when asked. Never publish or send it.
 - **Check / fix:** `todo.sh check [file]` prints each format error with its line number
   and lists ticked and answered items, to act on and delete. Fix by hand, keeping the
   wording, and rerun until it passes.

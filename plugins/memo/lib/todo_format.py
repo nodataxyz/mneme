@@ -50,12 +50,18 @@ UNEXPECTED_LINE = (
 @dataclass(frozen=True)
 class Goal:
     """One goal: its heading after "## ", its name (no note link, no due date), its due
-    date."""
+    date (a month's: its 1st)."""
 
     line: int
     heading: str
     name: str
     due: date | None
+    is_month: bool = False  # its date names a month only
+
+    @property
+    def day(self) -> date | None:
+        """The day it is due, when its date names one."""
+        return None if self.is_month else self.due
 
 
 @dataclass(frozen=True)
@@ -107,6 +113,14 @@ def parse_due(text: str) -> tuple[str, date | None]:
     except ValueError:
         return text.rstrip(" ."), None
     return text[: match.start()].rstrip(" ."), day
+
+
+def parse_due_day(text: str) -> tuple[str, date | None]:
+    """(text without its due date and final period, the day it is due); none for a
+    date naming a month only."""
+    stripped, day = parse_due(text)
+    match = DUE.search(text)
+    return stripped, day if match and match[2] else None
 
 
 def strip_answer(title: str) -> str:
@@ -172,7 +186,8 @@ def parse(text: str) -> TodoFile:
             earlier = [known.line for known in parsed.goals if known.name == goal]
             if earlier:
                 errors.append((number, f"goal already on line {earlier[-1]}"))
-            parsed.goals.append(Goal(number, heading, goal, due))
+            is_month = due is not None and parse_due_day(without_note)[1] is None
+            parsed.goals.append(Goal(number, heading, goal, due, is_month))
         elif line.startswith((OPEN, TICKED)):
             end_item()
             title = line[len(OPEN) :].strip()

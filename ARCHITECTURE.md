@@ -276,6 +276,11 @@ them.
   the answer and acts on nothing; the project's session acts on it.
 - **Deadlines**: an optional `due YYYY-MM-DD` (or `YYYY-MM`) on a goal's heading or
   a task's line. A date going by is listed by `check`, never a format error.
+- **The due-date calendar**: `todo.sh ics` writes the open goals and tasks due on a
+  day, across the projects of `DEBRIEF_OWNERS`, as one local iCalendar file
+  (`~/.local/share/mneme/due.ics`, mode 600, never synced; publishing it is not
+  decided); the edit hook rewrites it after every edit of a `TODO.md` or the focus
+  list. Its events, UIDs and what it leaves out: `lib/due_calendar.py`.
 - **Projects and the focus list**: a project is a notebook (a store's, or a clone's
   own), never listed by hand. The user's order is the focus list, the machine's across
   owners: `~/.config/mneme/focus`, one `<owner>/<name>` per line, local and unsynced,
@@ -359,7 +364,8 @@ skills/debrief/
   scripts/waiting.py  Waits on you, Waiting on you
   scripts/health.py   Health
   scripts/lib_path.py puts lib/ on the path: the TODO.md format (todo_format.py),
-                      where stores, clones and notebooks are (places.py)
+                      where stores, clones and notebooks are (places.py), the
+                      focus list (focus.py), a file written whole (atomic.py)
 skills/triage/
   SKILL.md            /triage [item]: what waits, one item at a time (collect.py needs-you)
 ```

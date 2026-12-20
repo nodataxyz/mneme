@@ -39,7 +39,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format and places
+import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format, places, focus
+from focus import read_focus
 from health import run_command
 from places import LOCAL_NOTEBOOK, NOTEBOOK_MARKER, Owner, find_owner
 from repositories import COMMIT_REFS, GITHUB_REMOTE, shorten_home
@@ -48,8 +49,6 @@ from transcripts import latest_work
 from waiting import name_place, no_store, read_setting
 
 ACTIVE_DAYS = 7  # how recent a project not in focus must be to be shown
-# todo.sh owns the focus list's format: <owner>/<name> lines, "#" comments.
-FOCUS_FILE = ".config/mneme/focus"  # under home
 # Runs read per repository: enough to hold each workflow's latest.
 RUNS_READ = 20
 # A workflow run's conclusions that mean it failed (not success, skipped, neutral,
@@ -318,16 +317,6 @@ def describe_goal(goal: Goal, today: date) -> str:
     if goal.due:
         details.append(format_due(goal.due, today))
     return f"{goal.name} ({', '.join(details)})" if goal.name else ", ".join(details)
-
-
-def read_focus() -> list[str] | None:
-    """The focus list's <owner>/<name> lines, in order; None when there is none."""
-    try:
-        lines = (Path.home() / FOCUS_FILE).read_text(encoding="utf-8").splitlines()
-    except FileNotFoundError:
-        return None
-    stripped = (line.strip() for line in lines)
-    return [line for line in stripped if line and not line.startswith("#")]
 
 
 @dataclass
