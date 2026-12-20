@@ -365,12 +365,12 @@ check "hook: other files ignored" exits 0 "$status"
 
 # The due-date calendar (todo.sh ics), in a private HOME: one owner's store, two
 # projects, the second in the focus list.
-cal_home=$work/calendar-home
-cal_store=$cal_home/notes/acme/notebooks
-mkdir -p "$cal_store/alpha" "$cal_store/beta" "$cal_home/.config/mneme"
-touch "$cal_store/.folio" "$cal_store/alpha/.notebook" "$cal_store/beta/.notebook"
-echo 'acme/beta' >"$cal_home/.config/mneme/focus"
-cal_goal='A goal whose heading runs well past seventy-five octets, with accents: éèêë àâ ïî ôö'
+calendar_home=$work/calendar-home
+calendar_store=$calendar_home/notes/acme/notebooks
+mkdir -p "$calendar_store/alpha" "$calendar_store/beta" "$calendar_home/.config/mneme"
+touch "$calendar_store/.folio" "$calendar_store/alpha/.notebook" "$calendar_store/beta/.notebook"
+echo 'acme/beta' >"$calendar_home/.config/mneme/focus"
+calendar_goal='A goal whose heading runs well past seventy-five octets, with accents: éèêë àâ ïî ôö'
 write_alpha() {  # $1: the first task's due day
   printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' \
     "- [ ] Ship the deck, with a comma; and a semicolon. due $1" \
@@ -379,13 +379,15 @@ write_alpha() {  # $1: the first task's due day
     '- [ ] ? Keep it? due 2027-01-11 → yes' \
     '- [ ] ? Not answered yet? due 2027-01-12' \
     '- [ ] No date.' '' \
-    "## $cal_goal · [[note]] due 2027-03-01" \
-    '- [ ] A task of the goal.' >"$cal_store/alpha/TODO.md"
+    "## $calendar_goal · [[note]] due 2027-03-01" \
+    '- [ ] A task of the goal.' >"$calendar_store/alpha/TODO.md"
 }
 write_alpha 2027-01-15
+# One text twice, at two dates; a control character pasted in a line.
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '- [ ] Beta task. due 2027-01-20' \
-  >"$cal_store/beta/TODO.md"
-calendar=$cal_home/.local/share/mneme/due.ics
+  '- [ ] Pay the invoice. due 2027-01-31' '- [ ] Pay the invoice. due 2027-02-28' \
+  $'- [ ] Form\x0cfeed. due 2027-01-25' >"$calendar_store/beta/TODO.md"
+calendar=$calendar_home/.local/share/mneme/due.ics
 # Unfolds the calendar and prints its events as "<start> <summary>" lines, after
 # checking every line ends in CRLF and holds 75 octets at most.
 read_events() {
@@ -409,9 +411,9 @@ for line in text.split("\r\n"):
         event[name] = value
 ' "$calendar"
 }
-HOME=$cal_home DEBRIEF_OWNERS=acme run_todo ics
+HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
 check "ics: written" exits 0 "$status"
-check "ics: says how many due dates" contains "due.ics: 4 due date(s)" "$output"
+check "ics: says how many due dates" contains "due.ics: 7 due date(s)" "$output"
 check "ics: mode 600" exits 600 "$(stat -c %a "$calendar")"
 status=0
 events=$(read_events 2>&1) || status=$?
@@ -422,29 +424,40 @@ check "ics: days only, open and unanswered, goals too, by day; the focus rank fi
     20270112 '[acme/alpha] ? Not answered yet?' \
     20270115 '[acme/alpha] Ship the deck\, with a comma\; and a semicolon' \
     20270120 '#1 [acme/beta] Beta task' \
-    20270301 "[acme/alpha] ${cal_goal//,/\\,}")" "$summaries"
+    20270125 '#1 [acme/beta] Formfeed' \
+    20270131 '#1 [acme/beta] Pay the invoice' \
+    20270228 '#1 [acme/beta] Pay the invoice' \
+    20270301 "[acme/alpha] ${calendar_goal//,/\\,}")" "$summaries"
 check "ics: an all-day event ends the next day" contains $'20270115\t20270116\t' "$events"
-check "ics: the description is the TODO.md" contains $'\t'"$cal_store/alpha/TODO.md" "$events"
+check "ics: the description is the TODO.md" contains $'\t'"$calendar_store/alpha/TODO.md" "$events"
 uids=$(cut -f3 <<<"$events" | sort)
+check "ics: one UID per event, the same text twice included" exits 7 "$(sort -u <<<"$uids" | wc -l)"
 write_alpha 2027-01-16
-HOME=$cal_home DEBRIEF_OWNERS=acme "$TODO_SCRIPT" ics >/dev/null
+HOME=$calendar_home DEBRIEF_OWNERS=acme "$TODO_SCRIPT" ics >/dev/null
 moved=$(read_events)
 check "ics: a new date keeps every UID" exits "$uids" "$(cut -f3 <<<"$moved" | sort)"
 check "ics: and moves the event" contains $'\n20270116\t' $'\n'"$moved"
-HOME=$cal_home DEBRIEF_OWNERS='' run_todo ics
-check "ics: not set up without DEBRIEF_OWNERS" exits 2 "$status"
+HOME=$calendar_home DEBRIEF_OWNERS='' run_todo ics
+check "ics: not set up without DEBRIEF_OWNERS" exits 3 "$status"
 check "ics: says so" contains "DEBRIEF_OWNERS is not set" "$output"
-HOME=$cal_home run_todo ics -x
+HOME=$calendar_home run_todo ics -x
 check "ics: an option is usage" exits 64 "$status"
-HOME=$cal_home run_todo ics a b
+HOME=$calendar_home run_todo ics a b
 check "ics: two files are usage" exits 64 "$status"
 rm "$calendar"
 write_alpha 2027-01-17
-hook_home=$cal_home DEBRIEF_OWNERS=acme hook "$cal_store/alpha/TODO.md"
+hook_home=$calendar_home DEBRIEF_OWNERS=acme hook "$calendar_store/alpha/TODO.md"
 check "hook: an edited TODO.md passes" exits 0 "$status"
 check "hook: and rewrites the calendar" contains $'\n20270117\t' $'\n'"$(read_events)"
-hook_home=$cal_home DEBRIEF_OWNERS='' hook "$cal_store/alpha/TODO.md"
+hook_home=$calendar_home DEBRIEF_OWNERS='' hook "$calendar_store/alpha/TODO.md"
 check "hook: a calendar not set up says nothing" exits "0:" "$status:$output"
+printf '# TODO\n\n- [ ] Beta task. due 2027-01-20\n' >"$calendar_store/beta/TODO.md"
+hook_home=$calendar_home DEBRIEF_OWNERS=acme hook "$calendar_store/beta/TODO.md"
+check "hook: a TODO.md no longer managed passes" exits 0 "$status"
+check "hook: and its events go" lacks "acme/beta" "$(read_events)"
+printf '\xff\n' >"$calendar_home/.config/mneme/focus"
+HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
+check "ics: a focus list not read, no rank" exits 0 "$status"
 
 # The name trigger: a message naming a notebook gets a pointer line, in a private HOME.
 readonly TRIGGER="$REPO_DIR/plugins/memo/hooks/name_trigger.py"

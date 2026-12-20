@@ -365,7 +365,7 @@ skills/debrief/
   scripts/health.py   Health
   scripts/lib_path.py puts lib/ on the path: the TODO.md format (todo_format.py),
                       where stores, clones and notebooks are (places.py), the
-                      focus list (focus.py)
+                      focus list (focus.py), a file written whole (atomic.py)
 skills/triage/
   SKILL.md            /triage [item]: what waits, one item at a time (collect.py needs-you)
 ```

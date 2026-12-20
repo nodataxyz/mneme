@@ -17,12 +17,12 @@
 # A TODO.md's format, init and check: lib/todo_format.py (dates are listed, never
 # errors: the hook runs the check after every edit).
 # Exit codes: 0 ok, 1 format errors, 2 file missing / not read / not managed /
-# already exists / no store / not set up (ics: DEBRIEF_OWNERS), 64 usage error.
+# already exists / no store, 3 not set up (ics: DEBRIEF_OWNERS), 64 usage error.
 set -euo pipefail
 
 # The TODO.md format, written, read and checked in one place for todo.sh and debrief.
-LIB="$(dirname "$(readlink -f "$0")")/../../../lib"
-readonly LIB FORMAT_SCRIPT="$LIB/todo_format.py" CALENDAR_SCRIPT="$LIB/due_calendar.py"
+LIB_DIR="$(dirname "$(readlink -f "$0")")/../../../lib"
+readonly LIB_DIR FORMAT_SCRIPT="$LIB_DIR/todo_format.py" CALENDAR_SCRIPT="$LIB_DIR/due_calendar.py"
 # The machine's focus list: one "<owner>/<name>" per line (a project), in the user's
 # order; "#" comments and blank lines.
 readonly FOCUS_FILE="$HOME/.config/mneme/focus"

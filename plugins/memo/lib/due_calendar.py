@@ -7,19 +7,21 @@ on a day, across the projects /debrief finds, to see deadlines in a calendar.
   in a month only (`due YYYY-MM`), ticked or answered is left out. SUMMARY
   `[<owner>/<name>] <text>`, prefixed `#<n> ` with the project's rank in the focus
   list; DESCRIPTION the TODO.md's path.
-- UID: the project, goal or task, and its text without its date: a new date moves the
-  event, a renamed item is a new one.
+- UID: the project, goal or task, a task's goal, its text without its date, and which
+  occurrence of that text: a new date moves the event, a renamed item (or a task moved
+  to another goal) is a new one.
 - The file: ~/.local/share/mneme/due.ics by default, mode 600, written whole; local,
   never synced or published. memo's edit hook rewrites it after every edit of a
   TODO.md or the focus list.
 
 Usage: due_calendar.py [file]   (todo.sh ics [file])
-Exit codes: 0 written, 2 not set up (DEBRIEF_OWNERS unset), 64 usage.
+Exit codes: 0 written, 3 not set up (DEBRIEF_OWNERS unset), 64 usage.
 """
 
 import hashlib
 import os
 import sys
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -33,7 +35,7 @@ CALENDAR_FILE = ".local/share/mneme/due.ics"  # under home
 OWNERS_SETTING = "DEBRIEF_OWNERS"  # debrief's: the owners whose projects are read
 LINE_OCTETS = 75  # RFC 5545 3.1: longer content lines are folded
 PRODUCT = "-//mneme//due dates//EN"
-NOT_SET_UP = 2
+NOT_SET_UP = 3  # not 2: python3's own, for a script it cannot open
 USAGE = 64
 
 
@@ -43,14 +45,19 @@ class Due:
 
     project: str  # <owner>/<name>
     kind: str  # "goal" or "task"
+    goal: str  # a task's goal ("" for none; a goal's own name)
     text: str  # without its due date
+    occurrence: int  # 1, then 2... for the same text again under the same goal
     day: date
     todo_file: Path
 
     def uid(self) -> str:
-        """Stable across a new date: the project, the kind and the text."""
-        key = f"{self.project}\n{self.kind}\n{self.text}".encode()
-        return f"{hashlib.sha256(key).hexdigest()[:32]}@mneme"
+        """Stable across a new date: the project, the kind, the goal, the text and
+        which occurrence of it."""
+        key = "\n".join(
+            (self.project, self.kind, self.goal, self.text, str(self.occurrence))
+        )
+        return f"{hashlib.sha256(key.encode()).hexdigest()[:32]}@mneme"
 
 
 def read_dues(project: str, todo_file: Path) -> list[Due]:
@@ -59,37 +66,54 @@ def read_dues(project: str, todo_file: Path) -> list[Due]:
         parsed = parse(todo_file.read_text(encoding="utf-8"))  # unmanaged: empty
     except (OSError, UnicodeDecodeError):
         return []
-    dues = [
-        Due(project, "goal", goal.name, day, todo_file)
+    found = [
+        ("goal", goal.name, goal.name, day)
         for goal in parsed.goals
         if (day := parse_due_day(goal.heading)[1])
     ]
     for item in parsed.open_items():
         text, day = parse_due_day(item.title)
         if day and not item.is_answered():
-            dues.append(Due(project, "task", text, day, todo_file))
+            found.append(("task", item.goal, text, day))
+    seen: Counter[tuple[str, str, str]] = Counter()
+    dues = []
+    for kind, goal, text, day in found:
+        seen[kind, goal, text] += 1
+        dues.append(
+            Due(project, kind, goal, text, seen[kind, goal, text], day, todo_file)
+        )
     return dues
 
 
 def collect_dues(owners: list[str]) -> list[Due]:
-    """Every project's dues, by day, then project and text; one per UID."""
+    """Every project's dues, by day, then project and text."""
     dues = [
         due
         for owner in owners
         for name, notebook in find_owner(owner).notebooks.items()
         for due in read_dues(f"{owner}/{name}", notebook.path / TODO_FILE)
     ]
-    unique: dict[str, Due] = {}
-    for due in dues:
-        unique.setdefault(due.uid(), due)  # the first of a UID
-    return sorted(unique.values(), key=lambda due: (due.day, due.project, due.text))
+    return sorted(dues, key=lambda due: (due.day, due.project, due.text))
+
+
+def read_ranks() -> dict[str, int]:
+    """Each project's rank in the focus list, its first line; none when unreadable."""
+    try:
+        focus = read_focus() or []
+    except (OSError, UnicodeDecodeError):
+        focus = []
+    ranks: dict[str, int] = {}
+    for rank, label in enumerate(focus, 1):
+        ranks.setdefault(label, rank)
+    return ranks
 
 
 def escape_text(text: str) -> str:
-    """A TEXT value (RFC 5545 3.3.11): backslash, semicolon, comma, newline escaped."""
+    """A TEXT value (RFC 5545 3.3.11): backslash, semicolon, comma, newline escaped;
+    other control characters, which it forbids (a tab aside), dropped."""
     for raw, escaped in (("\\", "\\\\"), (";", "\\;"), (",", "\\,"), ("\n", "\\n")):
         text = text.replace(raw, escaped)
-    return text
+    return "".join(c for c in text if c == "\t" or not (c < " " or c == "\x7f"))
 
 
 def fold(line: str) -> bytes:
@@ -147,7 +171,7 @@ def main(arguments: list[str]) -> int:
         return NOT_SET_UP
     path = Path(arguments[0]) if arguments else Path.home() / CALENDAR_FILE
     dues = collect_dues(owners)
-    ranks = {label: rank for rank, label in enumerate(read_focus() or [], 1)}
+    ranks = read_ranks()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     write_atomically(path, render(dues, ranks, datetime.now(UTC)))
     print(f"{path}: {len(dues)} due date(s)")

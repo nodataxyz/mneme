@@ -1,7 +1,7 @@
 ---
 name: todo
 description: Track the current project's tasks in its TODO.md, kept in the folder's folio notebook, outside the repo, grouped into goals only when the user wants - init, convert, goals (group a TODO's tasks into goals, proposed by Claude, corrected by the user, only on the user's word), what's next, add, answer, finish, reorder, check and fix, calendar (a local .ics file of the due dates) - and the machine's focus list, the user's order of projects across owners (focus). Use whenever work leaves something open (a task, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends, when the user asks "what's next", when they want a project's work grouped into goals, when they state a deadline, or when they say which projects they focus on, in which order, or drop one from their focus. Acts only on files managed by /todo. Argument, if any, is an optional `@path/TODO.md` then what to do (e.g. "init", "goals", "add ...", "check", "focus ...").
-argument-hint: "[@path/TODO.md] [init|convert|goals|check|fix|add ...|focus ...]"
+argument-hint: "[@path/TODO.md] [init|convert|goals|check|fix|add ...|focus ...|calendar]"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/todo.sh *), Bash(folio --dir), Read(~/*/*/notebooks/**), Edit(~/*/*/notebooks/**), Write(~/*/*/notebooks/**), Read(~/**/notes/**), Edit(~/**/notes/**), Write(~/**/notes/**), Read(~/.config/mneme/**), Edit(~/.config/mneme/**), Write(~/.config/mneme/**)
 ---
 
@@ -32,7 +32,7 @@ unmanaged `TODO.md`, except through `convert`.
 
 `${CLAUDE_SKILL_DIR}/scripts/todo.sh init [--local|file] | check [file] | focus check [file] | ics [file]`.
 Exit 0 ok, 1 format errors, 2 missing / not read / not managed / already exists / no
-store / not set up. On exit 2, relay its message and stop: it names the command to run (`/todo
+store, 3 not set up (`ics` without `DEBRIEF_OWNERS`). On exit 2, relay its message and stop: it names the command to run (`/todo
 init`, `/todo focus` or `/todo convert`). Never create a file unasked.
 
 ## Format
