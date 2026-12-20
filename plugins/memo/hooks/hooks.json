@@ -1,5 +1,5 @@
 {
-  "description": "Checks the format of a TODO.md managed by /todo, or of the focus list, after Claude edits it; points Claude to the notebooks a user's message names.",
+  "description": "Checks the format of a TODO.md managed by /todo, or of the focus list, after Claude edits it, and rewrites the local due-date calendar; points Claude to the notebooks a user's message names.",
   "hooks": {
     "UserPromptSubmit": [
       {

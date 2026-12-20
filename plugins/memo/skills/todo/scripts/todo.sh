@@ -6,6 +6,7 @@
 # Usage: todo.sh init  [--local|file]     create an empty TODO.md
 #        todo.sh check [file]             check its format, list what needs acting on
 #        todo.sh focus check [file]       check the focus list's format
+#        todo.sh ics [file]               write the due-date calendar (lib/due_calendar.py)
 #                                         (the lists: the skill's SKILL.md)
 #
 # A TODO.md [file] defaults to TODO.md in the current folder's folio notebook. init
@@ -16,12 +17,12 @@
 # A TODO.md's format, init and check: lib/todo_format.py (dates are listed, never
 # errors: the hook runs the check after every edit).
 # Exit codes: 0 ok, 1 format errors, 2 file missing / not read / not managed /
-# already exists / no store, 64 usage error.
+# already exists / no store / not set up (ics: DEBRIEF_OWNERS), 64 usage error.
 set -euo pipefail
 
 # The TODO.md format, written, read and checked in one place for todo.sh and debrief.
-FORMAT_SCRIPT="$(dirname "$(readlink -f "$0")")/../../../lib/todo_format.py"
-readonly FORMAT_SCRIPT
+LIB="$(dirname "$(readlink -f "$0")")/../../../lib"
+readonly LIB FORMAT_SCRIPT="$LIB/todo_format.py" CALENDAR_SCRIPT="$LIB/due_calendar.py"
 # The machine's focus list: one "<owner>/<name>" per line (a project), in the user's
 # order; "#" comments and blank lines.
 readonly FOCUS_FILE="$HOME/.config/mneme/focus"
@@ -80,7 +81,7 @@ check_focus() {
 }
 
 usage() {
-  echo "usage: todo.sh init [--local|file] | check [file] | focus check [file]" >&2
+  echo "usage: todo.sh init [--local|file] | check [file] | focus check [file] | ics [file]" >&2
   exit 64
 }
 
@@ -101,6 +102,10 @@ main() {
     focus)
       [[ ${2:-} == check && ${3:-} != -* ]] || usage
       check_focus "${3:-$FOCUS_FILE}"
+      ;;
+    ics)
+      (($# <= 2)) && [[ $managed_file != -* ]] || usage
+      exec python3 "$CALENDAR_SCRIPT" ${managed_file:+"$managed_file"}
       ;;
     *) usage ;;
   esac
