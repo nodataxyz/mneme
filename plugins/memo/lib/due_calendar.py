@@ -7,10 +7,11 @@ on a day, across the projects /debrief finds, to see deadlines in a calendar.
   in a month only (`due YYYY-MM`), ticked or answered is left out. SUMMARY
   `[<owner>/<name>] <text>`, prefixed `#<n> ` with the project's rank in the focus
   list; DESCRIPTION the TODO.md's path.
-- UID: the project, goal or task, its name or text without its date, and which of
-  the file's events of that name or text it is: a new date moves the event; a renamed
-  item is a new one, and so is a later one of the same text when an earlier one is
-  ticked, answered, undated or deleted (accepted: such twins are rare).
+- UID: unique in the file, unchanged while its item is: the project, goal or task,
+  its name or text without its date, its day, and which of its TODO.md's identical
+  events it is (one gone renumbers its later copies: they look alike). A changed date
+  or text gives a new one: meant to be subscribed to, a calendar replacing its events
+  at each refresh; imported again, it keeps the former date's event too.
 - The file: ~/.local/share/mneme/due.ics by default, mode 600, written whole; local,
   never synced or published. memo's edit hook rewrites it after every edit of a
   TODO.md or the focus list.
@@ -47,13 +48,15 @@ class Due:
     project: str  # <owner>/<name>
     kind: str  # "goal" or "task"
     text: str  # without its due date
-    occurrence: int  # 1, then 2... for another event of the same text in the file
     day: date
+    twin: int  # 1, then 2... for another of the same kind, text and day in its TODO.md
     todo_file: Path
 
     def uid(self) -> str:
-        """Stable across a new date: the project, kind, text and occurrence."""
-        key = "\n".join((self.project, self.kind, self.text, str(self.occurrence)))
+        """Unique in the file: the project, kind, text, day and twin."""
+        key = "\n".join(
+            (self.project, self.kind, self.text, str(self.day), str(self.twin))
+        )
         return f"{hashlib.sha256(key.encode()).hexdigest()[:32]}@mneme"
 
 
@@ -68,11 +71,11 @@ def read_dues(project: str, todo_file: Path) -> list[Due]:
         text, day = parse_due_day(item.title)
         if day and not item.is_answered():
             found.append(("task", text, day))
-    seen: Counter[tuple[str, str]] = Counter()  # the events' names and texts
+    seen: Counter[tuple[str, str, date]] = Counter()
     dues = []
     for kind, text, day in found:
-        seen[kind, text] += 1
-        dues.append(Due(project, kind, text, seen[kind, text], day, todo_file))
+        seen[kind, text, day] += 1
+        dues.append(Due(project, kind, text, day, seen[kind, text, day], todo_file))
     return dues
 
 

@@ -431,32 +431,27 @@ check "ics: days only, open and unanswered, goals too, by day; the focus rank fi
 check "ics: an all-day event ends the next day" contains $'20270115\t20270116\t' "$events"
 check "ics: the description is the TODO.md" contains $'\t'"$calendar_store/alpha/TODO.md" "$events"
 uids=$(cut -f3 <<<"$events" | sort)
-check "ics: one UID per event, the same text twice included" exits 7 "$(sort -u <<<"$uids" | wc -l)"
+HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
+check "ics: a rerun keeps every UID" exits "0 $uids" "$status $(read_events | cut -f3 | sort)"
 write_alpha 2027-01-16
-HOME=$calendar_home DEBRIEF_OWNERS=acme "$TODO_SCRIPT" ics >/dev/null
-moved=$(read_events)
-check "ics: a new date keeps every UID" exits "$uids" "$(cut -f3 <<<"$moved" | sort)"
-check "ics: and moves the event" contains $'\n20270116\t' $'\n'"$moved"
+HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
+check "ics: rewritten after a new date" exits 0 "$status"
+moved=$'\n'"$(read_events)"
+check "ics: a new date moves the event" contains $'\n20270116\t' "$moved"
+check "ics: none left at the former date" lacks $'\n20270115\t' "$moved"
 HOME=$calendar_home DEBRIEF_OWNERS='acme acme' run_todo ics
 check "ics: an owner named twice read once" contains "due.ics: 7 due date(s)" "$output"
-unique_uids() { read_events | cut -f3 | sort -u | wc -l; }
-check "ics: and its UIDs unique" exits 7 "$(unique_uids)"
-day_uid() { grep $'^'"$1"$'\t' <<<"$(read_events)" | cut -f3; }
-first_invoice=$(day_uid 20270131)
 sed -i 's/^- \[ \] Pay the invoice. due 2027-01-31$/- [x] Pay the invoice. due 2027-01-31/' \
   "$calendar_store/beta/TODO.md"
 HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
-check "ics: a ticked task's event goes, its twin's stays" \
+check "ics: a ticked task's event goes, the same text's other date stays" \
   exits "0 1" "$(grep -c $'^20270131\t' <<<"$(read_events)") $(grep -c $'^20270228\t' <<<"$(read_events)")"
-check "ics: the twin renumbered, as documented: the ticked one's UID" \
-  exits "$first_invoice" "$(day_uid 20270228)"
-check "ics: its UIDs still unique" exits "$(read_events | wc -l)" "$(unique_uids)"
 printf '%s\n' acme/gone acme/beta acme/beta acme/alpha >"$calendar_home/.config/mneme/focus"
 HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
 check "ics: the rank counts each project once, a line naming none not at all" \
   contains $'\t#2 [acme/alpha] ' "$(read_events)"
-# A goal named twice (a format error, still read), and one question undated then dated.
-printf '%s\n' '- [ ] ? Renew the domain?' '- [ ] ? Renew the domain? due 2027-02-01' \
+# A goal named twice (a format error, still read), a task twice on one day.
+printf '%s\n' '- [ ] Call back. due 2027-02-01' '- [ ] Call back. due 2027-02-01' \
   '- [ ] Move v2. → v3 config. due 2027-02-02' '' \
   '## Launch due 2027-03-05' '## Launch due 2027-04-05 · [[launch]]' '## Someday due 2027-06' \
   >>"$calendar_store/beta/TODO.md"
@@ -464,15 +459,14 @@ HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
 launches=$(read_events | grep $'\t#1 \[acme/beta\] Launch\t' | cut -f1,3)
 check "ics: a goal named twice, its date before its note: both events" \
   exits $'20270305\n20270405' "$(cut -f1 <<<"$launches")"
-check "ics: and two UIDs" exits 2 "$(cut -f2 <<<"$launches" | sort -u | wc -l)"
 check "ics: a goal due in a month only, no event" lacks "Someday" "$(read_events)"
 check "ics: an arrow inside a dated task's text" \
   contains $'\t#1 [acme/beta] Move v2. → v3 config\t' "$(read_events)"
-renewal_uid=$(day_uid 20270201)
-sed -i 's/^- \[ \] ? Renew the domain?$/- [ ] ? Renew the domain? → yes/' "$calendar_store/beta/TODO.md"
-HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
-check "ics: answering the undated copy leaves the dated one's UID" \
-  exits "$renewal_uid" "$(day_uid 20270201)"
+events=$(read_events)
+check "ics: a task twice on one day, two events" \
+  exits 2 "$(grep -c $'^20270201\t.*Call back' <<<"$events")"
+check "ics: every UID unique, twins included" \
+  exits "$(wc -l <<<"$events")" "$(cut -f3 <<<"$events" | sort -u | wc -l)"
 echo 'acme/beta' >"$calendar_home/.config/mneme/focus"
 HOME=$calendar_home DEBRIEF_OWNERS='' run_todo ics
 check "ics: not set up without DEBRIEF_OWNERS" exits 3 "$status"
