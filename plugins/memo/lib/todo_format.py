@@ -42,6 +42,9 @@ UNANSWERABLE = (
 NO_GOAL_HEADING_USED = (
     f'no "{NO_GOAL_HEADING}" heading: tasks of no goal go above the first goal'
 )
+# A task's next step, written when a session wraps up with it unfinished: one of its
+# detail lines (todo's SKILL.md, Resume).
+NEXT_STEP_PREFIX = "Next: "
 UNEXPECTED_LINE = (
     'expected "## <goal>", "- [ ] <item>", indented detail or a blank line'
 )
@@ -74,6 +77,7 @@ class Item:
     line: int
     last_line: str  # its last line in the file: the title's, or a detail line's
     is_ticked: bool = False
+    next_step: str = ""  # its "Next: " detail line's step, if any
 
     def is_answered(self) -> bool:
         """An open question or action the user answered after its text: it waits on
@@ -100,6 +104,14 @@ class TodoFile:
     def open_items(self) -> list[Item]:
         """The items not ticked, in order."""
         return [item for item in self.items if not item.is_ticked]
+
+    def find_resumed_tasks(self) -> list[Item]:
+        """Per goal, and for the tasks of no goal, its first open task with a next step."""
+        firsts: dict[str, Item] = {}
+        for item in self.open_items():
+            if item.next_step:
+                firsts.setdefault(item.goal, item)
+        return list(firsts.values())
 
 
 def parse_due(text: str) -> tuple[str, date | None]:
@@ -202,6 +214,11 @@ def parse(text: str) -> TodoFile:
             elif line.strip():
                 detail = line.strip()
                 item = replace(item, text=f"{item.text} {detail}", last_line=line)
+                if detail.startswith(NEXT_STEP_PREFIX):
+                    if item.next_step:
+                        errors.append((number, "a second next step for this task"))
+                    step = detail.removeprefix(NEXT_STEP_PREFIX).strip()
+                    item = replace(item, next_step=step)
                 parsed.items[-1] = item
         else:
             errors.append((number, UNEXPECTED_LINE))

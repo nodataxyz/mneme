@@ -23,8 +23,9 @@ Per project, read-only:
 
 Shown (/debrief now): the focus list's projects, in its order, one line each with
 its tasks of no goal, then its goals (open tasks, those on the user, a due date), or
-saying nothing is open; the
-focus list's lines naming no project; then, on one line, the projects not in it
+saying nothing is open; under it, per goal (and for the tasks of no goal), the first
+task with a next step (todo's SKILL.md, Resume); the focus list's lines naming no
+project; then, on one line, the projects not in it
 worked on in the last ACTIVE_DAYS days (latest first): Others active this week; then,
 if any, the clones left out (Clones left out).
 
@@ -44,7 +45,7 @@ from focus import read_focus
 from health import run_command
 from places import LOCAL_NOTEBOOK, NOTEBOOK_MARKER, Owner, find_owner
 from repositories import COMMIT_REFS, GITHUB_REMOTE, shorten_home
-from todo_format import TODO_FILE, is_managed, parse, parse_due
+from todo_format import TODO_FILE, Item, is_managed, parse, parse_due
 from transcripts import latest_work
 from waiting import name_place, no_store, read_setting
 
@@ -78,6 +79,7 @@ class Project:
     goals: list[Goal] = field(default_factory=list)
     todo_problem: str = ""  # why its TODO.md cannot be shown, and the /todo command
     past_due: list[str] = field(default_factory=list)  # its items past due
+    resumed: list[Item] = field(default_factory=list)  # tasks with a next step
     last_activity: datetime | None = None
     failed_run: str = ""  # a sentence: which workflows fail, on which branch
     ci_not_read: str = ""  # why gh could not be read
@@ -136,8 +138,8 @@ def find_projects(owner: str, found: Owner) -> list[Project]:
 
 
 def read_goals(project: Project, today: date) -> None:
-    """Set its tasks of no goal, its goals with theirs, its past-due items, or why its
-    TODO.md cannot be shown, from its TODO.md."""
+    """Set its tasks of no goal, its goals with theirs, its past-due items, its tasks
+    to resume, or why its TODO.md cannot be shown, from its TODO.md."""
     todo_file = project.home / TODO_FILE
     try:
         text = todo_file.read_text(encoding="utf-8")
@@ -161,6 +163,15 @@ def read_goals(project: Project, today: date) -> None:
             where = name_place(project.label, goal.name)
             project.past_due.append(f"{where}: “{text}” was due on {due}.")
     project.goals = list(goals.values())
+    project.resumed = todo.find_resumed_tasks()
+
+
+def describe_resumes(project: Project) -> list[str]:
+    """A line per task to resume: its goal, if any, its next step, its title."""
+    return [
+        f"  - {name_place('resume', task.goal)}: {task.next_step} · {task.title}"
+        for task in project.resumed
+    ]
 
 
 def read_latest_commit(clone: Path, *limits: str) -> datetime | None:
@@ -372,7 +383,8 @@ def collect_projects(is_ci_read: bool = True) -> ProjectsReport:
     lines = ["# Focus"]
     if focus is None:
         lines.append("- no focus list yet: `/todo focus`")
-    lines += [describe(project, now.date()) for project in in_focus]
+    for project in in_focus:
+        lines += [describe(project, now.date()), *describe_resumes(project)]
     if unknown:
         lines.append(f"- no such project: {', '.join(unknown)}: `/todo focus`")
     lines += not_set_up

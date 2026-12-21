@@ -264,6 +264,10 @@ them.
   `PostToolUse` hook runs the check after every edit of a managed `TODO.md`.
 - Long item detail goes in a detail file under `<notebook>/todo/`, linked from
   the item, and deleted with it.
+- **Resume notes**: a task interrupted at a session's wrap-up stays first, with a
+  `Next: <step>` detail line, and its detail file becomes a resume note (done, branch
+  or pull request, what to read first), for `/debrief now`, the restart command
+  (debrief). The step lives in `TODO.md`, so debrief reads no detail file.
 - **Goals are proposed, not asked for, and only when wanted**: on the user's word,
   `todo goals` reads the project's `TODO.md` and notes and proposes, in one go, how
   its tasks group into goals; the user corrects it, then it is written. "What's
@@ -342,7 +346,8 @@ waits on the user with them. On the machine, two short screens:
 - **the overview** (`/debrief`, "Where am I?"): Running, Waits on you, Changed since
   you last looked, and At risk only when something is wrong; each block five lines
   at most, the rest counted;
-- **what now** (`/debrief now`): the focus list's projects with their tasks and goals, then
+- **what now** (`/debrief now`): the focus list's projects with their tasks and goals,
+  each with, per goal, the first task with a next step (a `Next:` detail line), then
   the projects active this week not in it.
 
 `detail`, or one repository, gives Done, Running, Waiting on you (and Health on the

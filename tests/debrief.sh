@@ -663,6 +663,38 @@ check "now: no focus list yet, said" contains $'# Focus\n- no focus list yet: `/
 mv "$HOME/.config/mneme/focus.kept" "$HOME/.config/mneme/focus"
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" now 2>&1) || true
 check "now: no owners, not set up" contains $'# Focus\n- not set up: DEBRIEF_OWNERS is not set'
+# Resume: per goal, the first open task with a next step, its "Next: " detail line.
+onlythere=$HOME/notes/nodataxyz/notebooks/onlythere
+cat >"$onlythere/TODO.md" <<'TODO'
+<!-- managed by /todo -->
+# TODO
+
+- [ ] Finish the parser: todo/parser.md
+  Next: write the grammar tests.
+- [ ] A later task.
+  Next: not shown.
+
+## Ship it
+- [ ] ? Which port, asked above the task resumed?
+- [ ] Wire the hook.
+  Some detail first.
+  Next: run the hook on a real edit.
+
+## Plain
+- [ ] No next step.
+- [ ] Mentions Next: in its text, no step.
+TODO
+output=$(signed_out "$COLLECT" now 2>&1) || true
+check "now: under a project, per goal its first task with a next step, then its title" contains \
+  $'\n- nodataxyz/onlythere: 2 open · Ship it (2 open, 1 on you) · Plain (2 open)\n  - resume: write the grammar tests. · Finish the parser: todo/parser.md\n  - resume › Ship it: run the hook on a real edit. · Wire the hook.\n- nodataxyz/docsrepo'
+check "now: a later task's next step not shown" screen_lacks "not shown."
+check "now: next steps pass memo's own check" \
+  "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" check "$onlythere/TODO.md"
+sed -i 's/^  Next: write the grammar tests\.$/&\n  Next: a second one./' "$onlythere/TODO.md"
+output=$("$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" check "$onlythere/TODO.md" 2>&1) && code=0 || code=$?
+check "check: a second next step for a task is a format error" \
+  test "$code" -eq 1 -a "$(grep -c 'a second next step for this task' <<<"$output")" -eq 1
+rm "$onlythere/TODO.md"
 check "sessions: typed prompts, with an image or queued, and relayed ones; not a claude -p run's, a subagent's hand-back nor a task notification" python3 -I -c '
 import json, sys
 from pathlib import Path

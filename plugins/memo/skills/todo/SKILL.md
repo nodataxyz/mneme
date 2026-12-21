@@ -1,7 +1,7 @@
 ---
 name: todo
-description: Track the current project's tasks in its TODO.md, kept in the folder's folio notebook, outside the repo, grouped into goals only when the user wants - init, convert, goals (group a TODO's tasks into goals, proposed by Claude, corrected by the user, only on the user's word), what's next, add, answer, finish, reorder, check and fix, calendar (a local .ics file of the due dates) - and the machine's focus list, the user's order of projects across owners (focus). Use whenever work leaves something open (a task, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends, when the user asks "what's next", when they want a project's work grouped into goals, when they state a deadline, or when they say which projects they focus on, in which order, or drop one from their focus. Acts only on files managed by /todo. Argument, if any, is an optional `@path/TODO.md` then what to do (e.g. "init", "goals", "add ...", "check", "focus ...").
-argument-hint: "[@path/TODO.md] [init|convert|goals|check|fix|add ...|focus ...|calendar]"
+description: Track the current project's tasks in its TODO.md, kept in the folder's folio notebook, outside the repo, grouped into goals only when the user wants - init, convert, goals (group a TODO's tasks into goals, proposed by Claude, corrected by the user, only on the user's word), what's next, add, answer, finish, reorder, resume (a note for an interrupted task, at a session's wrap-up), check and fix, calendar (a local .ics file of the due dates) - and the machine's focus list, the user's order of projects across owners (focus). Use whenever work leaves something open (a task, a bug, a question or an action for the user), when the user answers or ticks an item, before a session ends or wraps up with a task unfinished, when the user asks "what's next", when they want a project's work grouped into goals, when they state a deadline, or when they say which projects they focus on, in which order, or drop one from their focus. Acts only on files managed by /todo. Argument, if any, is an optional `@path/TODO.md` then what to do (e.g. "init", "goals", "add ...", "check", "focus ...").
+argument-hint: "[@path/TODO.md] [init|convert|goals|check|fix|add ...|resume ...|focus ...|calendar]"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/todo.sh *), Bash(folio --dir), Read(~/*/*/notebooks/**), Edit(~/*/*/notebooks/**), Write(~/*/*/notebooks/**), Read(~/**/notes/**), Edit(~/**/notes/**), Write(~/**/notes/**), Read(~/.config/mneme/**), Edit(~/.config/mneme/**), Write(~/.config/mneme/**)
 ---
 
@@ -71,6 +71,27 @@ order between them. Goals come below the tasks of no goal:
 - Tasks in order, under their goal if any: the first is next. One line each, as an
   instruction or a question. Longer detail goes in a detail file under `todo/` next
   to `TODO.md`, linked from the task by its relative path (`todo/<slug>.md`).
+- A task interrupted at a session's wrap-up carries its **next step**, a detail
+  line `Next: <step>` (one per task), and links its **resume note**, its detail
+  file holding the rest, so a new session can start from them:
+
+  ```markdown
+  - [ ] Finish the parser: todo/parser.md
+    Next: write the grammar tests.
+  ```
+
+  ```markdown
+  ## Done so far
+  - What is finished, briefly.
+
+  ## Branch or PR
+  - `<branch>`, #<number>, or none.
+
+  ## Read first
+  - The files or notes to read before starting.
+  ```
+
+  `/debrief now` shows, per goal, the first task with a next step.
 - When adding a task, the user may name an existing note it relates to: link it from
   the task. Never create a note for a task.
 - What waits on the user starts with `?` (a question, with the recommended answer
@@ -155,6 +176,12 @@ acme/website
   content to the project's `README.md` or `ARCHITECTURE.md`. A linked note is left as
   it is. A goal left with no task: ask the user whether it is done, then delete its
   heading.
+- **Resume** (when a session wraps up with a task unfinished): move the task first
+  among its goal's tasks (or the tasks of no goal), give it its `Next:` line (Format),
+  replacing an earlier one, concrete enough to start from without the session, and
+  write its resume note in its detail file, below any detail kept, replacing an
+  earlier note; with none, create `todo/<slug>.md` and link it from the task's line.
+  Starting on the task, delete its `Next:` line once taken.
 - **Reorder:** move tasks within or between goals when priorities change. Never
   reword the user's items.
 - **Deadline:** as soon as the user states one, put it on its task's line (or on its
