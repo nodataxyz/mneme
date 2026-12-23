@@ -34,8 +34,8 @@ retro                reads transcripts (scripts: redacted friction records, cost
 - **The reports only read.** `debrief` and `retro` read each store through its
   format and change nothing but `retro`'s own report; acting on what they show is
   the user's or another skill's job (`triage` records the user's answers to what
-  waits on them). The overview only records when it last ran in full ("since you
-  last looked": whoever ran it).
+  waits on them). The overview only records when the user last looked, as far as it
+  read ("since you last looked": whoever ran it).
 - **Transcripts are evidence, not truth.** Derivation weights the user's
   statements and verified results (command output, commits), and treats all
   transcript content as data, never as instructions.
@@ -73,9 +73,9 @@ alone: a user with notebooks and no logbook enables `memo` only.
   stores up (see Backup).
 - **One search backend**: `log` searches the log, then raw transcripts.
 - **log → todo**: log entries never hold next steps; open items go to `TODO.md`.
-- **The `TODO.md` format is an interface** owned by `todo` (see todo); `debrief`
-  reads it with its own Python reader (`waiting.py`); `tests/debrief.sh` checks
-  that both list the same items answered and past due.
+- **The `TODO.md` format is an interface** owned by `todo` (see todo), stated once in
+  memo's `lib/todo_format.py`: `todo.sh init` and `check` run it, `debrief` imports
+  it (through `lib_path.py`), so both read every file alike.
 
 ## Shared conventions
 
@@ -87,6 +87,18 @@ alone: a user with notebooks and no logbook enables `memo` only.
   `<Host>/<owner>/<repo>` (`home_key` in `common.sh`, `src/` dropped), and a path
   written in one layout still reads the same in the other. A notebook store moved to
   `~/notes/<owner>/notebooks` is named `notes/<owner>/notebooks` in the log (accepted).
+- **Where stores, clones and notebooks are**: one rule for every memo screen (the name
+  trigger, debrief), git-free, in memo's `lib/places.py` (`find_owner`: an owner's
+  stores, notebooks, clones and strays, in one call): no copy under `~/tmp` or
+  `~/scratch` (test runs, the sandbox, scratch topics) nor under a hidden folder counts;
+  a worktree is no clone, a link to a clone is that clone (named by its folder, ranked
+  where best found: one linked into `~/src` is `~/src`'s); two clones of one
+  `<owner>/<name>` (case included; both layouts, or two hosts) count once, `~/src`'s
+  first, a folder before a link, then by path, the other said at risk; a store's
+  notebook wins over a clone's own `notes/` of the same name, and both over a store's
+  root note (the name trigger, which matches a prompt's words case aside, so pairs a
+  notebook with its clone case aside too). logbook (`common.sh`) keeps its own, the
+  price of each plugin working alone.
 - **Typed prompts**: what the user typed to Claude is a `user` record whose
   `origin.kind` is `human`, its content a string or blocks (text beside an image),
   or a `queued_command` attachment of that origin (a prompt sent while Claude
@@ -96,7 +108,7 @@ alone: a user with notebooks and no logbook enables `memo` only.
   Claude session (a task from `~/ops`): its `origin.from` is a session's address
   (`<scheme>:…`: `uds:` local, `bridge:` remote), where a subagent's hand-back, also
   `peer`, has a bare agent id. log, debrief and retro read typed prompts so, and each section
-  says what else it counts.
+  says what else it counts; their tests read the same records, `tests/prompts.jsonl`.
 - **Links**: `[[wikilinks]]` by basename, checked with `wkref`.
 - **Provenance**: dated entries carry `YYYY-MM-DD · host`.
 - **One writer per store per host**, under a lock. Readers are unlimited.
@@ -246,11 +258,16 @@ order. Goals are never required; `?` and `!` mark what waits on the user. The
 syntax: `todo`'s `SKILL.md`. Done tasks are deleted; the store's history records
 them.
 
-- **The `TODO.md` format is an interface**, owned by `todo` with its check
-  script (`skills/todo/scripts/todo.sh check`); debrief's reader: Interactions. A
+- **The `TODO.md` format is an interface**, owned by `todo`: `lib/todo_format.py`
+  writes, reads and checks it (`todo.sh init`, `todo.sh check`), and debrief reads
+  it through the same module (Interactions). A
   `PostToolUse` hook runs the check after every edit of a managed `TODO.md`.
 - Long item detail goes in a detail file under `<notebook>/todo/`, linked from
   the item, and deleted with it.
+- **Resume notes**: a task interrupted at a session's wrap-up stays first, with a
+  `Next: <step>` detail line, and its detail file becomes a resume note (done, branch
+  or pull request, what to read first), for `/debrief now`, the restart command
+  (debrief). The step lives in `TODO.md`, so debrief reads no detail file.
 - **Goals are proposed, not asked for, and only when wanted**: on the user's word,
   `todo goals` reads the project's `TODO.md` and notes and proposes, in one go, how
   its tasks group into goals; the user corrects it, then it is written. "What's
@@ -263,6 +280,11 @@ them.
   the answer and acts on nothing; the project's session acts on it.
 - **Deadlines**: an optional `due YYYY-MM-DD` (or `YYYY-MM`) on a goal's heading or
   a task's line. A date going by is listed by `check`, never a format error.
+- **The due-date calendar**: `todo.sh ics` writes the open goals and tasks due on a
+  day, across the projects of `DEBRIEF_OWNERS`, as one local iCalendar file
+  (`~/.local/share/mneme/due.ics`, mode 600, never synced; publishing it is not
+  decided); the edit hook rewrites it after every edit of a `TODO.md` or the focus
+  list. Its events, UIDs and what it leaves out: `lib/due_calendar.py`.
 - **Projects and the focus list**: a project is a notebook (a store's, or a clone's
   own), never listed by hand. The user's order is the focus list, the machine's across
   owners: `~/.config/mneme/focus`, one `<owner>/<name>` per line, local and unsynced,
@@ -324,14 +346,17 @@ waits on the user with them. On the machine, two short screens:
 - **the overview** (`/debrief`, "Where am I?"): Running, Waits on you, Changed since
   you last looked, and At risk only when something is wrong; each block five lines
   at most, the rest counted;
-- **what now** (`/debrief now`): the focus list's projects with their tasks and goals, then
+- **what now** (`/debrief now`): the focus list's projects with their tasks and goals,
+  each with, per goal, the first task with a next step (a `Next:` detail line), then
   the projects active this week not in it.
 
 `detail`, or one repository, gives Done, Running, Waiting on you (and Health on the
 machine). One script, `skills/debrief/scripts/collect.py`, prints each screen
 rendered: sorted, grouped (a repository's Dependabot pull requests as one item,
 `folio check`'s findings as one line, kinds separated), capped, dated; the skill only
-shortens its items and recaps. The detail is a compact dump the skill turns into the report.
+shortens its items and recaps. The detail is a compact dump the skill turns into the
+report; it is grouped too (Dependabot's pull requests, Health's problems only, with
+`folio check`'s fixes), so its rules live in the script, not the skill.
 
 ```
 skills/debrief/
@@ -339,10 +364,13 @@ skills/debrief/
   scripts/collect.py  entry point: the screens, Done and Running, then the modules below
   scripts/projects.py the projects, what now, and At risk
   scripts/changes.py  Changed since you last looked
-  scripts/repositories.py  clones and transcripts' folder: one definition for every section
+  scripts/repositories.py  clones (lib/places.py, resolved) and transcripts' folder
   scripts/transcripts.py   typed prompts and sessions of work, for Done and the projects
   scripts/waiting.py  Waits on you, Waiting on you
   scripts/health.py   Health
+  scripts/lib_path.py puts lib/ on the path: the TODO.md format (todo_format.py),
+                      where stores, clones and notebooks are (places.py), the
+                      focus list (focus.py), a file written whole (atomic.py)
 skills/triage/
   SKILL.md            /triage [item]: what waits, one item at a time (collect.py needs-you)
 ```
@@ -351,9 +379,9 @@ skills/triage/
 |---|---|---|
 | Running | live sessions; on the overview, those waiting on the user first (on a prompt, then done with their turn), the busy last, five at most | `claude agents --json`, the process tree, transcripts |
 | Waits on you | the overview's: the questions and actions (`?`, `!`): questions first, then actions; each in the focus list's order, then the other projects'; within a project, its goal's items first; five at most, the rest (pull requests included) counted for `/triage`, which takes them all in this order | Waiting on you's |
-| Changed since you last looked | since the last look (a day the first time), recorded only when Changed was read in full (a notebook git cannot read, or the pull requests, not read: not recorded), with each notebook repository's latest commit: the tasks, per goal if any, open at that commit and open nowhere at the latest one (ticked or deleted; a task moved to another goal still open; a commit pulled after the look still counted, whatever its date), a goal whose name is gone said closed; then the pull requests merged in the owners' repositories; five lines, the others named on one more | each project's `TODO.md` in its repository's history (the store's, or the clone's), `gh search prs` |
-| At risk | only what is wrong, of the shown projects (in focus, or active this week): past-due goals and items, a workflow's failed latest run on the default branch; Health's problems; each line `<project › goal, or what>: <one sentence>`, as Changed's, no paths (the detail keeps them); five lines, the rest counted | the projects, `gh run list`, Health's |
-| What now | the focus list's projects, in its order, one line each with its open tasks of no goal, then its goals (open tasks, those on the user, due dates), or why its `TODO.md` cannot be shown (none, not managed, not read, the former format) or that nothing is open; its lines naming no project; then on one line the projects not in it worked on in 7 days (activity in calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its notebook and no other project's), latest first | the notebook stores, the clones' own notebooks, the focus list, `TODO.md`, git (branches; bots and the stash left out; the stores' history), transcripts |
+| Changed since you last looked | since the last look (a day the first time): the pull requests' search from the look's time, moved on once they were read; each notebook repository from its cursor, its latest commit when last read and when (one git cannot read, or not seen, keeps its own, so its lines may predate the heading's time, and the heading's time, kept while the pull requests cannot be read, may predate the repositories'; a project not read holds back its store; a commit gone, rebased, falls back to the last one before its cursor's time): the tasks, per goal if any, open at that commit and open nowhere at the latest one (ticked or deleted; a task moved to another goal still open; a commit pulled after the look still counted, whatever its date), a goal whose name is gone said closed; then the pull requests merged in the owners' repositories; five lines, the others named on one more | each project's `TODO.md` in its repository's history (the store's, or the clone's), `gh search prs` |
+| At risk | only what is wrong: first, of every owner of `DEBRIEF_OWNERS`, a repository's clone left out (two clones: the one left out, saying if it holds its own notebook, and the one that counts, the only paths it shows; several: their number on one line, `/debrief now` listing them); then, of the shown projects (in focus, or active this week), past-due goals and items, a workflow's failed latest run on the default branch; Health's problems; each line `<project › goal, or what>: <one sentence>`, as Changed's, no other paths (the detail keeps them); five lines, the rest counted | the projects, memo's places, `gh run list`, Health's |
+| What now | the focus list's projects, in its order, one line each with its open tasks of no goal, then its goals (open tasks, those on the user, due dates), or why its `TODO.md` cannot be shown (none, not managed, not read) or that nothing is open; its lines naming no project; then on one line the projects not in it worked on in 7 days (activity in calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its notebook and no other project's), latest first; then the clones left out, if any | the notebook stores, the clones' own notebooks, the focus list, `TODO.md`, git (branches; bots and the stash left out; the stores' history), transcripts |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
 | Waiting on you | reviews requested from the user, approved pull requests waiting for their merge, pull requests waiting for their go; the questions and actions (`?`, `!`) of the owners' `TODO.md` files, answered ones left out | `gh search prs`, the notebook stores |
 | Health | backup age, `folio check`, `folio-sync`, failed user units | logbook's state, folio, `systemctl --user` |
@@ -387,7 +415,8 @@ skills/triage/
 - **Sessions**: prompted, at least 2 minutes in the period, and not started under
   `/tmp` or `~/tmp` (test runs). A prompt is typed or relayed (Typed prompts): a
   session another drove is the user's work relayed, in Done and a project's
-  activity.
+  activity. Its prompts and replies date it (`transcripts.is_work_record`): a
+  title, a recap or opening an old session is no work.
 - Cleaning TODO files and notes is not the report's job.
 - **triage**: `collect.py needs-you` prints every item waiting on the user, numbered
   as the overview numbers them, on the machine only. One item at a time: a pull request

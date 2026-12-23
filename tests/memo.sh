@@ -61,8 +61,8 @@ check "todo: future due not listed" lacks "Later work" "$output"
 check "todo: due inside the line is text" lacks "was late" "$output"
 check "todo: ticked item not past due" lacks "12: Done" "${output#*Past due:}"
 check "todo: a month counts from its first day" contains "15: A month counts" "$output"
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Ship due 2020-01-01 · [[ship]]' '## Later' \
-  '- [ ] A goal named as a former section.' >"$work/TODO.md"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## Ship due 2020-01-01 · [[ship]]' \
+  '- [ ] A task.' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
 check "todo: a goal's date before its note link" contains $'Goals past due:\n  4: Ship' "$output"
 
@@ -143,12 +143,6 @@ check "todo: impossible date is an error" contains "4: not a date: due 2026-02-3
 check "todo: impossible month is an error" contains "5: not a date: due 2026-13" "$output"
 check "todo: impossible date exits 1" exits 1 "$status"
 
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '## You' '- [ ] ? Old, answered. → yes' \
-  '## Now' '- [ ] Under a section of the former format.' >"$work/TODO.md"
-run_todo check "$work/TODO.md"
-check "todo: the former format reads as goals: it passes" exits 0 "$status"
-check "todo: the former format is checked too" contains $'Answered, to act on and delete:\n  5: ? Old' "$output"
-
 rm "$work/TODO.md"
 run_todo init "$work/TODO.md"
 check "todo: init creates" contains "created" "$output"
@@ -160,6 +154,136 @@ check "todo: the template passes" exits 0 "$status"
 printf '%s\n' '<!-- managed by /todo -->' '# Todo' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
 check "todo: wrong title" contains ':2: second line must be "# TODO"' "$output"
+
+# The format as debrief reads it, from the same module (lib/todo_format.py).
+status=0
+output=$(python3 -I -c '
+import sys
+from datetime import date
+sys.path.insert(0, sys.argv[1])
+from todo_format import Goal, parse, strip_answer
+text = "\n".join([
+    "<!-- managed by /todo -->", "# TODO", "", "- [ ] A task of no goal.",
+    "## Ship it · [[ship]] due 2027-01-15", "- [ ] ? Keep it? Recommended: yes.",
+    "  A detail. → yes", "- [x] Done.", "- [ ] ! Open Settings → Users.",
+])
+todo = parse(text)
+assert todo.goals == [Goal(5, "Ship it · [[ship]] due 2027-01-15", "Ship it", date(2027, 1, 15))], todo
+items = todo.open_items()
+assert [(i.goal, i.line) for i in items] == [("", 4), ("Ship it", 6), ("Ship it", 9)]
+assert items[1].text == "? Keep it? Recommended: yes. A detail. → yes"
+assert items[1].is_answered() and not items[1].is_on_user() and items[2].is_on_user()
+assert strip_answer("? Keep it? Recommended: yes. → yes") == "? Keep it? Recommended: yes."
+assert strip_answer("! Open Settings → Users.") == "! Open Settings → Users."
+assert parse("no marker").items == []
+odd = parse("\n".join([
+    "<!-- managed by /todo -->", "# TODO", "## A", "- [ ] x.", "## B ", "- [ ] ? y? ",
+    "## C  ·  [[c]] due 2027-01-15", "- [ ] z\u2028pasted.",
+]))
+assert [(i.goal, i.title) for i in odd.items] == [("A", "x."), ("B", "? y?"), ("C", "z\u2028pasted.")], odd
+assert [(goal.name, goal.due) for goal in odd.goals] == [("A", None), ("B", None), ("C", date(2027, 1, 15))], odd.goals
+assert [line for line, _ in odd.errors] == [5], odd.errors
+' "$REPO_DIR/plugins/memo/lib" 2>&1) || status=$?
+check "format: goals, items and their detail, answers, as debrief reads them" exits 0 "$status"
+printf '<!-- managed by /todo -->\n# TODO\n\n- [ ] Caf\xe9.\n' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "format: a file not in UTF-8 is not read, no format error" exits 2 "$status"
+check "format: said in one line" contains "TODO.md: not read: " "$output"
+printf '<!-- managed by /todo -->\n# TODO\n\n- [ ] A pasted\u2028separator.\n- [ ] Next.\n' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "format: a line separator inside an item is no line" exits 0 "$status"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '- [ ] Plain. → no' '- [x] ? Done? → yes' \
+  '## Ship it · [[ship]] due 2027-01-15' '## Ship it' '## due 2027-01-01' '## Upkeep due 2027-02-01' \
+  '## B due 2026-02-30 ' '## ' '- [ ] Of no goal.' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "goals: one name twice, whatever its note or date" contains ":7: goal already on line 6" "$output"
+check "goals: a heading needs a name" contains ":8: a goal's heading starts with its name" "$output"
+check "goals: Upkeep refused with a date too" contains ':9: no "Upkeep" heading' "$output"
+check "goals: a badly spaced heading still checked" contains ":10: not a date: due 2026-02-30" "$output"
+check "goals: and said" contains ':10: expected "## <goal>"' "$output"
+check "goals: an empty heading said" contains ':11: expected "## <goal>"' "$output"
+check "answers: only on a question or action, open" lacks "Answered" "$output"
+run_todo check --local
+check "cli: check takes no --local" exits 64 "$status"
+run_todo init --locl
+check "cli: an unknown option is no file name" exits 64 "$status"
+printf '<!-- managed by /todo -->\r\n# TODO\r\n\r\n## A goal\r\n- [ ] ? Asked? \xe2\x86\x92 yes\r\n' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "format: a file with CRLF line ends reads as one with LF" exits 0 "$status"
+check "format: its answer still read" contains $'Answered, to act on and delete:\n  5: ? Asked? \xe2\x86\x92 yes' "$output"
+
+# Where stores, clones and notebooks are (lib/places.py), in a private HOME.
+places_home=$work/places-home
+for folder in src/GitHub/o/r GitHub/o/r src/GitHub/o/local GitHub/o/both scratch/o/x tmp/o/y \
+  .hidden/o/z src/GitHub/.o/w; do
+  mkdir -p "$places_home/$folder/.git"
+done
+mkdir -p "$places_home/src/GitHub/o/tree" && echo 'gitdir: elsewhere' >"$places_home/src/GitHub/o/tree/.git"
+ln -s "$places_home/src/GitHub/o/r" "$places_home/GitHub/o/link"
+ln -s "$places_home/src/GitHub/o/r" "$places_home/src/GitHub/o/alias" # sorts before r
+# One name on two hosts, and a ~/src clone linked from elsewhere beside an old copy.
+mkdir -p "$places_home/src/Codeberg/o/mirror/.git" "$places_home/src/GitHub/o/mirror/.git" \
+  "$work/far/.git" "$places_home/GitHub/o/far/.git"
+ln -s "$work/far" "$places_home/src/GitHub/o/far"
+# A ~/src link to a ~/<host> clone, named otherwise; a name differing in case only;
+# a ~/src clone beside a ~/src link to its ~/<host> copy.
+ln -s "$places_home/GitHub/o/both" "$places_home/src/GitHub/o/aaa"
+mkdir -p "$places_home/GitHub/o/Local/.git" "$places_home/src/GitHub/o/twin/.git" \
+  "$places_home/GitHub/o/twin/.git" "$places_home/notes/o/notebooks/Mirror"
+touch "$places_home/notes/o/notebooks/Mirror/.notebook"
+ln -s "$places_home/GitHub/o/twin" "$places_home/src/GitHub/o/a-twin"
+# A ~/<host> clone linked into ~/src, beside another host's clone of that name.
+mkdir -p "$places_home/GitHub/o/x/.git" "$places_home/Codeberg/o/x/.git"
+ln -s "$places_home/GitHub/o/x" "$places_home/src/GitHub/o/x"
+mkdir -p "$places_home/src/GitHub/o/nested/n/.git" # below a folder that is no clone
+mkdir -p "$places_home/notes/o/notebooks/both" "$places_home/tmp/o/notebooks" \
+  "$places_home/src/GitHub/o/local/notes" "$places_home/GitHub/o/both/notes"
+touch "$places_home/notes/o/notebooks/.folio" "$places_home/tmp/o/notebooks/.folio" \
+  "$places_home/notes/o/notebooks/both/.notebook" "$places_home/src/GitHub/o/local/notes/.notebook" \
+  "$places_home/GitHub/o/both/notes/.notebook" "$places_home/notes/o/notebooks/local.md"
+status=0
+output=$(HOME=$places_home python3 -I -c '
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from places import Notebook, find_owner, find_repositories, find_stores
+home = Path.home()
+def named(paths):
+    return [str(path.relative_to(home)) for path in paths]
+stores = find_stores()
+assert {o: named(s) for o, s in stores.items()} == {"o": ["notes/o/notebooks"]}, stores
+counted, strays = find_repositories("o")
+assert {k: str(v.relative_to(home)) for k, v in counted.items()} == {
+    "o/mirror": "src/Codeberg/o/mirror", "o/far": "src/GitHub/o/far",
+    "o/local": "src/GitHub/o/local", "o/r": "src/GitHub/o/r", "o/twin": "src/GitHub/o/twin",
+    "o/both": "GitHub/o/both", "o/x": "GitHub/o/x", "o/Local": "GitHub/o/Local"}, counted
+assert [named(pair) for pair in strays] == [
+    ["src/GitHub/o/mirror", "src/Codeberg/o/mirror"], ["GitHub/o/twin", "src/GitHub/o/twin"],
+    ["Codeberg/o/x", "GitHub/o/x"],
+    ["GitHub/o/far", "src/GitHub/o/far"], ["GitHub/o/r", "src/GitHub/o/r"]], strays
+found = find_owner("o")
+assert named(found.stores) == ["notes/o/notebooks"], found.stores
+assert {n: str(c.relative_to(home)) for n, c in found.clones.items()} == {
+    "mirror": "src/Codeberg/o/mirror", "far": "src/GitHub/o/far", "local": "src/GitHub/o/local",
+    "r": "src/GitHub/o/r", "twin": "src/GitHub/o/twin", "both": "GitHub/o/both",
+    "x": "GitHub/o/x", "Local": "GitHub/o/Local"}, found.clones
+assert found.notebooks == {
+    "Mirror": Notebook(home / "notes/o/notebooks/Mirror", None, False),
+    "both": Notebook(home / "notes/o/notebooks/both", home / "GitHub/o/both", False),
+    "local": Notebook(home / "src/GitHub/o/local/notes", home / "src/GitHub/o/local", True),
+}, found.notebooks
+sys.path.insert(0, sys.argv[2])
+from name_trigger import index_owner
+names, _ = index_owner("o")
+assert names["local"].notebook == home / "src/GitHub/o/local/notes", names["local"]
+assert find_repositories("o*") == ({}, []) and find_stores("*") == {}, "an owner is no pattern"
+assert find_repositories("o/nested") == ({}, []), "an owner is one folder"
+assert find_repositories("O") == ({}, []), "an owner as its folder writes it"
+assert names["r"].clone == home / "src/GitHub/o/r", names["r"]
+assert names["mirror"].clone == home / "src/Codeberg/o/mirror", names["mirror"]
+' "$REPO_DIR/plugins/memo/lib" "$REPO_DIR/plugins/memo/hooks" 2>&1) || status=$?
+check "places: ~/tmp, ~/scratch, hidden folders, worktrees and links to a clone left out; ~/src first, then by host; notebooks before root notes; owners and names as written" \
+  exits 0 "$status"
 
 # The focus list: <owner>/<name> lines, the user's order, in a private HOME.
 focus_home=$work/focus-home
@@ -221,10 +345,11 @@ check "list: TODO.md not listed" lacks "TODO.md" "$output"
 
 # The hook: the focus list's and TODO.md's errors go back to Claude, other files are
 # ignored.
-hook() {
+hook() {  # hook <edited file>, in $hook_home (default: the focus list's HOME)
   status=0
   output=$(jq -n --arg file "$1" '{tool_input: {file_path: $file}}' \
-    | HOME=$focus_home CLAUDE_PLUGIN_ROOT="$REPO_DIR/plugins/memo" "$HOOK" 2>&1) || status=$?
+    | HOME=${hook_home:-$focus_home} CLAUDE_PLUGIN_ROOT="$REPO_DIR/plugins/memo" "$HOOK" 2>&1) ||
+    status=$?
 }
 echo 'acme/alpha' >>"$focus_home/.config/mneme/focus"
 hook "$focus_home/.config/mneme/focus"
@@ -237,6 +362,133 @@ hook "$work/TODO.md"
 check "hook: TODO.md errors exit 2" exits 2 "$status"
 hook "$work/README.md"
 check "hook: other files ignored" exits 0 "$status"
+
+# The due-date calendar (todo.sh ics), in a private HOME: one owner's store, two
+# projects, the second in the focus list.
+calendar_home=$work/calendar-home
+calendar_store=$calendar_home/notes/acme/notebooks
+mkdir -p "$calendar_store/alpha" "$calendar_store/beta" "$calendar_home/.config/mneme"
+touch "$calendar_store/.folio" "$calendar_store/alpha/.notebook" "$calendar_store/beta/.notebook"
+echo 'acme/beta' >"$calendar_home/.config/mneme/focus"
+calendar_goal='A goal whose heading runs well past seventy-five octets, with accents: éèêë àâ ïî ôö'
+write_alpha() {  # $1: the first task's due day
+  printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' \
+    "- [ ] Ship the deck, with a comma; and a semicolon. due $1" \
+    '- [ ] Monthly only. due 2027-02' \
+    '- [x] Ticked. due 2027-01-10' \
+    '- [ ] ? Keep it? due 2027-01-11 → yes' \
+    '- [ ] ? Not answered yet? due 2027-01-12' \
+    '- [ ] No date.' '' \
+    "## $calendar_goal · [[note]] due 2027-03-01" \
+    '- [ ] A task of the goal.' >"$calendar_store/alpha/TODO.md"
+}
+write_alpha 2027-01-15
+# One text twice, at two dates; a control character pasted in a line.
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '- [ ] Beta task. due 2027-01-20' \
+  '- [ ] Pay the invoice. due 2027-01-31' '- [ ] Pay the invoice. due 2027-02-28' \
+  $'- [ ] Form\x0cfeed. due 2027-01-25' >"$calendar_store/beta/TODO.md"
+calendar=$calendar_home/.local/share/mneme/due.ics
+# Unfolds the calendar and prints its events as "<start> <summary>" lines, after
+# checking every line ends in CRLF and holds 75 octets at most.
+read_events() {
+  python3 -I -c '
+import sys
+data = open(sys.argv[1], "rb").read()
+assert data.endswith(b"\r\n"), "the last line ends in CRLF"
+lines = data[:-2].split(b"\r\n")
+assert all(b"\n" not in line and b"\r" not in line for line in lines), "CRLF only"
+assert max(len(line) for line in lines) <= 75, max(len(line) for line in lines)
+text = data.replace(b"\r\n ", b"").decode()
+event = {}
+for line in text.split("\r\n"):
+    name, _, value = line.partition(":")
+    if name == "BEGIN" and value == "VEVENT":
+        event = {}
+    elif name == "END" and value == "VEVENT":
+        print(event["DTSTART;VALUE=DATE"], event["DTEND;VALUE=DATE"], event["UID"],
+              event["SUMMARY"], event["DESCRIPTION"], sep="\t")
+    else:
+        event[name] = value
+' "$calendar"
+}
+HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
+check "ics: written" exits 0 "$status"
+check "ics: says how many due dates" contains "due.ics: 7 due date(s)" "$output"
+check "ics: mode 600" exits 600 "$(stat -c %a "$calendar")"
+status=0
+events=$(read_events 2>&1) || status=$?
+check "ics: CRLF lines, folded at 75 octets" exits 0 "$status"
+summaries=$(cut -f1,4 <<<"$events")
+check "ics: days only, open and unanswered, goals too, by day; the focus rank first" \
+  exits "$(printf '%s\t%s\n' \
+    20270112 '[acme/alpha] ? Not answered yet?' \
+    20270115 '[acme/alpha] Ship the deck\, with a comma\; and a semicolon' \
+    20270120 '#1 [acme/beta] Beta task' \
+    20270125 '#1 [acme/beta] Formfeed' \
+    20270131 '#1 [acme/beta] Pay the invoice' \
+    20270228 '#1 [acme/beta] Pay the invoice' \
+    20270301 "[acme/alpha] ${calendar_goal//,/\\,}")" "$summaries"
+check "ics: an all-day event ends the next day" contains $'20270115\t20270116\t' "$events"
+check "ics: the description is the TODO.md" contains $'\t'"$calendar_store/alpha/TODO.md" "$events"
+uids=$(cut -f3 <<<"$events" | sort)
+HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
+check "ics: a rerun keeps every UID" exits "0 $uids" "$status $(read_events | cut -f3 | sort)"
+write_alpha 2027-01-16
+HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
+check "ics: rewritten after a new date" exits 0 "$status"
+moved=$'\n'"$(read_events)"
+check "ics: a new date moves the event" contains $'\n20270116\t' "$moved"
+check "ics: none left at the former date" lacks $'\n20270115\t' "$moved"
+HOME=$calendar_home DEBRIEF_OWNERS='acme acme' run_todo ics
+check "ics: an owner named twice read once" contains "due.ics: 7 due date(s)" "$output"
+sed -i 's/^- \[ \] Pay the invoice. due 2027-01-31$/- [x] Pay the invoice. due 2027-01-31/' \
+  "$calendar_store/beta/TODO.md"
+HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
+check "ics: a ticked task's event goes, the same text's other date stays" \
+  exits "0 1" "$(grep -c $'^20270131\t' <<<"$(read_events)") $(grep -c $'^20270228\t' <<<"$(read_events)")"
+printf '%s\n' acme/gone acme/beta acme/beta acme/alpha >"$calendar_home/.config/mneme/focus"
+HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
+check "ics: the rank counts each project once, a line naming none not at all" \
+  contains $'\t#2 [acme/alpha] ' "$(read_events)"
+# A goal named twice (a format error, still read), a task twice on one day.
+printf '%s\n' '- [ ] Call back. due 2027-02-01' '- [ ] Call back. due 2027-02-01' \
+  '- [ ] Move v2. → v3 config. due 2027-02-02' '' \
+  '## Launch due 2027-03-05' '## Launch due 2027-04-05 · [[launch]]' '## Someday due 2027-06' \
+  >>"$calendar_store/beta/TODO.md"
+HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
+launches=$(read_events | grep $'\t#1 \[acme/beta\] Launch\t' | cut -f1,3)
+check "ics: a goal named twice, its date before its note: both events" \
+  exits $'20270305\n20270405' "$(cut -f1 <<<"$launches")"
+check "ics: a goal due in a month only, no event" lacks "Someday" "$(read_events)"
+check "ics: an arrow inside a dated task's text" \
+  contains $'\t#1 [acme/beta] Move v2. → v3 config\t' "$(read_events)"
+events=$(read_events)
+check "ics: a task twice on one day, two events" \
+  exits 2 "$(grep -c $'^20270201\t.*Call back' <<<"$events")"
+check "ics: every UID unique, twins included" \
+  exits "$(wc -l <<<"$events")" "$(cut -f3 <<<"$events" | sort -u | wc -l)"
+echo 'acme/beta' >"$calendar_home/.config/mneme/focus"
+HOME=$calendar_home DEBRIEF_OWNERS='' run_todo ics
+check "ics: not set up without DEBRIEF_OWNERS" exits 3 "$status"
+check "ics: says so" contains "DEBRIEF_OWNERS is not set" "$output"
+HOME=$calendar_home run_todo ics -x
+check "ics: an option is usage" exits 64 "$status"
+HOME=$calendar_home run_todo ics a b
+check "ics: two files are usage" exits 64 "$status"
+rm "$calendar"
+write_alpha 2027-01-17
+hook_home=$calendar_home DEBRIEF_OWNERS=acme hook "$calendar_store/alpha/TODO.md"
+check "hook: an edited TODO.md passes" exits 0 "$status"
+check "hook: and rewrites the calendar" contains $'\n20270117\t' $'\n'"$(read_events)"
+hook_home=$calendar_home DEBRIEF_OWNERS='' hook "$calendar_store/alpha/TODO.md"
+check "hook: a calendar not set up says nothing" exits "0:" "$status:$output"
+printf '# TODO\n\n- [ ] Beta task. due 2027-01-20\n' >"$calendar_store/beta/TODO.md"
+hook_home=$calendar_home DEBRIEF_OWNERS=acme hook "$calendar_store/beta/TODO.md"
+check "hook: a TODO.md no longer managed passes" exits 0 "$status"
+check "hook: and its events go" lacks "acme/beta" "$(read_events)"
+printf '\xff\n' >"$calendar_home/.config/mneme/focus"
+HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
+check "ics: a focus list not read, no rank" exits 0 "$status"
 
 # The name trigger: a message naming a notebook gets a pointer line, in a private HOME.
 readonly TRIGGER="$REPO_DIR/plugins/memo/hooks/name_trigger.py"

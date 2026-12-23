@@ -23,7 +23,7 @@ Sources, read-only:
       - every open pull request of each go repository.
     A pull request is listed once, in the first of these groups it falls in.
   - The questions and actions (`? `, `! `) of each TODO.md managed by `todo`,
-    in the owners' notebooks (find_notebooks: each notebook of their stores,
+    in the owners' notebooks (memo's places: each notebook of their stores,
     ~/*/<owner>/notebooks, marked by folio's .folio and .notebook, and their clones'
     own), or the repository's own notebook (`folio --dir` in its clone); questions
     first; ticked and answered items are left out: they wait on Claude.
@@ -34,65 +34,23 @@ cannot be read, a `not read` line: neither is raised.
 
 import json
 import os
-import re
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
-from datetime import date
 from pathlib import Path
 
+import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format and places
 from health import run_command
-from repositories import (
-    LOCAL_NOTEBOOK,
-    NOTEBOOK_MARKER,
-    STORE_MARKER,
-    local_notebooks,
-    shorten_home,
-)
+from places import LOCAL_NOTEBOOK, STORE_FOLDER, find_owner
+from repositories import shorten_home
+from todo_format import TODO_FILE, parse
 
-# An owner's notebook stores, as folio finds them: ~/<host>/<owner>/notebooks beside
-# the clones, ~/notes/<owner>/notebooks in its layout by role; folio marks each one.
-STORE_PATTERN = "*/{owner}/notebooks"
 # Most pull requests read per GitHub query.
 SEARCH_LIMIT = 100
-# todo.sh owns the TODO.md format; this reads, as its check does: the
-# marker on the first line, "## " headings (a goal each, or a section of the former
-# format), "- [ ] " open items, those starting "? " (a question) or "! " (an action)
-# waiting on the user wherever they are, and their detail lines indented by two spaces.
-TODO_MARKER = "<!-- managed by /todo -->"
-TODO_USER_PREFIXES = ("? ", "! ")
-TODO_OPEN_ITEM = "- [ ] "
-TODO_DETAIL_INDENT = "  "
-TODO_FILE = "TODO.md"  # a notebook's
-# The sections of the former TODO.md format, which has no goals, shown as such until
-# converted (/todo convert); to delete once every TODO.md is.
-OLD_TODO_SECTIONS = {"You", "Now", "Next", "Later"}
 # Items shown on the overview; the rest are counted, for /triage.
 WAITS_ON_YOU_SHOWN = 5
 DEPENDABOT = "dependabot"  # in its login: dependabot[bot], app/dependabot
-# " → <answer>" right after the end of an item's text (its final punctuation or due
-# date), on its last line.
-TODO_ANSWER = re.compile(r"([.?!]|(?:^|\s)due\s+\d{4}-\d{2}(-\d{2})?)\s+→\s+\S")
-
-# A due date ending an item's line or a goal's heading (on a question or action,
-# before the user's answer).
-DUE = re.compile(r"(?:^|\s)due\s+(\d{4}-\d{2})(-\d{2})?\.?\s*(?:→.*)?$")
-# A goal's note link, after its name in its heading: " · [[<note>]]".
-GOAL_NOTE = re.compile(r"\s+·\s+\[\[[^]]*\]\]")
-
-
-def parse_due(text: str) -> tuple[str, date | None]:
-    """(text without its due date and final period, the date); a month is its 1st."""
-    match = DUE.search(text)
-    day = None
-    if match:
-        try:
-            day = date.fromisoformat(match[1] + (match[2] or "-01"))
-            text = text[: match.start()]
-        except ValueError:
-            pass  # todo's check reports it
-    return text.rstrip(" ."), day
 
 
 def read_setting(name: str) -> list[str]:
@@ -217,93 +175,20 @@ def read_pull_request_groups(
     return groups
 
 
-@dataclass(frozen=True)
-class OpenItem:
-    section: str  # its "## " heading
-    title: str  # its own line after "- [ ] "
-    text: str  # the title, detail lines folded in
-    line: int
-    last_line: str  # its last line in the file: the title's, or a detail line's
-
-    def is_answered(self) -> bool:
-        """The user wrote an answer after its text: it waits on Claude."""
-        return bool(TODO_ANSWER.search(self.last_line))
-
-    def is_on_user(self) -> bool:
-        """A question or an action, unanswered: it waits on the user."""
-        return self.title.startswith(TODO_USER_PREFIXES) and not self.is_answered()
-
-
-def read_todo(todo_file: Path) -> tuple[list[str], list[OpenItem]]:
-    """The "## " headings, in order, and the open items of a TODO.md managed by /todo;
-    none for any other file."""
-    return parse_todo(todo_file.read_text(encoding="utf-8"))
-
-
-def parse_todo(text: str) -> tuple[list[str], list[OpenItem]]:
-    """read_todo's, from a TODO.md's text."""
-    lines = text.splitlines()
-    if not lines or lines[0] != TODO_MARKER:
-        return [], []
-    headings: list[str] = []
-    items: list[OpenItem] = []
-    section, is_in_open_item = "", False
-    for number, line in enumerate(lines, 1):
-        if line.startswith("## "):
-            section, is_in_open_item = line[3:].strip(), False
-            headings.append(section)
-        elif line.startswith("- ["):
-            is_in_open_item = line.startswith(TODO_OPEN_ITEM)
-            if is_in_open_item:
-                text = line.removeprefix(TODO_OPEN_ITEM).strip()
-                items.append(OpenItem(section, text, text, number, text))
-        elif is_in_open_item and line.startswith(TODO_DETAIL_INDENT) and line.strip():
-            detail = line.strip()
-            items[-1] = replace(
-                items[-1], text=f"{items[-1].text} {detail}", last_line=detail
-            )
-    return headings, items
-
-
-def list_goals(headings: list[str]) -> list[str] | None:
-    """A TODO.md's goals, its headings (the tasks above them serve none); None in the
-    former format (every heading one of its sections: a goal may be named so)."""
-    if headings and set(headings) <= OLD_TODO_SECTIONS:
-        return None
-    return headings
-
-
-def parse_goal(heading: str) -> tuple[str, date | None]:
-    """A goal's (name, due date): its heading without its note link and date."""
-    return parse_due(GOAL_NOTE.sub("", heading))
-
-
-def strip_goal_title(heading: str) -> str:
-    """A goal's name: its heading without its note link and due date."""
-    return parse_goal(heading)[0]
-
-
 def name_place(project: str, goal: str) -> str:
     """Where a task is: "<project> › <goal>", or the project alone for no goal."""
     return f"{project} › {goal}" if goal else project
-
-
-def strip_answer(title: str) -> str:
-    """An item's line without the user's answer after its text, if any."""
-    match = TODO_ANSWER.search(title)
-    return title[: match.end(1)] if match else title
 
 
 def read_user_group(label: str, todo_file: Path) -> Group | None:
     """The unanswered questions and actions of one TODO.md as a group, questions first,
     each with its goal, if any; None for no file or no item."""
     try:
-        headings, items = read_todo(todo_file)
+        items = parse(todo_file.read_text(encoding="utf-8")).open_items()
     except FileNotFoundError:
         return None  # a notebook without a TODO.md
     except (OSError, UnicodeDecodeError) as error:
         return Group("", note=f"not read: {todo_file}: {error}")
-    goals = set(list_goals(headings) or [])
     on_user = sorted(
         (item for item in items if item.is_on_user()),
         key=lambda item: not item.title.startswith("?"),
@@ -316,7 +201,7 @@ def read_user_group(label: str, todo_file: Path) -> Group | None:
             Item(
                 item.text,
                 str(todo_file),
-                goal=strip_goal_title(item.section) if item.section in goals else "",
+                goal=item.goal,
             )
             for item in on_user
         ],
@@ -324,39 +209,21 @@ def read_user_group(label: str, todo_file: Path) -> Group | None:
     )
 
 
-def find_stores(owner: str) -> list[Path]:
-    """The owner's notebook stores, in either layout."""
-    pattern = STORE_PATTERN.format(owner=owner)
-    return [
-        marker.parent
-        for marker in sorted(Path.home().glob(f"{pattern}/{STORE_MARKER}"))
-    ]
-
-
 def no_store(owner: str) -> str:
     """Why the owner has no store: a `not set up` note."""
-    return f"not set up: no notebook store at ~/{STORE_PATTERN.format(owner=owner)}"
-
-
-def find_notebooks(owner: str, stores: list[Path]) -> dict[str, Path]:
-    """The owner's projects' notebooks, by name: its stores' (mid-move, a name in two,
-    the first's), then its clones' own (local_notebooks leaves out a store's name)."""
-    notebooks: dict[str, Path] = {}
-    for store in stores:
-        for marker in sorted(store.glob(f"*/{NOTEBOOK_MARKER}")):
-            notebooks.setdefault(marker.parent.name, marker.parent)
-    return notebooks | local_notebooks(owner, stores)
+    return f"not set up: no notebook store at ~/*/{owner}/{STORE_FOLDER}"
 
 
 def read_store_groups(owners: list[str]) -> list[Group]:
     """The questions and actions of the TODO.md of every notebook of the owners."""
     groups = []
     for owner in owners:
-        stores = find_stores(owner)
-        if not stores:
+        found = find_owner(owner)
+        if not found.stores:
             groups.append(Group("", note=no_store(owner)))
-        for name, notebook in find_notebooks(owner, stores).items():
-            if group := read_user_group(f"{owner}/{name}", notebook / TODO_FILE):
+        for name, notebook in found.notebooks.items():
+            todo_file = notebook.path / TODO_FILE
+            if group := read_user_group(f"{owner}/{name}", todo_file):
                 groups.append(group)
     return groups
 
@@ -422,7 +289,7 @@ def read_waiting(root: Path | None, names: set[str]) -> Waiting:
 
 
 def collect_waiting(waiting: Waiting) -> list[str]:
-    """The Detail's Waiting on you section: every group, every item."""
+    """The Detail's Waiting on you section: every group, every item, Dependabot's folded."""
     lines = ["# Waiting on you"]
     if waiting.note:
         lines.append(f"- {waiting.note}")
@@ -434,7 +301,7 @@ def collect_waiting(waiting: Waiting) -> list[str]:
             lines += [f"- {group.note}"] if group.note else []
             lines += [
                 f"- {item.text} · by {item.author} · {item.link}"
-                for item in group.items
+                for item in fold_dependabot(group.items)
             ]
         lines.append("## Questions and actions in the notebooks")
         for group in waiting.todo_files:
@@ -444,34 +311,39 @@ def collect_waiting(waiting: Waiting) -> list[str]:
     return lines
 
 
-def pull_request_items(group: Group) -> list[str]:
-    """A group's items, "<text> · your <what it waits for> · <link>"; a repository's
-    Dependabot pull requests as one, in the place of the first."""
+def fold_dependabot(items: list[Item]) -> list[Item]:
+    """The items, a repository's Dependabot pull requests as one, where the first was."""
     dependabot: dict[str, list[Item]] = {}  # by repository, in order
     lines: list[Item | list[Item]] = []
-    for item in group.items:
+    for item in items:
         if DEPENDABOT not in item.author:
             lines.append(item)
         elif item.repository in dependabot:
             dependabot[item.repository].append(item)
         else:
             lines.append(dependabot.setdefault(item.repository, [item]))
-    texts_and_links = [
-        (line.text, line.link)
+    return [
+        line
         if isinstance(line, Item)
-        else (line[0].text, line[0].link)
+        else line[0]
         if len(line) == 1
-        else (
-            (
+        else replace(
+            line[0],
+            text=(
                 f"{line[0].repository}: {len(line)} Dependabot pull requests"
                 f" ({', '.join(f'#{item.number}' for item in line)})"
             ),
-            f"https://github.com/{line[0].repository}/pulls/app%2Fdependabot",
+            link=f"https://github.com/{line[0].repository}/pulls/app%2Fdependabot",
         )
         for line in lines
     ]
+
+
+def pull_request_items(group: Group) -> list[str]:
+    """A group's items, "<text> · your <what it waits for> · <link>", Dependabot's folded."""
     return [
-        f"{text} · your {group.waits_for} · {link}" for text, link in texts_and_links
+        f"{item.text} · your {group.waits_for} · {item.link}"
+        for item in fold_dependabot(group.items)
     ]
 
 

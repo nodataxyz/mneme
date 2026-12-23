@@ -4,7 +4,8 @@
 #   sandbox.sh build   Rebuild the sandbox HOME from today's data; print its path.
 #   sandbox.sh start   Rebuild, then start Claude there with Remote Control, in a
 #                      detached tmux session; print its pane.
-#   sandbox.sh stop    Stop the sandbox's tmux session (its data stays until the next start).
+#   sandbox.sh stop    Stop the sandbox's tmux session and wait for its processes
+#                      (Claude, its hooks) to exit; the data stays until the next start.
 #
 # The sandbox HOME (~/tmp/mneme-sandbox/home) links every entry of the real HOME, except
 # the data mneme's plugins write (copied_paths): copies whose git remotes still fetch but
@@ -23,7 +24,8 @@ SKILL_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
 REPO_DIR=$(git -C "$SKILL_DIR" rev-parse --show-toplevel)
 readonly SKILL_DIR REPO_DIR
 readonly SANDBOX_HOME="$HOME/tmp/mneme-sandbox/home"
-# Marks a sandbox HOME: the only folder build deletes, and where the script refuses to run.
+# Marks a sandbox HOME: the only folder build deletes, and where the script refuses to
+# run. It holds the plugins folder its Claude loads, which may be another checkout's.
 readonly SANDBOX_MARKER=.mneme-sandbox
 # Paths under HOME always copied, not linked: the data mneme's plugins write, besides
 # the notebook stores (copied_paths). A nested one's parent becomes a folder linking
@@ -39,11 +41,15 @@ readonly LEFT_OUT_PATH=tmp
 # Push URL given to every remote of the copies: no git helper reads it, so a push fails.
 readonly NO_PUSH_URL=no-push://mneme-sandbox
 readonly SESSION_NAME=mneme-sandbox
-# Seconds to wait for Remote Control, and between two reads of the pane.
+# Seconds to wait for Remote Control.
 readonly SCREEN_TIMEOUT_SECONDS=30
-readonly SCREEN_POLL_SECONDS=0.5
+# Seconds between two checks of a wait (the pane's text, its processes).
+readonly POLL_SECONDS=0.5
 # Screen text Claude Code shows once Remote Control runs.
 readonly REMOTE_CONTROL_ACTIVE_TEXT='remote-control is active'
+# Seconds stop waits for the sandbox's processes to exit: logbook's writer runs a
+# claude -p summary.
+readonly EXIT_TIMEOUT_SECONDS=120
 
 # Prints a message, its paths under HOME written from ~ (a path starts the message
 # or follows a space).
@@ -123,19 +129,41 @@ has_session() {
   tmux has-session -t "=$SESSION_NAME" 2>/dev/null
 }
 
+# Prints the PIDs of the sandbox's processes, one per line: started with its HOME, their
+# command line naming the plugins folder it loads (Claude, by --plugin-dir; its hooks;
+# logbook's writer they detach). Not a daemon a session may leave (an ssh master,
+# gpg-agent), nor a command Claude left running in the background.
+sandbox_processes() {
+  local pid plugins
+  plugins=$(cat "$SANDBOX_HOME/$SANDBOX_MARKER" 2>/dev/null) || true
+  # Built before the marker held it, or the marker rewritten in the sandbox: this
+  # checkout's, as one substring must never match every process.
+  [[ $plugins == /*/plugins && $plugins != *$'\n'* ]] || plugins=$REPO_DIR/plugins
+  # Other users' files are unreadable: grep fails on them, matches or not.
+  { grep -lzxF "HOME=$SANDBOX_HOME" /proc/[0-9]*/environ 2>/dev/null || true; } |
+    cut -d/ -f3 | while read -r pid; do
+      if grep -qzF -- "$plugins" "/proc/$pid/cmdline" 2>/dev/null; then
+        echo "$pid"
+      fi
+    done
+}
+
 # Rebuild the sandbox HOME from the real one; print its path.
 command_build() {
   [[ ! -e $HOME/$SANDBOX_MARKER ]] || die "already in the sandbox (HOME=$HOME); run it from the real HOME"
   if has_session; then
     die "the sandbox runs (tmux attach -t $SESSION_NAME); stop it first (sandbox.sh stop): a rebuild replaces its data"
   fi
+  local running
+  running=$(sandbox_processes)
+  [[ -z $running ]] || die "processes still run in the sandbox (ps -p ${running//$'\n'/,}): a rebuild would replace their data; sandbox.sh stop waits for them"
   if [[ -e $SANDBOX_HOME || -L $SANDBOX_HOME ]]; then
     [[ -d $SANDBOX_HOME && ! -L $SANDBOX_HOME && -e $SANDBOX_HOME/$SANDBOX_MARKER ]] ||
       die "$SANDBOX_HOME is not a sandbox (no $SANDBOX_MARKER): move it away yourself"
     rm -rf -- "$SANDBOX_HOME"  # rm does not follow the links into the real HOME
   fi
   mkdir -p "$SANDBOX_HOME"
-  touch "$SANDBOX_HOME/$SANDBOX_MARKER"
+  echo "$REPO_DIR/plugins" >"$SANDBOX_HOME/$SANDBOX_MARKER"
   mapfile -t COPIED_PATHS < <(copied_paths)
   mirror ""
   if [[ -d $SANDBOX_HOME/${LAST_SWEEP_PATH%/*} ]]; then
@@ -159,7 +187,7 @@ wait_for_remote_control() {
   local deadline=$((SECONDS + SCREEN_TIMEOUT_SECONDS))
   while ((SECONDS < deadline)); do
     [[ $(pane_text) == *"$REMOTE_CONTROL_ACTIVE_TEXT"* ]] && return 0
-    sleep "$SCREEN_POLL_SECONDS"
+    sleep "$POLL_SECONDS"
   done
   return 1
 }
@@ -206,10 +234,20 @@ mneme's plugins load from $REPO_DIR/plugins; logbook's backup is off."
   echo "Attach: tmux attach -t $SESSION_NAME"
 }
 
-# Stop the sandbox's tmux session.
+# Stop the sandbox's tmux session, then wait for its processes to exit.
 command_stop() {
-  has_session || die "the sandbox does not run"
-  tmux kill-session -t "=$SESSION_NAME"
+  if has_session; then
+    tmux kill-session -t "=$SESSION_NAME"
+  elif [[ -z $(sandbox_processes) ]]; then
+    die "the sandbox does not run"
+  fi
+  # Claude ends its session after the kill, and its hooks may write on (logbook's
+  # writer, detached): a start before they exit would rebuild the data under them.
+  local running deadline=$((SECONDS + EXIT_TIMEOUT_SECONDS))
+  while running=$(sandbox_processes) && [[ -n $running ]]; do
+    ((SECONDS < deadline)) || die "processes still run in the sandbox ${EXIT_TIMEOUT_SECONDS}s after the stop (ps -p ${running//$'\n'/,})"
+    sleep "$POLL_SECONDS"
+  done
   shorten "Sandbox stopped; its data stays in $SANDBOX_HOME until the next start."
 }
 

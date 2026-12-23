@@ -10,8 +10,8 @@ Design: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 | Plugin | Skills | Use |
 |---|---|---|
 | `logbook` | `log`, `retro` | The record that writes itself: a session log from transcripts, searched with `/log`, and an encrypted backup; `/retro`, a weekly report on what slowed sessions down and what the week cost at API prices |
-| `memo` | `todo`, `note` | Each project's tasks in a managed `TODO.md` (`?` questions and `!` actions for the user, optional `due` dates; goals, a heading each, only when you want them: `/todo goals` proposes the grouping) and the machine's focus list (your order of projects, across owners, `~/.config/mneme/focus`), checked after every edit by a hook; working notes, written only on request, until turned into docs |
-| | `debrief`, `triage` | `/debrief [machine\|now\|<repository>] [period] [detail]`: one read-only report. On the machine, the overview: Running, Waits on you (the questions and actions in the notebooks), Changed since you last looked, and At risk when something is wrong; `/debrief now`: the focus list's projects with their tasks and goals, then the others active this week. With `detail`, a period or a repository: Done, Running, Waiting on you. `/triage`: what waits on you, one item at a time, answers recorded with `/todo`. |
+| `memo` | `todo`, `note` | Each project's tasks in a managed `TODO.md` (`?` questions and `!` actions for the user, optional `due` dates; goals, a heading each, only when you want them: `/todo goals` proposes the grouping) and the machine's focus list (your order of projects, across owners, `~/.config/mneme/focus`), checked after every edit by a hook, which also rewrites a local calendar of the due dates (`~/.local/share/mneme/due.ics`, `todo.sh ics`); working notes, written only on request, until turned into docs |
+| | `debrief`, `triage` | `/debrief [machine\|now\|<repository>] [period] [detail]`: one read-only report. On the machine, the overview: Running, Waits on you (the questions and actions in the notebooks), Changed since you last looked, and At risk when something is wrong; `/debrief now`: the focus list's projects with their tasks and goals and their interrupted tasks' next steps, then the others active this week. With `detail`, a period or a repository: Done, Running, Waiting on you. `/triage`: what waits on you, one item at a time, answers recorded with `/todo`. |
 
 Each works alone; enable the ones you want.
 
@@ -38,8 +38,8 @@ push encrypted archives to) and `LOGBOOK_BACKUP_RECIPIENTS` (an age recipients f
 holding public keys only) in the `env` of your Claude Code settings. Design and
 restore: `ARCHITECTURE.md` › Backup.
 
-`memo` needs [folio](https://github.com/dixie6502/folio) on `PATH` and GNU
-`date` (due dates), and `note` needs `wkref` for its links. Every `TODO.md` and note lives in the current
+`memo` needs [folio](https://github.com/dixie6502/folio) on `PATH`, and `note` needs GNU
+`date` (a note's age) and `wkref` for its links. Every `TODO.md` and note lives in the current
 folder's folio notebook, outside the clones: the owner's store
 (`~/notes/<owner>/notebooks`, or `~/<Host>/<owner>/notebooks` beside the clones),
 or a local `notes/` folder elsewhere. folio's `folio-sync` service syncs the

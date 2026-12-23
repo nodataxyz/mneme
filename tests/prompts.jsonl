@@ -1,0 +1,11 @@
+{"type":"user","uuid":"typed-image","timestamp":"2026-12-11T17:00:00Z","origin":{"kind":"human"},"message":{"content":[{"type":"image","source":{}},{"type":"text","text":"look"}]}}
+{"type":"user","uuid":"command","timestamp":"2026-12-11T17:01:00Z","message":{"content":"<command-name>/clear</command-name>"}}
+{"type":"user","uuid":"scripted","timestamp":"2026-12-11T17:02:00Z","origin":{"kind":"human"},"promptSource":"sdk","message":{"content":"scripted"}}
+{"type":"user","uuid":"tool-result","timestamp":"2026-12-11T17:03:00Z","message":{"content":[{"type":"tool_result","content":"a result"}]}}
+{"type":"user","uuid":"notification","timestamp":"2026-12-11T17:04:00Z","origin":{"kind":"task-notification"},"promptSource":"system","message":{"content":"task done"}}
+{"type":"attachment","uuid":"typed-queued","timestamp":"2026-12-11T17:05:00Z","attachment":{"type":"queued_command","prompt":"also this","origin":{"kind":"human"}}}
+{"type":"user","uuid":"relayed-local","timestamp":"2026-12-11T17:06:00Z","promptSource":"system","origin":{"kind":"peer","from":"uds:/run/user/1/cc-socks/1.sock","name":"Local sender","body":"a task"},"message":{"content":"<cross-session-message>a task</cross-session-message>"}}
+{"type":"attachment","uuid":"relayed-remote","timestamp":"2026-12-11T17:07:00Z","attachment":{"type":"queued_command","prompt":"a remote task","origin":{"kind":"peer","from":"bridge:session_1","name":"Remote sender","body":""}}}
+{"type":"attachment","uuid":"relayed-queued","timestamp":"2026-12-11T17:08:00Z","attachment":{"type":"queued_command","prompt":"<cross-session-message>queued</cross-session-message>","origin":{"kind":"peer","from":"uds:/run/user/1/cc-socks/2.sock","name":"Queued sender","body":"a queued task"}}}
+{"type":"user","uuid":"hand-back","timestamp":"2026-12-11T17:09:00Z","promptSource":"system","origin":{"kind":"peer","from":"a0749a6efeb0218d7","name":"Explore"},"message":{"content":"a hand-back"}}
+{"type":"attachment","uuid":"hand-back-queued","timestamp":"2026-12-11T17:10:00Z","attachment":{"type":"queued_command","prompt":"a queued hand-back","origin":{"kind":"peer","from":"a0749a6efeb0218d8"}}}
