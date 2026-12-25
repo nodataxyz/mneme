@@ -70,6 +70,23 @@ units) and says what is not set up.
 Tests: `tests/home-layouts.sh`, `tests/debrief.sh`, `tests/retro.sh`, `tests/memo.sh`
 and `tests/sandbox.sh` (also run by `pre-commit`).
 
+## Updating
+
+```
+claude plugin marketplace update mneme
+claude plugin update memo@mneme   # and logbook@mneme
+```
+
+Running sessions keep the old copy until reloaded. With the separate `relay` plugin
+([toolshed](https://github.com/nodataxyz/toolshed)'s):
+
+- Sessions of the Claude app, under the Remote Control services: `/relay:restart`
+  after the update. It lists the sessions it will end and asks first, then resumes them
+  in tmux; those already in tmux are usually not touched.
+- Sessions in tmux: `/relay:reload memo@mneme`, which updates the plugin and reloads them.
+
+Without `relay`, type `/reload-plugins` in each session.
+
 ## Migrate
 
 From `memo@toolshed` and `debrief@toolshed`: replace both with `memo@mneme` in one
