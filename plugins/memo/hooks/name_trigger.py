@@ -28,16 +28,15 @@ Input: Claude Code's hook JSON on stdin (prompt, cwd, session_id).
 Output: the hook JSON with additionalContext, or nothing.
 """
 
-import contextlib
 import json
 import os
 import re
 import sys
-import time
 from dataclasses import dataclass
 from pathlib import Path
 
-# memo's lib: where stores, clones and notebooks are, as debrief finds them too.
+# memo's lib: where stores, clones and notebooks are, as debrief finds them too, and
+# what both pointer hooks share.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from places import (
     CODE_ROOT,
@@ -47,16 +46,20 @@ from places import (
     find_stores,
     is_host,
 )
+from pointers import (
+    INDEX_FILE,
+    SESSION_ID,
+    describe_notebook,
+    print_context,
+    read_seen,
+    record_seen,
+    shorten,
+)
 
-INDEX_FILE = "index.md"
-TODO_FILE = "TODO.md"
 ALIASES = re.compile(r"^aliases:\s*(.+)$", re.IGNORECASE)
 ALIAS_LINES_READ = 10  # an aliases line sits among a note's first lines
 MAX_POINTERS = 3
 MIN_PREFIX = 3  # a shorter part before a hyphen ("my-site", "go-tools") is no name
-SEEN_DIR = Path.home() / ".cache/mneme/seen"
-SESSION_ID = re.compile(r"^[A-Za-z0-9_-]+$")  # used as a file name
-SEEN_KEPT_SECONDS = 7 * 24 * 3600  # a session's record outlives it by a week
 
 
 @dataclass
@@ -186,34 +189,6 @@ def describe(name: str, target: Target) -> str:
     return f"- {name}: {target.owner}'s project, " + "; ".join(places)
 
 
-def describe_notebook(notebook: Path) -> str:
-    """A notebook's place and the file to start with: its index, else its tasks."""
-    entry = next(
-        (
-            notebook / file
-            for file in (INDEX_FILE, TODO_FILE)
-            if (notebook / file).exists()
-        ),
-        notebook,
-    )
-    return f"notebook {shorten(notebook)} (start with {shorten(entry)})"
-
-
-def shorten(path: Path) -> str:
-    """A path under home as ~/…; others unchanged (debrief's shorten_home)."""
-    home = str(Path.home())
-    text = str(path)
-    return "~" + text.removeprefix(home) if text.startswith(home + "/") else text
-
-
-def read_seen(session_id: str) -> set[str]:
-    """The paths already pointed to in this session."""
-    try:
-        return set((SEEN_DIR / session_id).read_text(encoding="utf-8").splitlines())
-    except OSError:
-        return set()
-
-
 def pointers(event: dict) -> list[str]:
     """The pointer lines for a hook event, the seen names recorded."""
     prompt, session_id = event.get("prompt", ""), event.get("session_id", "")
@@ -252,24 +227,6 @@ def pointers(event: dict) -> list[str]:
     if pointed:
         record_seen(session_id, list(pointed))
     return list(pointed.values())
-
-
-def record_seen(session_id: str, keys: list[str]) -> None:
-    """Add targets to the session's record; drop the records of sessions long gone."""
-    SEEN_DIR.mkdir(parents=True, exist_ok=True)
-    with (SEEN_DIR / session_id).open("a", encoding="utf-8") as file:
-        file.write("\n".join(keys) + "\n")
-    cutoff = time.time() - SEEN_KEPT_SECONDS
-    for record in SEEN_DIR.iterdir():
-        with contextlib.suppress(OSError):  # another session's hook may prune it too
-            if record.stat().st_mtime < cutoff:
-                record.unlink()
-
-
-def print_context(event_name: str, context: str) -> None:
-    """Print a hook's output: text added to Claude's context."""
-    output = {"hookEventName": event_name, "additionalContext": context}
-    json.dump({"hookSpecificOutput": output}, sys.stdout)
 
 
 def main() -> None:

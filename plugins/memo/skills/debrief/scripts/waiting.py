@@ -36,6 +36,7 @@ import json
 import os
 import shutil
 import subprocess
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -339,6 +340,13 @@ def fold_dependabot(items: list[Item]) -> list[Item]:
     ]
 
 
+def rank_projects(order: list[str]) -> Callable[[str], tuple[int, str]]:
+    """The sort key of a project's <owner>/<name>: those in <order> first, in it, then
+    the others by name."""
+    rank = {name: index for index, name in enumerate(order)}
+    return lambda name: (rank.get(name, len(rank)), name)
+
+
 def order_items(
     waiting: Waiting, order: list[str]
 ) -> tuple[list[tuple[Group, Item]], int]:
@@ -346,13 +354,12 @@ def order_items(
     questions and actions: those first (questions, then actions; each, the projects' in
     <order> (<owner>/<name>), then the others'; within a project, its goals' items
     first), then the pull requests by group, Dependabot's folded."""
-    rank = {name: index for index, name in enumerate(order)}
+    rank = rank_projects(order)
     asked = sorted(  # stable: a project's own order kept
         ((group, item) for group in waiting.todo_files for item in group.items),
         key=lambda pair: (
             not pair[1].text.startswith("?"),
-            rank.get(pair[0].project, len(rank)),
-            pair[0].project,
+            rank(pair[0].project),
             not pair[1].goal,
         ),
     )
@@ -392,9 +399,9 @@ def group_by_project(
         repository = label_of.get(item.repository.lower(), item.repository)
         label = group.project or repository
         projects.setdefault(label, []).append((number, group, item))
-    rank = {name: index for index, name in enumerate(order)}
-    labels = sorted(projects, key=lambda label: (rank.get(label, len(rank)), label))
-    return {label: projects[label] for label in labels}
+    return {
+        label: projects[label] for label in sorted(projects, key=rank_projects(order))
+    }
 
 
 def render_project(items: list[tuple[int, Group, Item]]) -> list[str]:

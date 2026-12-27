@@ -18,7 +18,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from name_trigger import SESSION_ID, describe_notebook, print_context, record_seen
+# memo's lib: what both pointer hooks share.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from pointers import SESSION_ID, describe_notebook, print_context, record_seen
 
 FOLIO_TIMEOUT_SECONDS = 3  # under the hook's own (hooks.json)
 
