@@ -54,7 +54,7 @@ cat >"$store/goals/TODO.md" <<'TODO'
 
 ## Ship the desk · [[desk]] due 2099-01-01
 - [ ] Write the spec.
-- [ ] ! Grant the desk's token.
+- [ ] ! @laptop Grant the desk's token.
 - [ ] ? Which port? Recommended: 8080.
 TODO
 # A private repository keeping its own notebook (folio's init --local: <clone>/notes).
@@ -119,7 +119,7 @@ check "overview: dated title" contains "# Debrief, $(hostname), now ($(date +%F)
 # its project (and goal: those of a goal first); the rest counted; answered and ticked
 # ones left out.
 check "waits on you: questions then actions, each by project (focus, then the others), a goal's first in one" contains \
-  $'# Waits on you\n1. ? A question in a repository\'s own notebook? · nodataxyz/docsrepo · ~/src/GitHub/nodataxyz/docsrepo/notes/TODO.md\n2. ? Which port? Recommended: 8080. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n3. ? A question of no goal. · nodataxyz/goals · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n4. ? A question for the user, folded onto one line. Recommended: yes. · nodataxyz/project · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n5. ! Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n… and 2 more: `/triage`\n'
+  $'# Waits on you\n1. ? A question in a repository\'s own notebook? · nodataxyz/docsrepo · ~/src/GitHub/nodataxyz/docsrepo/notes/TODO.md\n2. ? Which port? Recommended: 8080. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n3. ? A question of no goal. · nodataxyz/goals · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n4. ? A question for the user, folded onto one line. Recommended: yes. · nodataxyz/project · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n5. ! @laptop Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n… and 2 more: `/triage`\n'
 check "waits on you: groups not read, one line" contains $'\n- not read: '
 check "changed: the first look reads a day back" \
   contains "# Changed since you last looked ($(date -d '1 day ago' +%F) "
@@ -191,7 +191,7 @@ output=$(signed_out "$COLLECT" needs-you 2>&1) && code=0 || code=$?
 check "needs-you: exit 0, every item, numbered as on the overview" test "$code" -eq 0 -a \
   "$(sections)" = "# Needs you" -a "$(grep -c '^[0-9]*\. ' <<<"$output")" -eq 7
 check "needs-you: the overview's order, the actions after the questions" \
-  contains $'5. ! Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n6. ! An action only the user can do. · nodataxyz/project · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n7. ! Open Settings → Users: an arrow inside the text.'
+  contains $'5. ! @laptop Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n6. ! An action only the user can do. · nodataxyz/project · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n7. ! Open Settings → Users: an arrow inside the text.'
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "at risk: health's problems, a sentence each, where to look left to the detail" \
   contains "- backup: last success 3 d ago."

@@ -254,8 +254,9 @@ history keeps it. A local `notes/` has neither sync nor history.
 A project's work per notebook in `<notebook>/TODO.md`: a list of tasks, and, only
 when the user asks, **goals** below them: a
 functionality for the project's user, made of tasks, several open at once in no
-order. Goals are never required; `?` and `!` mark what waits on the user. The
-syntax: `todo`'s `SKILL.md`. Done tasks are deleted; the store's history records
+order. Goals are never required; `?` and `!` mark what the user can answer or do now,
+`! @laptop` an action the phone cannot do (a convention of the text: the format's code
+does not know it). The syntax: `todo`'s `SKILL.md`. Done tasks are deleted; the store's history records
 them.
 
 - **The `TODO.md` format is an interface**, owned by `todo`: `lib/todo_format.py`

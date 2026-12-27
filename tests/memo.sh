@@ -124,6 +124,15 @@ check "answers: an arrow after a parenthesis inside the text is none" lacks "12:
 check "answers: a line of spaces after the answer keeps it" contains "13: ? Answered, then" "$output"
 check "answers: only questions and actions are answered" lacks "Not a question" "${output#*Answered}"
 
+# An action flagged @laptop is an action like any other.
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '- [ ] ! @laptop Rotate the password.' \
+  '- [ ] ! @laptop Renew the key. due 2020-01-01 → done' '- [ ] ! @laptop No end' >"$work/TODO.md"
+run_todo check "$work/TODO.md"
+check "@laptop: only the action without an end is an error" contains $'TODO.md:6: a question or action ends with' "$output"
+check "@laptop: the others are none" contains "1 format error(s)" "$output"
+check "@laptop: its answer and its due date read" contains \
+  $'Answered, to act on and delete:\n  5: ! @laptop Renew the key. due 2020-01-01 → done\nPast due:\n  5: ' "$output"
+
 # A question or action an answer cannot follow: its last line ends without . ? ! or a
 # due date.
 # shellcheck disable=SC2016 # a backquoted path, as text
@@ -378,6 +387,7 @@ write_alpha() {  # $1: the first task's due day
     '- [x] Ticked. due 2027-01-10' \
     '- [ ] ? Keep it? due 2027-01-11 → yes' \
     '- [ ] ? Not answered yet? due 2027-01-12' \
+    '- [ ] ! @laptop Rotate the password. due 2027-01-13' \
     '- [ ] No date.' '' \
     "## $calendar_goal · [[note]] due 2027-03-01" \
     '- [ ] A task of the goal.' >"$calendar_store/alpha/TODO.md"
@@ -413,7 +423,7 @@ for line in text.split("\r\n"):
 }
 HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
 check "ics: written" exits 0 "$status"
-check "ics: says how many due dates" contains "due.ics: 7 due date(s)" "$output"
+check "ics: says how many due dates" contains "due.ics: 8 due date(s)" "$output"
 check "ics: mode 600" exits 600 "$(stat -c %a "$calendar")"
 status=0
 events=$(read_events 2>&1) || status=$?
@@ -422,6 +432,7 @@ summaries=$(cut -f1,4 <<<"$events")
 check "ics: days only, open and unanswered, goals too, by day; the focus rank first" \
   exits "$(printf '%s\t%s\n' \
     20270112 '[acme/alpha] ? Not answered yet?' \
+    20270113 '[acme/alpha] ! @laptop Rotate the password' \
     20270115 '[acme/alpha] Ship the deck\, with a comma\; and a semicolon' \
     20270120 '#1 [acme/beta] Beta task' \
     20270125 '#1 [acme/beta] Formfeed' \
@@ -440,7 +451,7 @@ moved=$'\n'"$(read_events)"
 check "ics: a new date moves the event" contains $'\n20270116\t' "$moved"
 check "ics: none left at the former date" lacks $'\n20270115\t' "$moved"
 HOME=$calendar_home DEBRIEF_OWNERS='acme acme' run_todo ics
-check "ics: an owner named twice read once" contains "due.ics: 7 due date(s)" "$output"
+check "ics: an owner named twice read once" contains "due.ics: 8 due date(s)" "$output"
 sed -i 's/^- \[ \] Pay the invoice. due 2027-01-31$/- [x] Pay the invoice. due 2027-01-31/' \
   "$calendar_store/beta/TODO.md"
 HOME=$calendar_home DEBRIEF_OWNERS=acme run_todo ics
