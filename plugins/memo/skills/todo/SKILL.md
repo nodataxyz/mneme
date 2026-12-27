@@ -46,10 +46,11 @@ A `TODO.md` is a list of tasks:
 # TODO
 
 - [ ] Run the tests on staging.
-- [ ] ? Which model for the cards? Recommended: the small one.
+- [ ] ? Which model for the cards? It sets their cost. Recommended: the small one, as good.
 - [ ] `lib export` by citation neighbourhood.
       Detail goes indented under its item, a few lines at most.
-- [ ] ! A storage sub-account restricted to `harvest/`. due 2027-01-15
+- [ ] ! @laptop Create a storage sub-account restricted to `harvest/`: the backup needs it. due 2027-01-15
+- [ ] Once the backup has run for a week, delete the old one.
 ```
 
 Most projects stay so. Only when the user asks, its tasks are grouped into **goals**:
@@ -93,10 +94,18 @@ order between them. Goals come below the tasks of no goal:
 
   `/debrief now` shows, per goal, the first task with a next step.
 - When adding a task, the user may name an existing note it relates to: link it from
-  the task. Never create a note for a task.
+  the task. Adding a task never creates a note.
 - What waits on the user starts with `?` (a question, with the recommended answer
   when there is one) or `!` (an action only they can do: sudo, admin rights, their
   machine), with the other tasks (under its goal, if it has one).
+  - **Now:** `?` and `!` mark only what the user can answer or do now. An item waiting
+    on a condition is a plain task starting "Once …" (`- [ ] Once #12 is merged, ask
+    which region to use.`); the session that meets the condition adds the mark.
+  - **`@laptop`:** an action that cannot be done from the phone carries `@laptop` right
+    after its `!` (`- [ ] ! @laptop Rotate the password.`), set by the session that
+    writes the action. Questions never carry it.
+  - **Why:** a `?` or `!` says in one clause why it matters, and a question's
+    recommendation says why.
 - An answer: the user writes ` → <answer>` at the end of a question or action, on its
   last line, right after its final period, question or exclamation mark, or its due
   date (`- [ ] ? Keep it? Recommended: yes. → yes`). So a question's or action's last
@@ -157,8 +166,9 @@ acme/website
   status): ask the user where it goes, or move it to a detail file in `todo/`. A
   source file in a repo is left for the user to remove.
 - **What's next** (only when asked, never at session start): first the answered and
-  ticked items `check` lists, to act on (answers recorded elsewhere wait there); then
-  the first tasks of no goal (what waits on the user first) and how many more; then,
+  ticked items `check` lists, to act on (answers recorded elsewhere wait there), and
+  the "Once …" tasks whose condition is met, given their mark; then the first tasks
+  of no goal (what waits on the user first) and how many more; then,
   if there are goals, one line per goal (its open tasks, what waits on the user, its
   due date) with its next task under it, and ask which to take: the tasks of no goal
   or a goal. Once the user picks a goal, read its note and its next task's detail,
@@ -173,7 +183,8 @@ acme/website
   it only, ` → <answer>` in the user's words at the end of the item's last line, as
   Format says, and act on nothing; the project's session acts on it.
 - **Finish:** delete the task, and its detail file in `todo/`, after moving any lasting
-  content to the project's `README.md` or `ARCHITECTURE.md`. A linked note is left as
+  content to the project's `README.md` or `ARCHITECTURE.md`, or to a note (`/note`)
+  when it is private or still being worked out. A linked note is left as
   it is. A goal left with no task: ask the user whether it is done, then delete its
   heading.
 - **Resume** (when a session wraps up with a task unfinished): move the task first
