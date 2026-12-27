@@ -17,8 +17,8 @@ Usage: collect.py [machine|<repository>] [period] [detail] [--session <id>]
                 or YYYY-MM-DD to YYYY-MM-DD (both days included)
   now           what now: the focus list's projects with their tasks and goals, then the
                 others active this week (projects.py). Outside clones only
-  needs-you     every item waiting on the user, numbered as on the overview (for
-                /triage). Outside clones only
+  needs-you     every item waiting on the user, by project, numbered as on the
+                overview (for /triage). Outside clones only
 --session marks the calling session in Running.
 A repository's report: Done, Running, Waiting on you. The period applies to
 Done only: on the machine, a period gives the detail. Scopes and
@@ -833,7 +833,7 @@ def collect_now() -> list[str]:
 
 
 def collect_needs_you() -> list[str]:
-    """Every item waiting on the user, in /triage's order, numbered as the overview
+    """Every item waiting on the user, by project for /triage, numbered as the overview
     numbers them."""
     with ThreadPoolExecutor(max_workers=2) as pool:
         projects = pool.submit(collect_projects, is_ci_read=False)

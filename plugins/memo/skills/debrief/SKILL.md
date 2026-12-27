@@ -118,4 +118,4 @@ to home (`~/…`); mark this session. Shorten each recap to its next step.
 
 All: change nothing (no commits, edits, reviews, merges or comments); the overview
 only records when the user looked (`~/.cache/mneme/last-looked`), for its next
-Changed. To answer what waits on them one at a time, the user runs `/triage`.
+Changed. To answer what waits on them, project by project, the user runs `/triage`.
