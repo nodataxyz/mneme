@@ -1,14 +1,18 @@
 ---
 name: note
-description: Fleeting notes for the current project, written only on the user's request - research, design, work in progress - kept in the folder's folio notebook, outside the repo, until converted into the project's docs; and lasting reference notes (a client, a research project, a tool) at the root of the owner's notebook store. User-invoked only. Argument - `<title>[: what to capture]`, `reference <name>[: what]`, `list`, `check`, `convert <note>` or `delete <note>`.
+description: Fleeting notes for the current project - decisions, research, design, work in progress - kept in the folder's folio notebook, outside the repo, until converted into the project's docs; and lasting reference notes (a client, a research project, a tool) at the root of the owner's notebook store. Use when a decision is made, when a plan or finding outlives its task, when a note is contradicted, or when the user asks for a note; convert and delete only on the user's word. Argument - `<title>[: what to capture]`, `reference <name>[: what]`, `list`, `check`, `convert <note>` or `delete <note>`.
 argument-hint: "<title>[: what] | reference <name>[: what] | list | check | convert <note> | delete <note>"
-disable-model-invocation: true
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/notes.sh *), Bash(wkref *), Bash(folio --dir), Read(~/*/*/notebooks/**), Edit(~/*/*/notebooks/**), Write(~/*/*/notebooks/**), Read(~/**/notes/**), Edit(~/**/notes/**), Write(~/**/notes/**)
 ---
 
 # Note
 
 Request: $ARGUMENTS
+
+**When a session writes one**, without being asked: when a decision is made, when a
+plan or finding outlives its task, or when a note is contradicted. Update an existing
+note before creating one; say what you wrote. Such a plan or finding does not stay in
+`todo/`: `/todo` deletes that file with its task.
 
 A note is fleeting: it exists to be turned into the project's docs, which do not
 exist yet and are written from the notes later. Notes live in the current folder's
@@ -42,8 +46,9 @@ why, outside facts, intent. What may be public goes to the project's docs (`READ
 against the code or the system before acting on it, and a note it contradicts is
 corrected.
 
-**Reaching a note.** Nothing loads notes at session start: memo's name trigger points
-Claude to a notebook or a reference note when the user's message names it (its folder
+**Reaching a note.** No note is loaded at session start: a session is told its own
+project's notebook and where to start in it, and memo's name trigger points Claude to
+another notebook or a reference note when the user's message names it (its folder
 or file name, or an alias). So:
 - A project notebook's entry is its `index.md`: one line per note, `- [[<slug>]]: when
   it matters`, `TODO.md` first (`- [[TODO]]: its tasks.`). Every note of
@@ -76,9 +81,10 @@ Related: [[other-note]]
 
 - **Write** (`<title>[: what to capture]`):
   1. `${CLAUDE_SKILL_DIR}/scripts/notes.sh init`. It prints the notebook folder, creating the notebook when the folder has none.
-  2. Note with that slug exists: update it with the new content, keep `created`.
-     Otherwise create it from the format above.
-  3. Content: what the user asked to capture, from the request and the session.
+  2. A note on the subject exists (that slug, or a line of `index.md`): update it
+     with the new content, keep `created`. Otherwise create it from the format above.
+  3. Content: what the user asked to capture, or the decision, plan or finding that
+     called for the note, from the request and the session.
      Dense and factual; no filler, no next steps beyond the note's open points.
   4. List it in the notebook's `index.md` (create it if missing: `# Index`, then the
      `TODO.md` line of **Reaching a note**), one line saying when it matters; link
@@ -109,6 +115,7 @@ Related: [[other-note]]
 
 ## Never
 
-- Create, convert or delete a note unless the user asked in this session.
+- Convert or delete a note, or create a reference note, unless the user asked in this
+  session. A reference note found wrong is corrected.
 - Commit a store, or write a note into a project repo.
 - Rename or delete with plain `mv` / `rm`: use `wkref mv` / `wkref rm`.

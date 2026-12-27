@@ -10,8 +10,8 @@ Design: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 | Plugin | Skills | Use |
 |---|---|---|
 | `logbook` | `log`, `retro` | The record that writes itself: a session log from transcripts, searched with `/log`, and an encrypted backup; `/retro`, a weekly report on what slowed sessions down and what the week cost at API prices |
-| `memo` | `todo`, `note` | Each project's tasks in a managed `TODO.md` (`?` questions and `!` actions for the user, optional `due` dates; goals, a heading each, only when you want them: `/todo goals` proposes the grouping) and the machine's focus list (your order of projects, across owners, `~/.config/mneme/focus`), checked after every edit by a hook, which also rewrites a local calendar of the due dates (`~/.local/share/mneme/due.ics`, `todo.sh ics`); working notes, written only on request, until turned into docs |
-| | `debrief`, `triage` | `/debrief [machine\|now\|<repository>] [period] [detail]`: one read-only report. On the machine, the overview: Running, Waits on you (the questions and actions in the notebooks), Changed since you last looked, and At risk when something is wrong; `/debrief now`: the focus list's projects with their tasks and goals and their interrupted tasks' next steps, then the others active this week. With `detail`, a period or a repository: Done, Running, Waiting on you. `/triage`: what waits on you, one item at a time, answers recorded with `/todo`. |
+| `memo` | `todo`, `note` | Each project's tasks in a managed `TODO.md` (`?` questions and `!` actions for the user, optional `due` dates; goals, a heading each, only when you want them: `/todo goals` proposes the grouping) and the machine's focus list (your order of projects, across owners, `~/.config/mneme/focus`), checked after every edit by a hook, which also rewrites a local calendar of the due dates (`~/.local/share/mneme/due.ics`, `todo.sh ics`); working notes, written on request or when a session decides or finds something that outlives its task, until turned into docs |
+| | `debrief`, `triage` | `/debrief [machine\|now\|<repository>] [period] [detail]`: one read-only report. On the machine, the overview: Running, Waits on you (the questions and actions in the notebooks), Changed since you last looked, and At risk when something is wrong; `/debrief now`: the focus list's projects with their tasks and goals and their interrupted tasks' next steps, then the others active this week. With `detail`, a period or a repository: Done, Running, Waiting on you. `/triage`: what waits on you, one project at a time, by goal, answers recorded with `/todo`. |
 
 Each works alone; enable the ones you want.
 
@@ -46,7 +46,8 @@ or a local `notes/` folder elsewhere. folio's `folio-sync` service syncs the
 stores; `memo` never commits. Do not enable it next to another plugin that ships
 a `todo` skill: both would manage open items.
 
-`memo`'s name trigger (a hook on each of your messages) points Claude to the project
+At its start, `memo` tells a session its own project's notebook (the folder's, as
+`folio --dir` finds it). Its name trigger (a hook on each of your messages) points Claude to the project
 (notebook, clone) or the note a message names. Optional, in the `env` of your Claude Code settings:
 
 - `MNEME_AGENT_OWNER`: the owner whose store holds the agent's own notes (this

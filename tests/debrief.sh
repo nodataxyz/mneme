@@ -54,7 +54,7 @@ cat >"$store/goals/TODO.md" <<'TODO'
 
 ## Ship the desk · [[desk]] due 2099-01-01
 - [ ] Write the spec.
-- [ ] ! Grant the desk's token.
+- [ ] ! @laptop Grant the desk's token.
 - [ ] ? Which port? Recommended: 8080.
 TODO
 # A private repository keeping its own notebook (folio's init --local: <clone>/notes).
@@ -119,7 +119,7 @@ check "overview: dated title" contains "# Debrief, $(hostname), now ($(date +%F)
 # its project (and goal: those of a goal first); the rest counted; answered and ticked
 # ones left out.
 check "waits on you: questions then actions, each by project (focus, then the others), a goal's first in one" contains \
-  $'# Waits on you\n1. ? A question in a repository\'s own notebook? · nodataxyz/docsrepo · ~/src/GitHub/nodataxyz/docsrepo/notes/TODO.md\n2. ? Which port? Recommended: 8080. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n3. ? A question of no goal. · nodataxyz/goals · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n4. ? A question for the user, folded onto one line. Recommended: yes. · nodataxyz/project · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n5. ! Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n… and 2 more: `/triage`\n'
+  $'# Waits on you\n1. ? A question in a repository\'s own notebook? · nodataxyz/docsrepo · ~/src/GitHub/nodataxyz/docsrepo/notes/TODO.md\n2. ? Which port? Recommended: 8080. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n3. ? A question of no goal. · nodataxyz/goals · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n4. ? A question for the user, folded onto one line. Recommended: yes. · nodataxyz/project · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n5. ! @laptop Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n… and 2 more: `/triage`\n'
 check "waits on you: groups not read, one line" contains $'\n- not read: '
 check "changed: the first look reads a day back" \
   contains "# Changed since you last looked ($(date -d '1 day ago' +%F) "
@@ -188,10 +188,10 @@ check "overview: the look written whole, no temporary file left beside it" \
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "changed: since the last look" contains "# Changed since you last looked ($(date +%F) "
 output=$(signed_out "$COLLECT" needs-you 2>&1) && code=0 || code=$?
-check "needs-you: exit 0, every item, numbered as on the overview" test "$code" -eq 0 -a \
+check "needs-you: exit 0, every item, counted" test "$code" -eq 0 -a \
   "$(sections)" = "# Needs you" -a "$(grep -c '^[0-9]*\. ' <<<"$output")" -eq 7
-check "needs-you: the overview's order, the actions after the questions" \
-  contains $'5. ! Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n6. ! An action only the user can do. · nodataxyz/project · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n7. ! Open Settings → Users: an arrow inside the text.'
+check "needs-you: by project, by goal, with the overview's numbers" \
+  contains $'# Needs you, 7 item(s) in 3 project(s)\n## nodataxyz/docsrepo · ~/src/GitHub/nodataxyz/docsrepo/notes/TODO.md\n### No goal\n1. ? A question in a repository\'s own notebook?\n## nodataxyz/goals · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n### Goal: Ship the desk\n2. ? Which port? Recommended: 8080.\n5. ! @laptop Grant the desk\'s token.\n### No goal\n3. ? A question of no goal.\n## nodataxyz/project · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n### No goal\n4. ? A question for the user, folded onto one line. Recommended: yes.\n6. ! An action only the user can do.\n7. ! Open Settings → Users: an arrow inside the text.'
 output=$(signed_out "$COLLECT" 2>&1) || true
 check "at risk: health's problems, a sentence each, where to look left to the detail" \
   contains "- backup: last success 3 d ago."
@@ -251,14 +251,20 @@ assert lines[1:] == [
     "5. ? Question 5 · o/first › Goal A · p",
     "… and 5 more: `/triage`",
 ], lines
+waiting.pull_requests[0].items.append(pull_request("O/First", 5, "Feat", "me"))
 every = render_needs_you(waiting, ["o/first"])  # collect.py needs-you
-assert every[1:6] == lines[1:6] and every[6:] == [
-    "6. ? Other question · o/other › Goal B · p",
-    "7. ? Question of no goal · o/other · p",
-    "8. o/a#1 Fix · your review · u1",
+assert every == [
+    "# Needs you, 11 item(s) in 5 project(s)",
+    "## o/first · p", "### Goal: Goal A", *(f"{n}. ? Question {n}" for n in range(1, 6)),
+    "### Pull requests", "11. O/First#5 Feat · your review · u5",
+    "## o/a", "### Pull requests", "8. o/a#1 Fix · your review · u1",
+    "## o/b", "### Pull requests",
     "9. o/b: 2 Dependabot pull requests (#2, #4) · your review · https://github.com/o/b/pulls/app%2Fdependabot",
-    "10. o/c#3 Doc · your review · u3",
+    "## o/c", "### Pull requests", "10. o/c#3 Doc · your review · u3",
+    "## o/other · p", "### Goal: Goal B", "6. ? Other question",
+    "### No goal", "7. ? Question of no goal",
 ], every
+waiting.pull_requests[0].items.pop()
 pull_requests_only = Waiting(pull_requests=pull_requests)
 assert render_waits_on_you(pull_requests_only, [])[1:] == [
     "No question or action: pull requests only.", "… and 3 more: `/triage`"]
