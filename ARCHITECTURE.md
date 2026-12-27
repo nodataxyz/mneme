@@ -291,8 +291,9 @@ them.
   owners: `~/.config/mneme/focus`, one `<owner>/<name>` per line, local and unsynced,
   also owned by `todo` (`focus`; format in its `SKILL.md`). No dates and no states:
   deadlines are on tasks and goals, and a paused or finished project is left out of it.
-- When adding an item, the user may name an existing note to link. todo never
-  creates or deletes a note.
+- When adding an item, the user may name an existing note to link; adding one
+  never creates a note. Finishing one moves what lasts to the project's docs or, through
+  `note`, to a note; todo never deletes a note.
 
 ### note
 
@@ -550,5 +551,6 @@ worktree of the commit given):
   notebooks (`migrate/memo.sh` at 16a06af^, `migrate/folio.sh` at 133a257^;
   `migrate/stores.sh` in folio's history).
 
-A plugin change takes effect only once every Claude process restarts, Remote Control
-servers included: a server hands the plugins it started with to each session.
+A plugin change reaches a running session once it is reloaded or restarted, and a Remote
+Control server only by a restart: it hands the plugins it started with to each session
+(`README.md`, Updating).
