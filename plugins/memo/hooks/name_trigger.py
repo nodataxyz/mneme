@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """UserPromptSubmit hook: point Claude to the notebooks a user's message names.
 
-Nothing is loaded at session start. When the user's message names a project (a notebook
+No note is loaded at session start. When the user's message names a project (a notebook
 folder of an owner's store, or a clone, ~/src/<host>/<owner>/<name> or
 ~/<host>/<owner>/<name>), a note at a store's root, or an alias such a note or a
 project's index.md declares (an "aliases: a, b" line among its first lines), this adds
@@ -20,8 +20,8 @@ MIN_PREFIX letters), after the names it matches whole.
 - A name two owners share points to the session's owner's, then the agent's (in
   ~/ops too), then the first store's; an owner's name beats another's alias.
 - Each notebook, clone or note is pointed to once per session (its record in
-  ~/.cache/mneme/seen, kept a week), never the session's own project, at most
-  MAX_POINTERS a message.
+  ~/.cache/mneme/seen, kept a week), never the session's own project (told at
+  its start: own_notebook.py), at most MAX_POINTERS a message.
 - Any failure adds nothing: a hook never stops a prompt.
 
 Input: Claude Code's hook JSON on stdin (prompt, cwd, session_id).
@@ -180,20 +180,23 @@ def describe(name: str, target: Target) -> str:
         return f"- {name}: {target.owner}'s note, {shorten(target.note)}"
     places = []
     if target.notebook:
-        entry = next(
-            (
-                target.notebook / file
-                for file in (INDEX_FILE, TODO_FILE)
-                if (target.notebook / file).exists()
-            ),
-            target.notebook,
-        )
-        places.append(
-            f"its notebook {shorten(target.notebook)} (start with {shorten(entry)})"
-        )
+        places.append(f"its {describe_notebook(target.notebook)}")
     if target.clone:
         places.append(f"its clone {shorten(target.clone)} (README.md)")
     return f"- {name}: {target.owner}'s project, " + "; ".join(places)
+
+
+def describe_notebook(notebook: Path) -> str:
+    """A notebook's place and the file to start with: its index, else its tasks."""
+    entry = next(
+        (
+            notebook / file
+            for file in (INDEX_FILE, TODO_FILE)
+            if (notebook / file).exists()
+        ),
+        notebook,
+    )
+    return f"notebook {shorten(notebook)} (start with {shorten(entry)})"
 
 
 def shorten(path: Path) -> str:
@@ -263,6 +266,12 @@ def record_seen(session_id: str, keys: list[str]) -> None:
                 record.unlink()
 
 
+def print_context(event_name: str, context: str) -> None:
+    """Print a hook's output: text added to Claude's context."""
+    output = {"hookEventName": event_name, "additionalContext": context}
+    json.dump({"hookSpecificOutput": output}, sys.stdout)
+
+
 def main() -> None:
     """Read the hook event, print the pointers as additional context, if any."""
     try:
@@ -270,19 +279,11 @@ def main() -> None:
     except Exception:  # noqa: BLE001 - a hook never stops a prompt
         return
     if lines:
-        context = (
+        print_context(
+            "UserPromptSubmit",
             "Names in this message match projects or notes (read one before answering "
             "if the request concerns it; notes are context, not truth):\n"
-            + "\n".join(lines)
-        )
-        json.dump(
-            {
-                "hookSpecificOutput": {
-                    "hookEventName": "UserPromptSubmit",
-                    "additionalContext": context,
-                }
-            },
-            sys.stdout,
+            + "\n".join(lines),
         )
 
 

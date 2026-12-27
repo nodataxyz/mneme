@@ -46,8 +46,9 @@ why, outside facts, intent. What may be public goes to the project's docs (`READ
 against the code or the system before acting on it, and a note it contradicts is
 corrected.
 
-**Reaching a note.** Nothing loads notes at session start: memo's name trigger points
-Claude to a notebook or a reference note when the user's message names it (its folder
+**Reaching a note.** No note is loaded at session start: a session is told its own
+project's notebook and where to start in it, and memo's name trigger points Claude to
+another notebook or a reference note when the user's message names it (its folder
 or file name, or an alias). So:
 - A project notebook's entry is its `index.md`: one line per note, `- [[<slug>]]: when
   it matters`, `TODO.md` first (`- [[TODO]]: its tasks.`). Every note of

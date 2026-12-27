@@ -621,6 +621,26 @@ check "trigger: an alias in a clone's local notebook" contains \
 trigger s5 ops "finn, library, tailnet, client-x and machine."
 check "trigger: at most three pointers" exits 3 "$(jq -r .hookSpecificOutput.additionalContext <<<"$output" | grep -c '^- ')"
 check "trigger: the JSON Claude Code reads" contains '"hookEventName": "UserPromptSubmit"' "$output"
+# A session's own notebook, told at its start (own_notebook.py), found by folio.
+own_notebook() {  # own_notebook <session> <folder under HOME>; sets output, status
+  status=0
+  output=$(jq -n --arg session "$1" --arg cwd "$trigger_home/$2" \
+    '{session_id: $session, cwd: $cwd, source: "startup"}' \
+    | HOME=$trigger_home "$REPO_DIR/plugins/memo/hooks/own_notebook.py" 2>&1) || status=$?
+}
+own_notebook s30 src/GitHub/acme/library
+check "own notebook: told at the start, its index first" contains \
+  '"additionalContext": "This project'"'"'s notebook ~/notes/acme/notebooks/library (start with ~/notes/acme/notebooks/library/index.md)' "$output"
+check "own notebook: the JSON Claude Code reads" contains '"hookEventName": "SessionStart"' "$output"
+mkdir -p "$trigger_home/src/GitHub/acme/finn"
+own_notebook s31 src/GitHub/acme/finn
+check "own notebook: no index, its TODO.md" contains "(start with ~/notes/acme/notebooks/finn/TODO.md)" "$output"
+trigger s31 ops "And finn?"
+check "own notebook: not pointed to again by its name" exits "" "$output"
+own_notebook s32 ops
+check "own notebook: a folder with none adds nothing" exits "0:" "$status:$output"
+own_notebook s33 no/such/folder
+check "own notebook: a folder gone adds nothing and never fails" exits "0:" "$status:$output"
 # A home in the layout beside the code only, no ~/src.
 main_home=$trigger_home
 trigger_home=$work/home-beside

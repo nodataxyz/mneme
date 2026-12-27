@@ -13,7 +13,7 @@
     {
       "name": "memo",
       "source": "./plugins/memo",
-      "description": "The work: each project's tasks in a managed TODO.md, in goals when wanted, the focus list and notes, in folio notebooks outside every repo; /debrief, a read-only report over them; /triage, what waits on the user, one project at a time; a hook that points a session to the notebook or note a prompt names."
+      "description": "The work: each project's tasks in a managed TODO.md, in goals when wanted, the focus list and notes, in folio notebooks outside every repo; /debrief, a read-only report over them; /triage, what waits on the user, one project at a time; hooks that point a session to its own project's notebook, and to the notebook or note a prompt names."
     }
   ]
 }

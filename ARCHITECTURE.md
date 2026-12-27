@@ -324,8 +324,11 @@ flags only folders there.
   in docs, or (no docs target) once its findings are recorded elsewhere.
 - Shared notes (meeting notes, for instance) are made by the user, from these
   files, when needed; memo publishes nothing.
-- **Notes reach a session by a trigger, not by preloading**: nothing is loaded at
-  session start. memo's `UserPromptSubmit` hook (`hooks/name_trigger.py`) matches
+- **Notes reach a session by pointers, not by preloading**: no note is loaded at
+  session start. A new session (or one cleared) is told its own project's notebook,
+  once, by path, and to start with its `index.md`, else its `TODO.md`: a `SessionStart`
+  hook (`hooks/own_notebook.py`), which finds it with `folio --dir` as the skills do.
+  Before 2026-12-27 it was told nothing, and few sessions opened their notes. memo's `UserPromptSubmit` hook (`hooks/name_trigger.py`) matches
   the user's message against the names of the owners' projects and notes (notebook
   folders, clones, root notes, the `aliases:` they declare; a word of three letters or
   more also matches the names it starts before a hyphen, after the whole ones; a name
@@ -336,7 +339,7 @@ flags only folders there.
   under `~/src` (a repository not cloned yet), only
   its store and the agent's own (`MNEME_AGENT_OWNER`) are matched; elsewhere
   (`~/ops`, `~/scratch`, `~/tmp`), every store. Each target once per session, never
-  the session's own project, at most three a message. A notebook's
+  the session's own project (told at its start), at most three a message. A notebook's
   entry is its `index.md`, listing every note (`wkref orphans` finds those it
   misses).
 - Notes hold only what is private and what nothing else can tell (decisions and

@@ -46,7 +46,8 @@ or a local `notes/` folder elsewhere. folio's `folio-sync` service syncs the
 stores; `memo` never commits. Do not enable it next to another plugin that ships
 a `todo` skill: both would manage open items.
 
-`memo`'s name trigger (a hook on each of your messages) points Claude to the project
+At its start, `memo` tells a session its own project's notebook (the folder's, as
+`folio --dir` finds it). Its name trigger (a hook on each of your messages) points Claude to the project
 (notebook, clone) or the note a message names. Optional, in the `env` of your Claude Code settings:
 
 - `MNEME_AGENT_OWNER`: the owner whose store holds the agent's own notes (this
