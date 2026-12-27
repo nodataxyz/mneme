@@ -115,6 +115,7 @@ Related: [[other-note]]
 
 ## Never
 
-- Convert or delete a note unless the user asked in this session.
+- Convert or delete a note, or create a reference note, unless the user asked in this
+  session. A reference note found wrong is corrected.
 - Commit a store, or write a note into a project repo.
 - Rename or delete with plain `mv` / `rm`: use `wkref mv` / `wkref rm`.

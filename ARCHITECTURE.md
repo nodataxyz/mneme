@@ -47,7 +47,7 @@ retro                reads transcripts (scripts: redacted friction records, cost
 | Plugin | Job | Skills | Stores | Installed where |
 |---|---|---|---|---|
 | `logbook` | derived from transcripts | log, retro; hooks, sweep, backup | `~/logbook/{log,retro}`, per host | the agent's host |
-| `memo` | the work: authored, and the report over it | todo, note, debrief, triage; hook | folio notebooks, synced; when the user last looked | every user who keeps notebooks; `debrief` and `triage` assume the agent's host |
+| `memo` | the work: authored, and the report over it | todo, note, debrief, triage; hooks | folio notebooks, synced; when the user last looked | every user who keeps notebooks; `debrief` and `triage` assume the agent's host |
 
 `logbook` (a dated record kept as things happen) holds what is derived, on the
 host that derived it. `memo`
@@ -306,7 +306,8 @@ flags only folders there.
 - Written through `note`, by the user's request or by a session on its own: when a
   decision is made, when a plan or finding outlives its task, or when a note is
   contradicted; it updates an existing note before creating one and says what it wrote.
-  Converting and deleting stay on the user's word (user, 2026-12-27). It was user-only
+  Converting and deleting stay on the user's word (user, 2026-12-27), as does creating
+  a reference note, which lasts. It was user-only
   before: sessions wrote notes all the same, past the skill and its format, and left
   plans in `todo/`, deleted with their task.
 - Needs `wkref` for links.
@@ -327,7 +328,8 @@ flags only folders there.
 - **Notes reach a session by pointers, not by preloading**: no note is loaded at
   session start. A new session (or one cleared) is told its own project's notebook,
   once, by path, and to start with its `index.md`, else its `TODO.md`: a `SessionStart`
-  hook (`hooks/own_notebook.py`), which finds it with `folio --dir` as the skills do.
+  hook (`hooks/own_notebook.py`), which finds it with `folio --dir` as the skills do; it shares its
+  record of what a session was told with the name trigger (`lib/pointers.py`).
   Before 2026-12-27 it was told nothing, and few sessions opened their notes. memo's `UserPromptSubmit` hook (`hooks/name_trigger.py`) matches
   the user's message against the names of the owners' projects and notes (notebook
   folders, clones, root notes, the `aliases:` they declare; a word of three letters or

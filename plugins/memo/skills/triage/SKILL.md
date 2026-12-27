@@ -21,7 +21,8 @@ ${CLAUDE_SKILL_DIR}/../debrief/scripts/collect.py needs-you
 ```
 
 It prints `# Needs you, <n> item(s) in <n> project(s)`, then the projects in order
-(the focus list's, then the others), `## <owner>/<name> · <its TODO.md>`; under each,
+(the focus list's, then the others), `## <owner>/<name> · <its TODO.md>` (no path: only
+pull requests wait there); under each,
 its items by goal (`### Goal: …`), those of no goal, then its pull requests (`<text> ·
 your <review|merge|go> · <link>`), each with its number on `/debrief`'s overview; and
 maybe a last line naming what was not read. Exit 1 (inside a clone): relay the message
@@ -41,7 +42,8 @@ at the one holding the number given.
 Never one flat list. For each project:
 
 1. **Its context**, in two or three lines: what it is and where it stands, from its
-   `TODO.md` (goals, open tasks) and its notebook's `index.md`.
+   `TODO.md` (goals, open tasks) and its notebook's `index.md`; with no path, from its
+   pull requests alone.
 2. **Its items**, by goal, each with its number and in a line or two: what it is (what
    the user has to answer or do), why it matters, and the recommendation with its
    reason. What the item does not say is read in its `TODO.md` and the notes it links;

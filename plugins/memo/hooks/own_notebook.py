@@ -35,7 +35,8 @@ def find_notebook(folder: str) -> Path | None:
         text=True,
         timeout=FOLIO_TIMEOUT_SECONDS,
     )
-    return Path(result.stdout.strip()) if result.returncode == 0 else None
+    notebook = Path(result.stdout.strip())
+    return notebook if result.returncode == 0 and notebook.is_absolute() else None
 
 
 def main() -> None:
