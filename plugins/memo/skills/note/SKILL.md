@@ -1,6 +1,6 @@
 ---
 name: note
-description: Fleeting notes for the current project - decisions, research, design, work in progress - kept in the folder's folio notebook, outside the repo, until converted into the project's docs; and lasting reference notes (a client, a research project, a tool) at the root of the owner's notebook store. Use when a decision is made, when a plan or finding outlives its task, when a note is contradicted, or when the user asks for a note; convert and delete only on the user's word. Argument - `<title>[: what to capture]`, `reference <name>[: what]`, `list`, `check`, `convert <note>` or `delete <note>`.
+description: Fleeting notes for the current project - decisions, research, design, work in progress - kept in the folder's folio notebook, outside the repo, until converted into the project's docs; and lasting reference notes (a client, a research project, a tool) at the root of the owner's notebook store. Use when a decision is made, when a plan or finding outlives its task, when a note is contradicted, or when the user asks for a note; convert, delete and create a reference note only on the user's word. Argument - `<title>[: what to capture]`, `reference <name>[: what]`, `list`, `check`, `convert <note>` or `delete <note>`.
 argument-hint: "<title>[: what] | reference <name>[: what] | list | check | convert <note> | delete <note>"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/notes.sh *), Bash(wkref *), Bash(folio --dir), Read(~/*/*/notebooks/**), Edit(~/*/*/notebooks/**), Write(~/*/*/notebooks/**), Read(~/**/notes/**), Edit(~/**/notes/**), Write(~/**/notes/**)
 ---
@@ -51,7 +51,7 @@ project's notebook and where to start in it, and memo's name trigger points Clau
 another notebook or a reference note when the user's message names it (its folder
 or file name, or an alias). So:
 - A project notebook's entry is its `index.md`: one line per note, `- [[<slug>]]: when
-  it matters`, `TODO.md` first (`- [[TODO]]: its tasks.`). Every note of
+  it matters`, `TODO.md` first, when there is one (`- [[TODO]]: its tasks.`). Every note of
   the notebook is listed there; a note no other note links to is an orphan.
 - Optional aliases, other names the user may use: an `aliases: <a>, <b>` line among
   the first lines of a reference note or of a notebook's `index.md`

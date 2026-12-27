@@ -40,8 +40,8 @@ Print it as it is, the title in bold (`**Debrief**, <machine>, now (<time>)`, or
 `what now`) and each other `# ` heading as `## `, changing only:
 
 - each Waits on you item: its text shortened to what the user has to answer or do,
-  keeping its recommendation, its project and goal, if any (`<owner>/<name>[ › <goal>]`), and
-  its link;
+  keeping its mark (`?`, `!`, `! @laptop`), its recommendation, its project and goal, if any
+  (`<owner>/<name>[ › <goal>]`), and its link;
 - each Changed line: its task titles shortened to a few words each;
 - each Running session's recap line: replaced by its next step, appended to the
   session's line (` · <next step>`).
@@ -106,8 +106,8 @@ to home (`~/…`); mark this session. Shorten each recap to its next step.
 **Waiting on you**
 - One group per `## ` heading of the section, in its order, items in their order.
 - One line per item (a repository's Dependabot pull requests already on one).
-  Shorten a TODO item to what the user has to answer or do; keep its
-  recommendation.
+  Shorten a TODO item to what the user has to answer or do; keep its mark (`?`, `!`,
+  `! @laptop`) and its recommendation.
 - Leave out empty groups. Nothing waiting at all: say so in one line.
 
 **Health** (the machine only): as collected.

@@ -94,7 +94,7 @@ order between them. Goals come below the tasks of no goal:
 
   `/debrief now` shows, per goal, the first task with a next step.
 - When adding a task, the user may name an existing note it relates to: link it from
-  the task. Never create a note for a task.
+  the task. Adding a task never creates a note.
 - What waits on the user starts with `?` (a question, with the recommended answer
   when there is one) or `!` (an action only they can do: sudo, admin rights, their
   machine), with the other tasks (under its goal, if it has one).
@@ -166,8 +166,9 @@ acme/website
   status): ask the user where it goes, or move it to a detail file in `todo/`. A
   source file in a repo is left for the user to remove.
 - **What's next** (only when asked, never at session start): first the answered and
-  ticked items `check` lists, to act on (answers recorded elsewhere wait there); then
-  the first tasks of no goal (what waits on the user first) and how many more; then,
+  ticked items `check` lists, to act on (answers recorded elsewhere wait there), and
+  the "Once …" tasks whose condition is met, given their mark; then the first tasks
+  of no goal (what waits on the user first) and how many more; then,
   if there are goals, one line per goal (its open tasks, what waits on the user, its
   due date) with its next task under it, and ask which to take: the tasks of no goal
   or a goal. Once the user picks a goal, read its note and its next task's detail,
