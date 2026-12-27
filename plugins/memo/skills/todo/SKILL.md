@@ -173,7 +173,8 @@ acme/website
   it only, ` → <answer>` in the user's words at the end of the item's last line, as
   Format says, and act on nothing; the project's session acts on it.
 - **Finish:** delete the task, and its detail file in `todo/`, after moving any lasting
-  content to the project's `README.md` or `ARCHITECTURE.md`. A linked note is left as
+  content to the project's `README.md` or `ARCHITECTURE.md`, or to a note (`/note`)
+  when it is private or still being worked out. A linked note is left as
   it is. A goal left with no task: ask the user whether it is done, then delete its
   heading.
 - **Resume** (when a session wraps up with a task unfinished): move the task first

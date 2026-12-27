@@ -61,7 +61,7 @@ alone: a user with notebooks and no logbook enables `memo` only.
 |---|---|---|---|---|
 | `log` | what happened | `~/logbook/log` (automatic) | transcripts | `/log <question>`; hooks |
 | `todo` | what is left to do in a project, in goals when wanted; the user's focus | `TODO.md` in the folder's notebook; the focus list (`~/.config/mneme/focus`) | them | `/todo`; when work leaves something open |
-| `note` | what is being worked out | notes in the folder's notebook | them | user only: `/note` |
+| `note` | what is being worked out | notes in the folder's notebook | them | `/note`; when a decision is made, a plan or finding outlives its task, or a note is contradicted |
 | `debrief` | where things stand, what now | when the user last looked | transcripts, `TODO.md` and its history, the focus list, the stores' health, git, GitHub, live sessions | `/debrief [machine\|now\|<repository>] [period] [detail]` |
 | `triage` | what the user decides on what waits | answers on `TODO.md` lines, through `todo` | what waits on the user, as debrief orders it | `/triage [item]` |
 | `retro` | what slowed the week down | `~/logbook/retro` (its reports) | transcripts, log | user only: `/retro [YYYY-Www] [--subagents]` |
@@ -302,8 +302,13 @@ Reference notes are the other kind, the owner's knowledge base (format in `note`
 `SKILL.md`): lasting, flat at the store's root, authored and checked. `folio check`
 flags only folders there.
 
-- Created only by the user, through `note` (`disable-model-invocation`); needs
-  `wkref` for links.
+- Written through `note`, by the user's request or by a session on its own: when a
+  decision is made, when a plan or finding outlives its task, or when a note is
+  contradicted; it updates an existing note before creating one and says what it wrote.
+  Converting and deleting stay on the user's word (user, 2026-12-27). It was user-only
+  before: sessions wrote notes all the same, past the skill and its format, and left
+  plans in `todo/`, deleted with their task.
+- Needs `wkref` for links.
 - Location: the current folder's notebook, beside its `TODO.md`.
   `[[wikilinks]]`, checked with `wkref check --root <notebook>`.
 - Versioned and synced with their store (a local `notes/` is neither); a project
