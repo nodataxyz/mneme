@@ -26,7 +26,7 @@ from layout import LAPTOP_WIDTH, PHONE_WIDTH, format_day, wrap, wrap_named
 from milestones import Milestone
 from projects import Project, Projects
 from todo_format import Goal, Item
-from waiting import Waiting, count_items, fold_dependabot, rank_projects
+from waiting import Waiting, order_waits
 
 NAME_WIDTH = 16  # a goal's name in its column; a longer one stands on its own line
 RISKS_SHOWN = 5  # the rest are counted
@@ -78,7 +78,9 @@ class Screen:
         self.is_at_laptop = is_at_laptop
         self.width = LAPTOP_WIDTH if is_at_laptop else PHONE_WIDTH
         self.entries = list_entries(sources.projects, sources.milestones)
-        self.step: Entry | None = None  # the item in Next: said nowhere else
+        order = [project.label for project in sources.projects.in_order]
+        self.waits = order_waits(sources.waiting, order)
+        self.step: Item | None = None  # the item in Next: said nowhere else
 
     def render(self) -> list[str]:
         """Every line, a blank one between sections."""
@@ -88,7 +90,7 @@ class Screen:
             [f"Debrief · {day} · {place}"],
             self.render_next(),  # first: it sets the step the others leave out
             *(self.render_milestone(each) for each in self.sources.milestones),
-            *(self.render_project(each) for each in self.sources.projects.focus or []),
+            *(self.render_project(each) for each in self.sources.projects.in_focus),
             self.render_in_all(),
         ]
         return [line for section in sections for line in [*section, ""]][:-1]
@@ -98,55 +100,41 @@ class Screen:
         is_marked = item.is_at_laptop() and not self.is_at_laptop
         return item.name + (AT_LAPTOP if is_marked else "")
 
-    def render_step(self, entry: Entry, lead: str = "") -> list[str]:
+    def render_step(self, label: str, item: Item, lead: str = "") -> list[str]:
         """An item as the step to take: its title, why, its project."""
-        self.step = entry
-        lines = wrap(f"{lead}{entry.item.name}", self.width, " ", " ")
-        if entry.item.detail:
-            lines += wrap(entry.item.detail, self.width, "   ", "   ")
-        return [*lines, *wrap(entry.project.label, self.width, "   ")]
+        self.step = item
+        lines = wrap(f"{lead}{item.name}", self.width, " ", " ")
+        if item.detail:
+            lines += wrap(item.detail, self.width, "   ", "   ")
+        return [*lines, *wrap(label, self.width, "   ")]
+
+    def can_do_here(self, item: Item) -> bool:
+        """Whether an action can be done from where the user is."""
+        return item.is_action() and (self.is_at_laptop or not item.is_at_laptop())
 
     def render_next(self) -> list[str]:
         """The one step to take now."""
         if self.sources.stopped_sessions:
             names = ", ".join(self.sources.stopped_sessions)
             return ["NEXT", *wrap(f"Answer the prompt of: {names}", self.width, " ")]
-        on_user = [entry for entry in self.entries if entry.item.is_on_user()]
-        rank = rank_projects([p.label for p in self.sources.projects.focus or []])
-        # Stable: a project's own order kept, its goals' items first.
-        on_user.sort(key=lambda e: (rank(e.project.label), e.goal is None))
-        actions = [entry for entry in on_user if entry.item.is_action()]
-        here = [e for e in actions if self.is_at_laptop or not e.item.is_at_laptop()]
-        pull_requests = self.list_pull_requests()
-        labels = {p.label.lower(): p.label for p in self.sources.projects.every}
-        pull_requests.sort(key=lambda pr: rank(labels.get(pr[0].lower(), pr[0])))
-        if pull_requests:
-            repository, text, link = pull_requests[0]
-            label = labels.get(repository.lower(), repository)
-            if not here or rank(label) < rank(here[0].project.label):
-                return [
-                    "NEXT",
-                    *wrap(text, self.width, " ", " "),
-                    *wrap(link, self.width, "   "),
-                ]
-        if here:
-            return ["NEXT", *self.render_step(here[0])]
-        questions = [entry for entry in on_user if not entry.item.is_action()]
-        if questions:
-            return ["NEXT", *self.render_step(questions[0])]
-        if actions:
-            lead = "At the laptop, first: "
-            nothing = " Nothing from here holds up work."
-            return ["NEXT", nothing, *self.render_step(actions[0], lead)]
+        tasks: list[tuple[str, Item]] = []
+        for project in self.waits:
+            own = [item.task for item in project.tasks if item.task]
+            for task in own:
+                if self.can_do_here(task):
+                    return ["NEXT", *self.render_step(project.label, task)]
+            for waits_for, item in project.pull_requests:
+                text = f"Your {waits_for}: {item.text}"
+                link = wrap(item.link, self.width, "   ")
+                return ["NEXT", *wrap(text, self.width, " ", " "), *link]
+            tasks += [(project.label, task) for task in own]
+        for label, task in tasks:
+            if not task.is_action():
+                return ["NEXT", *self.render_step(label, task)]
+        for label, task in tasks:  # only the laptop's are left
+            step = self.render_step(label, task, "At the laptop, first: ")
+            return ["NEXT", " Nothing from here holds up work.", *step]
         return ["NEXT", " Nothing waits on you."]
-
-    def list_pull_requests(self) -> list[tuple[str, str, str]]:
-        """Those waiting on the user: (repository, what to do, link)."""
-        return [
-            (item.repository, f"Your {group.waits_for}: {item.text}", item.link)
-            for group in self.sources.waiting.pull_requests
-            for item in fold_dependabot(group.items)
-        ]
 
     def render_milestone(self, milestone: Milestone) -> list[str]:
         """Its name and day, dixie's next step, what waits on the user for it."""
@@ -160,7 +148,7 @@ class Screen:
         step = (ready[0].next_step or ready[0].name) if ready else "nothing ready"
         lines += wrap(f"Next for dixie: {step}", self.width, " ")
         waits = [entry for entry in entries if entry.item.is_on_user()]
-        others = [entry for entry in waits if entry is not self.step]
+        others = [entry for entry in waits if entry.item is not self.step]
         if not waits:
             return [*lines, " Nothing waits on you."]
         if not others:
@@ -189,15 +177,17 @@ class Screen:
             return f"next: {first.item.name}"
         return "dixie can go on"
 
-    def describe_wait(self, entry: Entry) -> str:
-        """An item on the user: "waits on you: <what>", or where it is said."""
-        if entry is self.step:
+    def describe_wait(self, entry: Entry, with_detail: bool = False) -> str:
+        """An item on the user: "waits on you: <what>[; <why>]", or where it is said."""
+        if entry.item is self.step:
             return f"waits on you: {ABOVE}"
         if entry.milestone:
             return f"in {entry.milestone.name}"
-        return f"waits on you: {self.name_item(entry.item)}"
+        detail = entry.item.detail.rstrip(".,;:") if with_detail else ""
+        why = f"; {detail}" if detail else ""
+        return f"waits on you: {self.name_item(entry.item)}{why}"
 
-    def describe_goal(self, goal: Goal, entries: list[Entry]) -> str:
+    def describe_goal(self, project: Project, goal: Goal, entries: list[Entry]) -> str:
         """A goal's state: on the user for its first action; else what dixie does next;
         else on the user for a question. Then its due date, but a milestone's."""
         waits = [entry for entry in entries if entry.item.is_on_user()]
@@ -208,35 +198,32 @@ class Screen:
             state = self.describe_task(entries)
             if not state:
                 state = self.describe_wait(waits[0]) if waits else "every task is done"
-        is_milestone_day = any(goal.day == m.day for m in self.sources.milestones)
-        if goal.due and not is_milestone_day:
+        is_held = any(
+            milestone.holds_goal(project.owner, goal)
+            for milestone in self.sources.milestones
+        )
+        if goal.due and not is_held:
             state += f", due {format_day(goal.due, self.today)}"
         return state
 
     def describe_without_goals(self, entries: list[Entry]) -> str:
-        """A project without goals: what waits on the user there, actions first; else
-        what dixie does next."""
+        """A project without goals: what waits on the user there, actions first, what is
+        not said elsewhere first; else what dixie does next."""
         waits = [entry for entry in entries if entry.item.is_on_user()]
         waits.sort(key=lambda entry: not entry.item.is_action())
-        others = [e for e in waits if e is not self.step and not e.milestone]
-        if others:
-            first = others[0]
-            state = f"Waits on you: {self.name_item(first.item)}"
-            detail = first.item.detail.rstrip(".,;:")
-            state += f"; {detail}" if detail else ""
-            state += ". More: /triage" if len(others) > 1 else ""
-        elif waits:
-            state = self.describe_wait(waits[0])
+        unsaid = [e for e in waits if e.item is not self.step and not e.milestone]
+        if waits:
+            state = self.describe_wait((unsaid or waits)[0], with_detail=True)
         else:
             state = self.describe_task(entries) or "nothing open"
-        state = state if state.startswith("dixie") else state[0].upper() + state[1:]
-        return f"No goals. {state}."
+        more = " More: /triage." if len(unsaid) > 1 else ""
+        return f"No goals. {state[0].upper()}{state[1:].rstrip('.')}.{more}"
 
     def render_project(self, project: Project) -> list[str]:
         """A focus project: a line per goal, or that it has none."""
         same_name = [
             other
-            for other in self.sources.projects.focus or []
+            for other in self.sources.projects.in_focus
             if other.name == project.name
         ]
         lines = [project.name if len(same_name) == 1 else project.label]
@@ -248,7 +235,7 @@ class Screen:
             return lines + wrap(text, self.width, "  ", "  ")
         for goal in project.todo.goals:
             own = [entry for entry in entries if entry.item.goal == goal.name]
-            state = self.describe_goal(goal, own)
+            state = self.describe_goal(project, goal, own)
             lines += wrap_named(goal.name, state, self.width, NAME_WIDTH)
         without = sum(1 for entry in entries if entry.goal is None)
         if without:
@@ -259,7 +246,12 @@ class Screen:
     def render_in_all(self) -> list[str]:
         """The scope, in numbers, then what is at risk and what was not read."""
         ready = sum(p.count_ready() for p in self.sources.projects.in_focus)
-        waiting, at_laptop = count_items(self.sources.waiting)
+        waiting = sum(project.count() for project in self.waits)
+        at_laptop = sum(
+            item.task is not None and item.task.is_at_laptop()
+            for project in self.waits
+            for item in project.tasks
+        )
         lines = [
             "IN ALL",
             f"  dixie can go on  {ready:>3} tasks   /delegate",

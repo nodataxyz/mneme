@@ -32,12 +32,19 @@ import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format, places
 from focus import read_focus
 from health import run_command
 from places import LOCAL_NOTEBOOK, NOTEBOOK_MARKER, Owner, find_owner
-from repositories import COMMIT_REFS, GITHUB_REMOTE, shorten_home
-from todo_format import TODO_FILE, Item, TodoFile, is_managed, parse, parse_due
+from repositories import (
+    COMMIT_REFS,
+    GITHUB_REMOTE,
+    name_place,
+    no_store,
+    read_setting,
+    shorten_home,
+)
+from todo_format import TODO_FILE, TodoFile, is_managed, parse
 from transcripts import latest_work
-from waiting import name_place, no_store, read_setting
 
 ACTIVE_DAYS = 7  # how recent a project not in focus must be to be watched for risks
+CI_READERS = 16  # repositories whose CI is read at once
 # Runs read per repository: enough to hold each workflow's latest.
 RUNS_READ = 20
 # A workflow run's conclusions that mean it failed (not success, skipped, neutral,
@@ -55,6 +62,7 @@ class Project:
     is_local: bool = False  # a clone's own notebook: its activity is the clone's
     todo: TodoFile = field(default_factory=TodoFile)  # its tasks and goals
     todo_problem: str = ""  # why its TODO.md cannot be shown, and the /todo command
+    todo_error: str = ""  # "not read: <file>: <why>", when it could not be
     last_activity: datetime | None = None
     failed_run: str = ""  # a sentence: which workflows fail, on which branch
     ci_not_read: str = ""  # why gh could not be read
@@ -63,6 +71,11 @@ class Project:
     def label(self) -> str:
         """<owner>/<name>, as the focus list names it."""
         return f"{self.owner}/{self.name}"
+
+    @property
+    def todo_file(self) -> Path:
+        """Its TODO.md, there or not."""
+        return self.home / TODO_FILE
 
     def count_ready(self) -> int:
         """How many of its tasks Claude can do now."""
@@ -102,8 +115,7 @@ def find_projects(owner: str, found: Owner) -> list[Project]:
         Project(
             owner,
             name,
-            # A clone's own notebook resolved with its clone: one key in Changed.
-            notebook.path.resolve() if notebook.is_local else notebook.path,
+            notebook.path,
             notebook.clone.resolve() if notebook.clone else None,
             notebook.is_local,
         )
@@ -111,20 +123,18 @@ def find_projects(owner: str, found: Owner) -> list[Project]:
     ]
 
 
-def read_todo(project: Project) -> None:
-    """Set its tasks and goals, or why its TODO.md cannot be shown."""
+def read_todo(todo_file: Path) -> tuple[TodoFile, str, str]:
+    """(a TODO.md's tasks and goals, "not read: …" when it could not be, why it cannot
+    be shown, with the /todo command)."""
     try:
-        text = (project.home / TODO_FILE).read_text(encoding="utf-8")
+        text = todo_file.read_text(encoding="utf-8")
     except FileNotFoundError:
-        project.todo_problem = "no TODO.md: `/todo init`"
-        return
-    except (OSError, UnicodeDecodeError):
-        project.todo_problem = "TODO.md not read"
-        return
+        return TodoFile(), "", "no TODO.md: `/todo init`"
+    except (OSError, UnicodeDecodeError) as error:
+        return TodoFile(), f"not read: {todo_file}: {error}", "TODO.md not read"
     if not is_managed(text):
-        project.todo_problem = "TODO.md not managed by /todo: `/todo convert`"
-        return
-    project.todo = parse(text)
+        return TodoFile(), "", "TODO.md not managed by /todo: `/todo convert`"
+    return parse(text), "", ""
 
 
 def read_latest_commit(clone: Path, *limits: str) -> datetime | None:
@@ -252,21 +262,16 @@ def assess_risks(project: Project, today: date) -> list[str]:
         f"{name_place(project.label, goal.name)}: this goal was due on {goal.due},"
         " still open."
         for goal in project.todo.goals
-        if goal.due and goal.due < today
+        if goal.is_past_due(today)
     ]
     risks += [
-        f"{name_place(project.label, item.goal)}: “{item.name}” was due on {due}."
+        f"{name_place(project.label, item.goal)}: “{item.name}” was due on {item.due}."
         for item in project.todo.open_items()
-        if (due := find_due(item)) and due < today
+        if item.is_past_due(today)
     ]
     if project.failed_run:
         risks.append(f"{project.label}: {project.failed_run}")
     return risks
-
-
-def find_due(item: Item) -> date | None:
-    """Its due date, on its own line, as memo reads it (a month's: its 1st)."""
-    return parse_due(item.title)[1]
 
 
 @dataclass
@@ -277,7 +282,10 @@ class Projects:
     focus: list[Project] | None = None  # in the user's order; None: no focus list yet
     stores: dict[str, list[Path]] = field(default_factory=dict)  # by owner
     strays: list[str] = field(default_factory=list)  # the clones left out, a line each
-    # What is not set up, or not found, a line each.
+    no_stores: list[str] = field(
+        default_factory=list
+    )  # owners without one, a line each
+    # What the focus list or the settings lack, a line each.
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -291,7 +299,7 @@ class Projects:
 
     @property
     def in_focus(self) -> list[Project]:
-        """The focus list's; with no list yet, every project."""
+        """The focus list's, in its order; with no list yet, every project."""
         return self.in_order if self.focus is None else self.focus
 
 
@@ -309,9 +317,10 @@ def read_projects() -> Projects:
         projects.strays += name_strays(owner, found)
         projects.stores[owner] = found.stores
         if not found.stores:
-            projects.notes.append(no_store(owner))
+            projects.no_stores.append(no_store(owner))
     for project in projects.every:
-        read_todo(project)
+        read = read_todo(project.todo_file)
+        project.todo, project.todo_error, project.todo_problem = read
     focus = read_focus()
     if focus is None:
         projects.notes.append("no focus list yet: `/todo focus`")
@@ -342,9 +351,9 @@ def find_active(projects: list[Project], now: datetime) -> list[Project]:
 def read_risks(projects: Projects, now: datetime) -> list[str]:
     """What is at risk, a sentence each: the clones left out, then what is wrong in the
     projects in focus and those active this week."""
-    focus = projects.focus or []
+    focus = projects.in_focus
     watched = focus + [p for p in find_active(projects.every, now) if p not in focus]
-    with ThreadPoolExecutor() as pool:  # mostly waiting on gh
+    with ThreadPoolExecutor(max_workers=CI_READERS) as pool:  # waiting on gh
         list(pool.map(read_failed_run, watched))
     risks = list(projects.strays)
     risks += [risk for project in watched for risk in assess_risks(project, now.date())]

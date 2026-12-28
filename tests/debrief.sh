@@ -137,7 +137,8 @@ assert name_some([str(n) for n in range(7)]) == "0, 1, 2, 3, 4 and 2 more"
 check "needs-you: by project, then goal in the file's order, Dependabot grouped, numbered as listed" python3 -I -c '
 import sys
 sys.path.insert(0, sys.argv[1])
-from waiting import Group, Item, Waiting, count_items, render_needs_you
+from waiting import Group, Item, Waiting, order_waits, render_needs_you
+from todo_format import Item as Task
 def pull_request(repository, number, title, author):
     return Item(f"{repository}#{number} {title}", f"u{number}", repository, number, author)
 bot = "dependabot[bot]"
@@ -146,26 +147,26 @@ pull_requests = [Group("## Review requested", [
     pull_request("o/c", 3, "Doc", "me"), pull_request("o/b", 4, "Bump y", bot),
 ], waits_for="review")]
 def todo(project, *items):
-    return Group(f"### {project} · p", [Item(text, "p", goal=goal, goal_line=ord(goal[-1]) if goal else 0) for text, goal in items], project=project)
+    return Group(f"### {project} · p", [Item(text, "p", task=Task(goal, text, text, 1, text)) for text, goal in items], project=project)
 todo_files = [
     todo("o/other", ("? Other question", "Goal B"), ("? Question of no goal", "")),
-    todo("o/first", ("? Question 1", "Goal B"), ("? Question 2", "Goal A"), ("! @laptop Do it", "Goal B")),
+    todo("o/first", ("? No goal", ""), ("? Question 2", "Goal A"), ("? Question 1", "Goal B"), ("! @laptop Do it", "Goal B")),
 ]
 waiting = Waiting(pull_requests=pull_requests, todo_files=todo_files)
-assert count_items(waiting) == (8, 1), count_items(waiting)
+assert sum(p.count() for p in order_waits(waiting, [])) == 9
 waiting.pull_requests[0].items.append(pull_request("O/First", 5, "Feat", "me"))
 every = render_needs_you(waiting, ["o/first"])  # collect.py needs-you
 assert every == [
-    "# Needs you, 9 item(s) in 5 project(s)",
+    "# Needs you, 10 item(s) in 5 project(s)",
     "## o/first · p", "### Goal: Goal A", "1. ? Question 2",
     "### Goal: Goal B", "2. ? Question 1", "3. ! @laptop Do it",
-    "### Pull requests", "4. O/First#5 Feat · your review · u5",
-    "## o/a", "### Pull requests", "5. o/a#1 Fix · your review · u1",
+    "### No goal", "4. ? No goal", "### Pull requests", "5. O/First#5 Feat · your review · u5",
+    "## o/a", "### Pull requests", "6. o/a#1 Fix · your review · u1",
     "## o/b", "### Pull requests",
-    "6. o/b: 2 Dependabot pull requests (#2, #4) · your review · https://github.com/o/b/pulls/app%2Fdependabot",
-    "## o/c", "### Pull requests", "7. o/c#3 Doc · your review · u3",
-    "## o/other · p", "### Goal: Goal B", "8. ? Other question",
-    "### No goal", "9. ? Question of no goal",
+    "7. o/b: 2 Dependabot pull requests (#2, #4) · your review · https://github.com/o/b/pulls/app%2Fdependabot",
+    "## o/c", "### Pull requests", "8. o/c#3 Doc · your review · u3",
+    "## o/other · p", "### Goal: Goal B", "9. ? Other question",
+    "### No goal", "10. ? Question of no goal",
 ], every
 waiting.pull_requests[0].items.pop()
 from waiting import collect_waiting

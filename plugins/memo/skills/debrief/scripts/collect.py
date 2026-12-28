@@ -59,9 +59,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
-import lib_path  # noqa: F401 - memo's lib/ on the path, for focus
-from focus import read_focus
 from health import collect_health, health_problems, read_health
 from milestones import read_milestones
 from projects import Projects, read_projects, read_risks
@@ -715,7 +714,7 @@ def collect_detail(
         ("# Running", lambda: render_live_sessions(session_id, root)),
         (
             "# Waiting on you",
-            lambda: collect_waiting(read_waiting(root, names or set())),
+            lambda: collect_waiting(read_waiting(root or read_projects(), names)),
         ),
     ]
     if not root:  # dixie's own stores: the machine's report only
@@ -746,27 +745,25 @@ def collect_screen(is_at_laptop: bool) -> list[str]:
     sources.notes += problems
     # Mostly waiting on gh and git.
     with ThreadPoolExecutor() as pool:
-        waiting = pool.submit(read_waiting, None, set())
-        sessions = pool.submit(name_stopped_sessions)
-        risks = pool.submit(read_risks, sources.projects, now)
-        health = pool.submit(read_health)
-        try:
-            sources.waiting = waiting.result()
-            sources.notes += list_unread_notes(sources.waiting)
-        except Exception as error:  # noqa: BLE001
-            sources.notes.append(f"waiting: not read: {describe_failure(error)}")
-        try:
-            sources.stopped_sessions = sessions.result()
-        except Exception as error:  # noqa: BLE001
-            sources.notes.append(f"sessions: not read: {describe_failure(error)}")
-        try:
-            sources.risks += risks.result()
-        except Exception as error:  # noqa: BLE001
-            sources.notes.append(f"risks: not read: {describe_failure(error)}")
-        try:
-            sources.risks += health_problems(health.result())
-        except Exception as error:  # noqa: BLE001
-            sources.notes.append(f"health: not read: {describe_failure(error)}")
+        futures = {
+            "waiting": pool.submit(read_waiting, sources.projects),
+            "sessions": pool.submit(name_stopped_sessions),
+            "risks": pool.submit(read_risks, sources.projects, now),
+            "health": pool.submit(lambda: health_problems(read_health())),
+        }
+
+        def read(name: str, default: Any) -> Any:
+            """A source's result; the default, and a note, when it cannot be read."""
+            try:
+                return futures[name].result()
+            except Exception as error:  # noqa: BLE001
+                sources.notes.append(f"{name}: not read: {describe_failure(error)}")
+                return default
+
+        sources.waiting = read("waiting", sources.waiting)
+        sources.stopped_sessions = read("sessions", [])
+        sources.risks = read("risks", []) + read("health", [])
+    sources.notes += list_unread_notes(sources.waiting)
     return Screen(sources, now, is_at_laptop).render()
 
 
@@ -774,11 +771,9 @@ def collect_needs_you() -> list[str]:
     """Every item waiting on the user, by project for /triage, in the focus list's
     order."""
     try:
-        order = read_focus() or []
-    except (OSError, UnicodeDecodeError):  # for the order only: the items still come
-        order = []
-    try:
-        return render_needs_you(read_waiting(None, set()), order)
+        projects = read_projects()
+        order = [project.label for project in projects.in_order]
+        return render_needs_you(read_waiting(projects), order)
     except Exception as error:  # noqa: BLE001 - said, not raised
         return not_read("# Needs you", error)
 

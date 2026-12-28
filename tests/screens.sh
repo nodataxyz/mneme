@@ -10,6 +10,11 @@ REPO_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
 readonly COLLECT="$REPO_DIR/plugins/memo/skills/debrief/scripts/collect.py"
 readonly TODO_SCRIPT="$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh"
 
+# Run as a git hook, git exports the outer repository's GIT_DIR: collect.py would find
+# itself inside it.
+# shellcheck disable=SC2046 # one variable name per word
+unset $(git rev-parse --local-env-vars)
+
 HOME=$(mktemp -d)
 export HOME
 trap 'rm -rf -- "$HOME"' EXIT
@@ -117,6 +122,13 @@ exits() {
     echo "FAIL $1: exit $code, not $2"
     failures=$((failures + 1))
   fi
+}
+# Check that $output's section starting with <heading> is <expected>, whole.
+section_prints() {
+  local part
+  part=$(section "$2")
+  local output=$part
+  prints "$1" "$3"
 }
 # The lines of $output's section starting with <heading>.
 section() { awk -v h="$1" 'index($0, h) == 1 {on = 1} on && !NF {exit} on' <<<"$output"; }
@@ -239,29 +251,20 @@ contains "next: an earlier project's action before a pull request" $'NEXT\n Crea
 contains "in all: a pull request counted, from here" $'waiting on you     6         /triage\n    from here        4'
 sed -i 's/^- \[ \] ! Create the sign-in client\.$/&  → done/' "$store/app-one/TODO.md"
 run
-prints_next() { output=$(section NEXT); prints "$@"; }
-goal_line=$(section app-one | grep '^  Staff console')
-prints_next "next: a pull request, before a question" $'NEXT\n Your review: Acme/App-Two#7 Add the export\n   https://example.invalid/7'
-output=$goal_line
-prints "goal: its action answered, dixie can go on" "  Staff console     dixie can go on"
+section_prints "next: a pull request, before a question" NEXT $'NEXT\n Your review: Acme/App-Two#7 Add the export\n   https://example.invalid/7'
+contains "goal: its action answered, dixie can go on" $'\n  Staff console     dixie can go on\n'
 echo '[]' >"$HOME/reviews"
 run
-milestone=$(section MILESTONE)
-prints_next "next: no action from here, the first question, a goal's first" $'NEXT\n Which colour? Recommended: blue\n   acme/app-one'
-output=$milestone
+section_prints "next: no action from here, the first question, a goal's first" NEXT $'NEXT\n Which colour? Recommended: blue\n   acme/app-one'
 contains "milestone: what waits still shown" "The read-only database user (laptop)"
 sed -i '/^- \[ \] ? Which c/d' "$store/app-one/TODO.md"
 run
-whole=$output
-prints_next "next: nothing from here, the first for the laptop" \
+section_prints "next: nothing from here, the first for the laptop" NEXT \
   $'NEXT\n Nothing from here holds up work.\n At the laptop, first: The inbox account\n   The harvester cannot deliver without it.\n   acme/app-two'
-output=$whole
 contains "a project without goals: what Next says is not repeated" "  No goals. Waits on you: the step above."
 echo '[{"pid":1,"sessionId":"a","cwd":"/x","kind":"interactive","status":"waiting","name":"app-one work"},{"pid":2,"sessionId":"b","cwd":"/y","kind":"interactive","status":"idle","name":"idle one"}]' >"$HOME/sessions"
 run
-whole=$output
-prints_next "next: a session stopped at a prompt before all, an idle one not" $'NEXT\n Answer the prompt of: app-one work'
-output=$whole
+section_prints "next: a session stopped at a prompt before all, an idle one not" NEXT $'NEXT\n Answer the prompt of: app-one work'
 contains "next: a session's prompt leaves the items where they are" "No goals. Waits on you: The inbox account"
 echo '[]' >"$HOME/sessions"
 

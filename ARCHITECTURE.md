@@ -62,7 +62,7 @@ alone: a user with notebooks and no logbook enables `memo` only.
 | `todo` | what is left to do in a project, in goals when wanted; the user's focus | `TODO.md` in the folder's notebook; the focus list (`~/.config/mneme/focus`) | them | `/todo`; when work leaves something open |
 | `note` | what is being worked out | notes in the folder's notebook | them | `/note`; a session on its own (see note) |
 | `debrief` | where things stand, what now | nothing | transcripts, `TODO.md`, the focus list, the milestones, the stores' health, git, GitHub, live sessions | `/debrief [machine\|<repository>] [laptop] [period] [detail]` |
-| `triage` | what the user decides on what waits | answers on `TODO.md` lines, through `todo` | what waits on the user, by project, as debrief groups it | `/triage [item]` |
+| `triage` | what the user decides on what waits | answers on `TODO.md` lines, through `todo` | what waits on the user, by project, as debrief groups it | `/triage [project]` |
 | `retro` | what slowed the week down | `~/logbook/retro` (its reports) | transcripts, log | user only: `/retro [YYYY-Www] [--subagents]` |
 
 ### Interactions
@@ -393,7 +393,7 @@ skills/debrief/
   scripts/health.py   Health
   scripts/lib_path.py puts lib/ on the path: the TODO.md format (todo_format.py),
                       where stores, clones and notebooks are (places.py), the
-                      focus list (focus.py)
+                      focus list (focus.py), what a note declares (declarations.py)
 skills/triage/
   SKILL.md            /triage [project]: what waits, one project at a time (collect.py needs-you)
 ```

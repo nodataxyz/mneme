@@ -9,12 +9,11 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format
+import lib_path  # noqa: F401 - memo's lib/ on the path, for declarations, todo_format
+from declarations import find_declared, read_first_lines
 from todo_format import Goal, Item
 
-MILESTONE_LINE = re.compile(r"^milestone:\s*(\S+)\s*$", re.IGNORECASE)
-TITLE_LINE = re.compile(r"^#\s+(.+?)\s*$")
-LINES_READ = 10  # the title and the milestone line sit among a note's first lines
+TITLE_LINE = re.compile(r"^#\s+(.+)$")
 
 
 @dataclass(frozen=True)
@@ -25,29 +24,27 @@ class Milestone:
     name: str
     day: date
 
+    def holds_goal(self, owner: str, goal: Goal | None) -> bool:
+        """Whether an owner's goal is due that day."""
+        return owner == self.owner and goal is not None and goal.day == self.day
+
     def holds(self, owner: str, item: Item, goal: Goal | None) -> bool:
         """Whether an owner's item is one of its tasks: due that day, or its goal is."""
-        days = (item.due_day, goal.day if goal else None)
-        return owner == self.owner and self.day in days
+        is_due = owner == self.owner and item.due_day == self.day
+        return is_due or self.holds_goal(owner, goal)
 
 
 def read_milestone(owner: str, note: Path) -> Milestone | str | None:
-    """The milestone a reference note sets; why it cannot be read; None for none."""
-    try:
-        with note.open(encoding="utf-8") as file:
-            lines = [line.strip() for _, line in zip(range(LINES_READ), file)]
-    except (OSError, UnicodeDecodeError):
-        return None  # a note of any kind: not known to set one
-    days = [match[1] for line in lines if (match := MILESTONE_LINE.match(line))]
-    if not days:
+    """The milestone a reference note sets; why its day cannot be read; None for none."""
+    lines = read_first_lines(note)
+    day = find_declared(lines, "milestone")
+    if not day:
         return None
     titles = [match[1] for line in lines if (match := TITLE_LINE.match(line))]
     try:
-        return Milestone(owner, (titles or [note.stem])[0], date.fromisoformat(days[0]))
+        return Milestone(owner, (titles or [note.stem])[0], date.fromisoformat(day))
     except ValueError:
-        return (
-            f"{owner}'s note {note.name}: not a date (YYYY-MM-DD): milestone: {days[0]}"
-        )
+        return f"{owner}'s note {note.name}: not a date (YYYY-MM-DD): milestone: {day}"
 
 
 def read_milestones(stores: dict[str, list[Path]]) -> tuple[list[Milestone], list[str]]:

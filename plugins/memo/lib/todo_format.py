@@ -75,6 +75,10 @@ class Goal:
         """The day it is due, when its date names one."""
         return None if self.is_month else self.due
 
+    def is_past_due(self, today: date) -> bool:
+        """Whether its due date is before today."""
+        return self.due is not None and self.due < today
+
 
 @dataclass(frozen=True)
 class Item:
@@ -102,9 +106,18 @@ class Item:
         return self.last_line[match.end() - 1 :].strip() if match else ""
 
     @property
+    def due(self) -> date | None:
+        """Its due date (a month's: its 1st)."""
+        return parse_due(self.title)[1]
+
+    @property
     def due_day(self) -> date | None:
         """The day it is due, when its date names one."""
         return parse_due_day(self.title)[1]
+
+    def is_past_due(self, today: date) -> bool:
+        """Whether its due date is before today."""
+        return self.due is not None and self.due < today
 
     def is_action(self) -> bool:
         """An open action, answered or not: only the user can do it."""
@@ -125,7 +138,7 @@ class Item:
     def is_answered(self) -> bool:
         """An open question or action the user answered after its text: it waits on
         Claude."""
-        return self.is_asked() and bool(ANSWER.search(self.last_line))
+        return bool(self.answer)
 
     def is_asked(self) -> bool:
         """An open question or action: on the user until answered."""
@@ -133,7 +146,7 @@ class Item:
 
     def is_on_user(self) -> bool:
         """An open question or action, unanswered: it waits on the user."""
-        return self.is_asked() and not ANSWER.search(self.last_line)
+        return self.is_asked() and not self.answer
 
 
 @dataclass
@@ -263,12 +276,6 @@ def parse(text: str) -> TodoFile:
     return parsed
 
 
-def is_past_due(text: str, today: date) -> bool:
-    """Whether text's due date is before today."""
-    due = parse_due(text)[1]
-    return due is not None and due < today
-
-
 def check(path: str, today: date) -> int:
     """todo.sh check: prints each format error, then the ticked, answered and past-due
     items and goals, and the long titles; returns the exit code."""
@@ -292,16 +299,14 @@ def check(path: str, today: date) -> int:
     lists = {
         "Ticked, to act on and delete:": [i for i in parsed.items if i.is_ticked],
         "Answered, to act on and delete:": [i for i in parsed.items if i.is_answered()],
-        "Past due:": [
-            item for item in parsed.open_items() if is_past_due(item.title, today)
-        ],
+        "Past due:": [item for item in parsed.open_items() if item.is_past_due(today)],
     }
     for heading, items in lists.items():
         if items:
             print(
                 heading, *(f"  {item.line}: {item.title}" for item in items), sep="\n"
             )
-    past_due = [goal for goal in parsed.goals if goal.due and goal.due < today]
+    past_due = [goal for goal in parsed.goals if goal.is_past_due(today)]
     if past_due:
         print(
             "Goals past due:",
