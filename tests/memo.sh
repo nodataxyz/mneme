@@ -117,7 +117,9 @@ check "answers: not errors" exits 0 "$status"
 check "answers: listed, by their first line" contains \
   $'Answered, to act on and delete:\n  5: ? Keep it? Recommended: yes. → yes\n  6: ? A question over two lines,\n' "$output"
 check "answers: an arrow inside the text is none" lacks "8: !" "$output"
-check "answers: only on the item's last line" lacks "9: ?" "$output"
+check "answers: only on the item's last line" lacks "9: ?" "${output%%Answered on its first line*}"
+check "answers: one left on the first line said" contains \
+  $'Answered on its first line, to move to its last:\n  9: ? An answer on the first line only? → yes\n' "$output"
 check "answers: after a due date" contains "11: ! Rotate the key." "$output"
 check "answers: the due date before an answer still read" contains $'Past due:\n  11: ! Rotate the key.' "$output"
 check "answers: an arrow after a parenthesis inside the text is none" lacks "12: ?" "$output"
@@ -207,7 +209,7 @@ assert strip_answer("! Open Settings → Users.") == "! Open Settings → Users.
 assert parse("no marker").items == []
 marked = parse("\n".join([
     "<!-- managed by /todo -->", "# TODO", "- [ ] ! @laptop Rotate the key. due 2027-01-15",
-    "  Next: open it.", "  The backup needs it.", "- [ ] ? Keep it? Recommended: yes. → no, drop",
+    "  Next: open it.", "  The backup", "  needs it.", "  Not shown.", "- [ ] ? Keep it? Recommended: yes. → no, drop",
     "- [ ] Once #1 is merged, tag it.", "- [ ] After the tag, say so.", "- [ ] Oncey.", "- [x] ! Did it.",
     "- [ ] ! Ask.", "  Why. → done",
 ])).items

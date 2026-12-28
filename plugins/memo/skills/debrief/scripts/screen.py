@@ -22,7 +22,14 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 
 import lib_path  # noqa: F401 - memo's lib/ on the path, for todo_format
-from layout import LAPTOP_WIDTH, PHONE_WIDTH, format_day, wrap, wrap_named
+from layout import (
+    LAPTOP_WIDTH,
+    PHONE_WIDTH,
+    format_day,
+    format_month,
+    wrap,
+    wrap_named,
+)
 from milestones import Milestone
 from projects import Project, Projects
 from todo_format import Goal, Item
@@ -41,7 +48,7 @@ class Entry:
     project: Project
     item: Item
     goal: Goal | None
-    milestone: Milestone | None
+    milestones: tuple[Milestone, ...]  # those it is a task of, one as a rule
 
 
 @dataclass
@@ -64,7 +71,7 @@ def list_entries(projects: Projects, milestones: list[Milestone]) -> list[Entry]
         for item in project.todo.open_items():
             goal = goals.get(item.goal)
             held = (m for m in milestones if m.holds(project.owner, item, goal))
-            entries.append(Entry(project, item, goal, next(held, None)))
+            entries.append(Entry(project, item, goal, tuple(held)))
     return entries
 
 
@@ -134,18 +141,28 @@ class Screen:
         for label, task in tasks:  # only the laptop's are left
             step = self.render_step(label, task, "At the laptop, first: ")
             return ["NEXT", " Nothing from here holds up work.", *step]
+        if self.sources.notes:  # what waits may be in what was not read
+            text = (
+                "Nothing found that waits on you; not everything was read, see the end."
+            )
+            return ["NEXT", *wrap(text, self.width, " ", " ")]
         return ["NEXT", " Nothing waits on you."]
 
     def render_milestone(self, milestone: Milestone) -> list[str]:
         """Its name and day, dixie's next step, what waits on the user for it."""
         day = format_day(milestone.day, self.today)
         lines = wrap(f"MILESTONE · {milestone.name} · {day}", self.width)
-        entries = [e for e in self.entries if e.milestone == milestone]
+        entries = [e for e in self.entries if milestone in e.milestones]
         if not entries:
             return [*lines, " No open task is due that day."]
         ready = [entry.item for entry in entries if entry.item.is_ready()]
         ready.sort(key=lambda item: not item.next_step)
-        step = (ready[0].next_step or ready[0].name) if ready else "nothing ready"
+        if ready:
+            step = ready[0].next_step or ready[0].name
+        elif any(entry.item.is_answered() for entry in entries):
+            step = "act on your answer"
+        else:
+            step = "nothing ready"
         lines += wrap(f"Next for dixie: {step}", self.width, " ")
         waits = [entry for entry in entries if entry.item.is_on_user()]
         others = [entry for entry in waits if entry.item is not self.step]
@@ -166,11 +183,12 @@ class Screen:
         tasks = [entry for entry in entries if not entry.item.is_asked()]
         tasks.sort(key=lambda entry: not entry.item.next_step)
         if not tasks:
-            is_answered = any(entry.item.is_answered() for entry in entries)
-            return "dixie can go on" if is_answered else ""
+            tasks = [entry for entry in entries if entry.item.is_answered()]
+        if not tasks:
+            return ""
         first = tasks[0]
-        if first.milestone:
-            return f"in {first.milestone.name}"
+        if first.milestones:
+            return f"in {first.milestones[0].name}"
         if first.item.next_step:
             return f"next: {first.item.next_step}"
         if first.item.is_conditional():
@@ -181,8 +199,8 @@ class Screen:
         """An item on the user: "waits on you: <what>[; <why>]", or where it is said."""
         if entry.item is self.step:
             return f"waits on you: {ABOVE}"
-        if entry.milestone:
-            return f"in {entry.milestone.name}"
+        if entry.milestones:
+            return f"in {entry.milestones[0].name}"
         detail = entry.item.detail.rstrip(".,;:") if with_detail else ""
         why = f"; {detail}" if detail else ""
         return f"waits on you: {self.name_item(entry.item)}{why}"
@@ -203,7 +221,9 @@ class Screen:
             for milestone in self.sources.milestones
         )
         if goal.due and not is_held:
-            state += f", due {format_day(goal.due, self.today)}"
+            is_day = goal.day is not None
+            due = format_day(goal.due, self.today) if is_day else format_month(goal.due)
+            state += f" (due {due})"
         return state
 
     def describe_without_goals(self, entries: list[Entry]) -> str:
@@ -211,13 +231,14 @@ class Screen:
         not said elsewhere first; else what dixie does next."""
         waits = [entry for entry in entries if entry.item.is_on_user()]
         waits.sort(key=lambda entry: not entry.item.is_action())
-        unsaid = [e for e in waits if e.item is not self.step and not e.milestone]
+        unsaid = [e for e in waits if e.item is not self.step and not e.milestones]
         if waits:
             state = self.describe_wait((unsaid or waits)[0], with_detail=True)
         else:
             state = self.describe_task(entries) or "nothing open"
         more = " More: /triage." if len(unsaid) > 1 else ""
-        return f"No goals. {state[0].upper()}{state[1:].rstrip('.')}.{more}"
+        end = "" if state.endswith((".", "?", "!")) else "."
+        return f"No goals. {state[0].upper()}{state[1:]}{end}{more}"
 
     def render_project(self, project: Project) -> list[str]:
         """A focus project: a line per goal, or that it has none."""
@@ -254,7 +275,7 @@ class Screen:
         )
         lines = [
             "IN ALL",
-            f"  dixie can go on  {ready:>3} tasks   /delegate",
+            f"  dixie can go on  {ready:>3} {'task ' if ready == 1 else 'tasks'}   /delegate",
             f"  waiting on you   {waiting:>3}         /triage",
         ]
         if not self.is_at_laptop:

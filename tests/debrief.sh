@@ -179,8 +179,8 @@ assert render_needs_you(Waiting(), [])[1:] == ["Nothing waits on you."]
 
 output=$("$COLLECT" detail 2>&1) && code=0 || code=$?
 check "detail: exit 0" test "$code" -eq 0
-check "detail: Done, Running, Waiting on you, Health" \
-  test "$(sections)" = $'# Debrief\n# Done\n# Running\n# Waiting on you\n# Health'
+check "detail: Done, Running, Waiting on you, At risk, Health" \
+  test "$(sections)" = $'# Debrief\n# Done\n# Running\n# Waiting on you\n# At risk\n# Health'
 detail_sections=$(sections)
 week_sections=$(signed_out "$COLLECT" machine week 2>&1 | grep -E '^# ' | cut -d, -f1) || true
 check "a period on the machine gives the detail: only Done reads it" \
@@ -314,7 +314,7 @@ check "no user login: said in its group" \
   contains $'## Review requested from you\n- not set up: DEBRIEF_USER_LOGIN is not set'
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
 check "no owners: the section says so" \
-  contains $'# Waiting on you\n- not set up: DEBRIEF_OWNERS is not set\n# Health'
+  contains $'# Waiting on you\n- not set up: DEBRIEF_OWNERS is not set\n# At risk\n- nothing\n# Health'
 output=$(DEBRIEF_OWNERS='' LOGBOOK_BACKUP_DIR='' signed_out "$COLLECT" detail 2>&1) || true
 check "no backup setting: not set up" \
   contains "- not set up: backup (no LOGBOOK_BACKUP_DIR, logbook's stores and auto memory exist only on this host)."

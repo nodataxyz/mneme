@@ -7,7 +7,7 @@ Usage: collect.py [machine|<repository>] [period] [detail] [--session <id>]
   (none)        inside a clone, that clone's repository; elsewhere, machine
   machine       the machine's screen (screen.py): Next, the milestones, the focus
                 projects, In all, for the phone, or with laptop for the laptop; with
-                detail, Done, Running, Waiting on you, Health. Outside clones only
+                detail, Done, Running, Waiting on you, At risk, Health. Outside clones only
   <repository>  one clone, named `<name>`, `<owner>/<name>` or by a path
                 (~/src/<Host>/<owner>/<name> or ~/<Host>/<owner>/<name>);
                 inside a clone, only that clone. A name that reads as a
@@ -718,6 +718,7 @@ def collect_detail(
         ),
     ]
     if not root:  # dixie's own stores: the machine's report only
+        sections.append(("# At risk", render_risks))
         sections.append(("# Health", collect_health))
     # Independent and mostly waiting on gh and git: run at once, printed in order.
     lines = [f"# Debrief, {scope}, {describe_period(window)}"]
@@ -729,6 +730,14 @@ def collect_detail(
             except Exception as error:  # noqa: BLE001 - any failure stays in its section
                 lines += not_read(header, error)
     return lines
+
+
+def render_risks() -> list[str]:
+    """The detail's At risk: every one, and every clone left out; Health has its own."""
+    projects = read_projects()
+    risks = read_risks(projects, datetime.now().astimezone())
+    risks += projects.strays if len(projects.strays) > 1 else []  # else among them
+    return ["# At risk", *(f"- {risk}" for risk in risks or ["nothing"])]
 
 
 def collect_screen(is_at_laptop: bool) -> list[str]:
@@ -805,6 +814,8 @@ def collect(argv: list[str]) -> str:
     root = select_root(target)
     window = parse_period(period_words, date.today())
     names = read_github_names(root)  # None: every repository
+    if is_at_laptop and (root or is_detail):
+        raise UsageError(f"{LAPTOP} is for the machine's screen only")
     if root or is_detail:
         return "\n".join(collect_detail(root, names, window, session_id))
     return "\n".join(collect_screen(is_at_laptop))

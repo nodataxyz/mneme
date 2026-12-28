@@ -183,6 +183,7 @@ contains "screen: at the laptop, titled so" "Debrief · $today_said · at the la
 contains "screen: at the laptop, its items not marked" " · The read-only database user"$'\n'
 contains "screen: at the laptop, no count from here" $'  waiting on you     5         /triage\n    at the laptop    2'
 exits "screen: laptop and a bad period is usage" 64 "$COLLECT" machine laptop bad-period
+exits "screen: laptop with the detail is usage" 64 "$COLLECT" laptop detail
 
 run ready
 prints "ready: the focus projects, whole" "Ready for dixie · focus projects · 12 tasks
@@ -272,7 +273,7 @@ echo '[]' >"$HOME/sessions"
 printf '#!/bin/sh\necho "gh: signed out" >&2; exit 1\n' >"$HOME/bin/gh"
 echo 'not json' >"$HOME/sessions"
 run
-contains "not read: pull requests said" "! not read: gh: signed out"
+contains "not read: pull requests said" "! pull requests not read: gh: signed out"
 contains "not read: sessions said" "! sessions: not read: "
 contains "not read: the milestone still shown" "MILESTONE · Alpha"
 sed -i "s/^milestone: .*/milestone: soon/" "$store/alpha.md"
@@ -296,6 +297,56 @@ printf '# TODO\n\n- [ ] x\n' >"$store/app-two/TODO.md"
 printf '%s\n' acme/app-two >"$HOME/.config/mneme/focus"
 run
 contains "a TODO.md not managed: said, with what to run" $'app-two\n  TODO.md not managed by /todo: `/todo convert`'
+
+
+# One project, its lines as its tasks change.
+echo '[]' >"$HOME/sessions"
+printf '#!/bin/sh\necho "[]"\n' >"$HOME/bin/gh"
+rm -r "$store/app-one" "$store/other"
+milestone_of() { printf '# %s\nmilestone: %s\n' "$1" "$soon" >"$store/$1.md"; }
+milestone_of alpha
+milestone_of beta
+write_todo app-two <<TODO
+- [ ] ? Which plan? due $soon → the small one
+TODO
+run
+section_prints "next: nothing at all" NEXT $'NEXT\n Nothing waits on you.'
+section_prints "milestone: an answer to act on" "MILESTONE · alpha" \
+  "MILESTONE · alpha · $soon_said"$'\n Next for dixie: act on your answer\n Nothing waits on you.'
+contains "milestone: two on one day, both hold its tasks" \
+  "MILESTONE · beta · $soon_said"$'\n Next for dixie: act on your answer'
+contains "a project without goals: an answered task of a milestone" "  No goals. In alpha."
+rm "$store/alpha.md" "$store/beta.md"
+write_todo app-two <<'TODO'
+- [ ] Write it.
+
+## Export due 2099-01
+- [ ] ? Which port?
+TODO
+printf '%s\n' '#!/bin/sh' 'exit 1' >"$HOME/bin/claude"
+run
+contains "in all: one task" "dixie can go on    1 task    /delegate"
+contains "goal: a month's date said as a month" "(due Jan 2099)"
+write_todo app-two <<'TODO'
+- [ ] Wait for it.
+TODO
+run
+section_prints "next: nothing found, a source not read" NEXT \
+  $'NEXT\n Nothing found that waits on you; not everything\n was read, see the end.'
+write_todo app-two <<'TODO'
+- [ ] ? Which port?
+- [ ] ? Which host?
+TODO
+run
+contains "a project without goals: a question keeps its mark" $'\n  No goals. Waits on you: Which host?\n'
+# Clones left out: one line on the screen, each in the detail.
+for clone in src/GitHub/acme/a GitHub/acme/a src/GitHub/acme/b GitHub/acme/b; do
+  git init -q "$HOME/$clone"
+done
+run
+contains "at risk: several clones left out on one line" "at risk  2 clones left out: "
+run detail
+contains "detail: each clone left out" $'\n- acme/b: a clone left out, ~/GitHub/acme/b '
 
 if ((failures > 0)); then
   echo "$failures check(s) failed" >&2

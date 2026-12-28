@@ -91,7 +91,8 @@ class Item:
     last_line: str  # its last line in the file: the title's, or a detail line's
     is_ticked: bool = False
     next_step: str = ""  # its "Next: " detail line's step, if any
-    detail: str = ""  # its first other detail line, without the user's answer
+    # Its first other detail lines, to the end of a sentence, without the user's answer.
+    detail: str = ""
 
     @property
     def name(self) -> str:
@@ -134,6 +135,10 @@ class Item:
     def is_ready(self) -> bool:
         """An open task Claude can do now: not the user's, waiting on no condition."""
         return not (self.is_ticked or self.is_asked() or self.is_conditional())
+
+    def has_misplaced_answer(self) -> bool:
+        """An answer on its title, not read there: its detail lines follow."""
+        return self.is_on_user() and bool(ANSWER.search(self.title))
 
     def is_answered(self) -> bool:
         """An open question or action the user answered after its text: it waits on
@@ -267,8 +272,9 @@ def parse(text: str) -> TodoFile:
                         errors.append((number, "a second next step for this task"))
                     step = detail.removeprefix(NEXT_STEP_PREFIX).strip()
                     item = replace(item, next_step=step)
-                elif not item.detail:
-                    item = replace(item, detail=strip_answer(detail))
+                elif not item.detail.endswith((".", "?", "!")):  # a sentence wrapped
+                    sentence = f"{item.detail} {strip_answer(detail)}".strip()
+                    item = replace(item, detail=sentence)
                 parsed.items[-1] = item
         else:
             errors.append((number, UNEXPECTED_LINE))
@@ -299,6 +305,9 @@ def check(path: str, today: date) -> int:
     lists = {
         "Ticked, to act on and delete:": [i for i in parsed.items if i.is_ticked],
         "Answered, to act on and delete:": [i for i in parsed.items if i.is_answered()],
+        "Answered on its first line, to move to its last:": [
+            item for item in parsed.items if item.has_misplaced_answer()
+        ],
         "Past due:": [item for item in parsed.open_items() if item.is_past_due(today)],
     }
     for heading, items in lists.items():

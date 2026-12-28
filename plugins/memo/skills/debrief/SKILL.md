@@ -24,7 +24,7 @@ ${CLAUDE_SKILL_DIR}/scripts/collect.py ['machine' | '<repository>'] ['laptop'] [
 Read all of it: when the output is saved to a file, read that file in full. A first
 line `Debrief · …` is the machine's screen: go to "The screen". A first line
 `# Debrief, …` is the title of a report, then `# ` sections: Done, Running, Waiting on
-you and, on the machine, Health: go to "Detail". Its session lines are `you:` (the
+you and, on the machine, At risk and Health: go to "Detail". Its session lines are `you:` (the
 user's prompts), `relayed:` (another session's), `claude:` (the final reply of a turn)
 and `recap:`.
 Exit 64 or 1: relay the message and stop; when several clones match, ask the user
@@ -67,6 +67,9 @@ every run. Only if it says there is no focus list yet, offer below it to set one
 - [<owner>/<notebook>](<TODO.md path>): ? <question, shortened> (recommended: <answer>)
 - [<owner>/<notebook>](<TODO.md path>): ! <action, shortened>
 
+## At risk
+<as collected>
+
 ## Health
 <as collected>
 ```
@@ -98,7 +101,7 @@ to home (`~/…`); mark this session. Shorten each recap to its next step.
   `! @laptop`) and its recommendation.
 - Leave out empty groups. Nothing waiting at all: say so in one line.
 
-**Health** (the machine only): as collected.
+**At risk**, **Health** (the machine only): as collected.
 
 - `not set up` (a setting, store or tool absent from this host): one line per
   section naming them. `not read` (a failure) or `incomplete`: say so in one line

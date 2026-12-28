@@ -32,6 +32,11 @@ def wrap_named(name: str, text: str, width: int, name_width: int) -> list[str]:
     return wrap(text, width, label, " " * len(label))
 
 
+def format_month(day: date) -> str:
+    """ "Jan 2027"."""
+    return f"{day:%b %Y}"
+
+
 def format_day(day: date, today: date) -> str:
     """ "31 Jan", its year added when it is not within the year around today."""
     months = abs((day.year - today.year) * 12 + day.month - today.month)

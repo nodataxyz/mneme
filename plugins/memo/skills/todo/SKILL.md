@@ -72,7 +72,7 @@ order between them. Goals come below the tasks of no goal:
   YYYY-MM-DD`. Goals in any order, after the tasks of no goal.
 - Tasks in order, under their goal if any: the first is next. A task starts with a short
   **title**, an instruction or a question of about 80 characters at most, alone on its
-  line (with its mark, due date and answer): the screens print it as it is. Its detail
+  line with its mark and due date (an answer goes on the item's last line): the screens print it as it is. Its detail
   goes on the lines under it, the first saying why it matters; longer detail in a detail file under `todo/` next
   to `TODO.md`, linked from the task by its relative path (`todo/<slug>.md`).
 - A task interrupted at a session's wrap-up carries its **next step**, a detail
@@ -122,7 +122,8 @@ order between them. Goals come below the tasks of no goal:
   the line it is plain text. A day not known yet: `due YYYY-MM`, counted from the
   month's first day.
 - `check` lists, without failing: ticked and answered items, past-due tasks and goals,
-  titles over 80 characters.
+  titles over 80 characters, an answer left on a title with detail under it (not read
+  there: move it to the item's last line).
 - No `Done` section: a finished task is deleted; the store's git history records it
   (a local `notes/` keeps no history). A goal with no task left is finished: ask the
   user, then delete its heading.

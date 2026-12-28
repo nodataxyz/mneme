@@ -310,7 +310,8 @@ def fold_dependabot(items: list[Item]) -> list[Item]:
 
 def list_unread_notes(waiting: Waiting) -> list[str]:
     """The groups not set up, not read or incomplete, each said once."""
-    notes = [group.note for group in waiting.pull_requests + waiting.todo_files]
+    notes = [f"pull requests {g.note}" for g in waiting.pull_requests if g.note]
+    notes += [group.note for group in waiting.todo_files]
     notes += [waiting.note, waiting.pull_request_note]
     return list(dict.fromkeys(note for note in notes if note))
 

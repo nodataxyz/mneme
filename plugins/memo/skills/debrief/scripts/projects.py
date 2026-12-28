@@ -50,6 +50,8 @@ RUNS_READ = 20
 # A workflow run's conclusions that mean it failed (not success, skipped, neutral,
 # cancelled, or waiting for an approval).
 FAILED_CONCLUSIONS = ("failure", "timed_out", "startup_failure")
+# The screen's line for several clones left out, after their number.
+STRAYS_SAID = "clones left out: `/debrief detail` lists them."
 BOT_SUFFIX = "[bot]"  # a bot's author name, as GitHub's apps sign
 
 
@@ -355,7 +357,8 @@ def read_risks(projects: Projects, now: datetime) -> list[str]:
     watched = focus + [p for p in find_active(projects.every, now) if p not in focus]
     with ThreadPoolExecutor(max_workers=CI_READERS) as pool:  # waiting on gh
         list(pool.map(read_failed_run, watched))
-    risks = list(projects.strays)
+    strays = projects.strays  # several on one line: they never hide the others
+    risks = strays[:] if len(strays) <= 1 else [f"{len(strays)} {STRAYS_SAID}"]
     risks += [risk for project in watched for risk in assess_risks(project, now.date())]
     reasons: dict[str, list[str]] = {}
     for project in watched:  # one line per reason, not per project

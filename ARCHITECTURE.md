@@ -371,8 +371,8 @@ visible, each fact shows once, states are words. The script prints it whole and 
 skill copies it, no model rewording a line, so it is the same at every run and comes at
 once. It is wrapped for the phone (`layout.py`), or for the laptop when the user says so.
 
-`detail`, or one repository, gives Done, Running, Waiting on you (and Health on the
-machine): a compact dump the skill turns into the report, grouped by the script
+`detail`, or one repository, gives Done, Running, Waiting on you (and, on the machine, At
+risk in full and Health): a compact dump the skill turns into the report, grouped by the script
 (Dependabot's pull requests, Health's problems only, with `folio check`'s fixes).
 
 The script also prints two lists for other skills: `needs-you` for `/triage`, and `ready`
@@ -404,7 +404,7 @@ skills/triage/
 | Milestone | per milestone, nearest first: its name and day, dixie's next step (a task with a `Next:` step first), what waits on the user for it | the stores' root notes, `TODO.md` |
 | Focus projects | per goal, the first state that applies: `waits on you: <action>`; `next: <step>` (its first task has a `Next:` step, or waits on a condition); `dixie can go on`; `waits on you: <question>`; `every task is done`. `in <milestone>` instead, when that item is the milestone's. A goal's own due date follows. A project without goals: what waits on the user there, else its state | `TODO.md`, the focus list |
 | In all | dixie's ready tasks in the focus projects (`ready`'s count); everything waiting on the user (`needs-you`'s count), from here and `@laptop`; what is at risk, five lines at most, the rest counted | the above |
-| At risk | only what is wrong: a milestone past its day; of every owner of `DEBRIEF_OWNERS`, a repository's clone left out (two clones: the one left out, saying if it holds its own notebook, and the one that counts); of the projects in focus or worked on in 7 days (calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its notebook and no other project's; bots and the stash left out), past-due goals and items, a workflow's failed latest run on the default branch; Health's problems, no paths (the detail keeps them) | the projects, memo's places, git, transcripts, `gh run list`, Health's |
+| At risk | only what is wrong: a milestone past its day; of every owner of `DEBRIEF_OWNERS`, a repository's clone left out (two clones: the one left out, saying if it holds its own notebook, and the one that counts; several: their number, the detail listing them); of the projects in focus or worked on in 7 days (calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its notebook and no other project's; bots and the stash left out), past-due goals and items, a workflow's failed latest run on the default branch; Health's problems, no paths (the detail keeps them) | the projects, memo's places, git, transcripts, `gh run list`, Health's |
 | `ready` | what the user answered or ticked that no session acted on; then, by project in the focus list's order and by goal, each ready task (open, not `?` / `!`, not "Once …" / "After …"), numbered; per project, a line for what waits on the user and one for what waits on something else. The focus projects, one project, an owner's, or all | `TODO.md`, the focus list |
 | Running | live sessions | `claude agents --json`, the process tree, transcripts |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
