@@ -219,9 +219,10 @@ acme/website
   only when asked. Never publish or send it.
 - **Check / fix:** `todo.sh check [file]` prints each format error with its line number
   and lists ticked and answered items, to act on and delete. Fix by hand, keeping the
-  wording, and rerun until it passes. Then take the `!` off the actions it lists as
-  waiting on a condition not met yet, shorten the titles it lists (Shorten) and move the
-  misplaced items (Move).
+  wording, and rerun until it passes. Then take the whole mark, `!` or
+  `! @laptop`, off the actions it lists as waiting on a condition not met yet (the title
+  then starts with "Once …" or "After …"), shorten the titles it lists (Shorten) and move
+  the misplaced items (Move).
 
 Run `check` after every edit of a `TODO.md`. Never commit a store: folio's `folio-sync` service
 commits and syncs it.
