@@ -186,10 +186,12 @@ check "titles: a long one is no error" exits 0 "$status"
 check "titles: long ones listed by line, open and unanswered only" contains \
   $'moved under them: line(s) 4, 9\n' "$output"
 
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '- [ ] ! After the merge, look at it.' >"$work/TODO.md"
+printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '- [ ] ! After the merge, look at it.' \
+  '- [ ] ? After which release do we drop it?' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
 check "todo: a marked item waiting on a condition said, no error" contains \
-  $'to unmark:\n  4: ! After the merge, look at it.' "$output"
+  $'to unmark until it is met:\n  4: ! After the merge, look at it.' "$output"
+check "todo: a question starting so is one" lacks "5: ?" "$output"
 check "todo: and passes" exits 0 "$status"
 
 # The format as debrief reads it, from the same module (lib/todo_format.py).

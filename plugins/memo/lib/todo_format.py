@@ -294,8 +294,9 @@ def parse(text: str) -> TodoFile:
 
 
 def check(path: str, today: date) -> int:
-    """todo.sh check: prints each format error, then the ticked, answered and past-due
-    items and goals, and the long titles; returns the exit code."""
+    """todo.sh check: prints each format error, then the items and goals to act on
+    (ticked, answered, waiting on a condition though marked, past due) and the long
+    titles; returns the exit code."""
     try:
         text = Path(path).read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -319,10 +320,12 @@ def check(path: str, today: date) -> int:
         "Answered on its first line, to move to its last:": [
             item for item in parsed.items if item.has_misplaced_answer()
         ],
-        "Waiting on a condition, so not the user's yet, to unmark:": [
+        "Actions waiting on a condition, to unmark until it is met:": [
             item
             for item in parsed.items
-            if item.is_on_user() and item.name.startswith(CONDITION_PREFIXES)
+            if item.is_action()
+            and item.is_on_user()
+            and item.name.startswith(CONDITION_PREFIXES)
         ],
         "Past due:": [item for item in parsed.open_items() if item.is_past_due(today)],
     }

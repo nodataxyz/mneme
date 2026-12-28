@@ -13,7 +13,7 @@ In all only. Titles are printed as they are (todo's SKILL.md, Format).
 - A milestone (milestones.py): its day, dixie's next step (a task with a `Next:` step
   before the others), what waits on the user for it.
 - A focus project: a line per goal, and one for its tasks under none, each with the
-  first state that applies (describe_state); without goals, what waits on the user there, else its first task's state.
+  state of the item that speaks for them (Screen.pick); without goals, what waits on the user there, else its first task's state.
 - In all: dixie's ready tasks in the focus projects (/delegate's), everything waiting on
   the user (/triage's), what is at risk.
 """
@@ -51,6 +51,12 @@ class Entry:
     goal: Goal | None
     milestones: tuple[Milestone, ...]  # those it is a task of, one as a rule
 
+    def describe_step(self) -> str:
+        """What dixie does for it: its next step, the user's answer, or the task."""
+        if self.item.is_answered():
+            return "act on your answer"
+        return self.item.next_step or self.item.name
+
 
 @dataclass
 class Sources:
@@ -74,20 +80,6 @@ def list_entries(projects: Projects, milestones: list[Milestone]) -> list[Entry]
             held = (m for m in milestones if m.holds(project.owner, item, goal))
             entries.append(Entry(project, item, goal, tuple(held)))
     return entries
-
-
-def find_task(entries: list[Entry]) -> Entry | None:
-    """What dixie does next among entries: a task with a next step before the others,
-    in the file's order, one waiting on a condition included; else an answer to act on."""
-    tasks = [entry for entry in entries if not entry.item.is_asked()]
-    tasks.sort(key=lambda entry: not entry.item.next_step)
-    answered = [entry for entry in entries if entry.item.is_answered()]
-    return next(iter(tasks + answered), None)
-
-
-def describe_step(item: Item) -> str:
-    """What dixie does for an item: its next step, the user's answer, or the task."""
-    return item.next_step or ("act on your answer" if item.is_asked() else item.name)
 
 
 class Screen:
@@ -171,9 +163,9 @@ class Screen:
         entries = [e for e in self.entries if milestone in e.milestones]
         if not entries:
             return [*lines, " No open task is due that day."]
-        ready = [entry for entry in entries if entry.item.is_ready()]
-        first = find_task(ready) or find_task(entries)
-        step = describe_step(first.item) if first else "nothing"
+        work = [entry for entry in entries if not entry.item.is_on_user()]
+        now = [entry for entry in work if not entry.item.is_conditional()]
+        step = self.pick(now or work).describe_step() if work else "nothing"
         lines += wrap(f"Next for dixie: {step}", self.width, " ")
         waits = [entry for entry in entries if entry.item.is_on_user()]
         others = [entry for entry in waits if entry.item is not self.step]
@@ -188,43 +180,46 @@ class Screen:
                 lines += wrap(entry.item.detail, self.width, "     ", "     ")
         return lines
 
-    def describe_task(self, entries: list[Entry]) -> str:
-        """What dixie does next among entries, "" for nothing: said only when "dixie can
-        go on" would not do."""
-        first = find_task(entries)
-        if not first:
-            return ""
-        if first.milestones:
-            return f"in {first.milestones[0].name}"
-        item = first.item
-        if item.next_step or item.is_conditional() or item.is_asked():
-            return f"next: {describe_step(item)}"
-        return "dixie can go on"
+    def is_said(self, entry: Entry) -> bool:
+        """Whether an item is shown elsewhere: in Next, or under its milestone."""
+        return entry.item is self.step or bool(entry.milestones)
 
-    def describe_wait(self, entry: Entry, with_detail: bool = False) -> str:
-        """An item on the user: "waits on you: <what>[; <why>]", or where it is said."""
-        if entry.item is self.step:
+    def pick(self, entries: list[Entry]) -> Entry:
+        """The one of several items that speaks for them, the only place that decides
+        it: the user's action, else dixie's work, else the user's question; of the
+        user's, one not said elsewhere first; of dixie's, a task with a next step, then
+        an answer to act on, then the others, one waiting on a condition included. Ties:
+        the file's order."""
+
+        def rank(entry: Entry) -> tuple[int, int]:
+            item = entry.item
+            if item.is_on_user():
+                return (0 if item.is_action() else 2, int(self.is_said(entry)))
+            return (1, 0 if item.next_step else 1 if item.is_asked() else 2)
+
+        return min(entries, key=rank)
+
+    def describe(self, entry: Entry, with_detail: bool = False) -> str:
+        """An item as a state: "waits on you: <what>[; <why>]" ("the step above" for the
+        one in Next); "in <milestone>"; "next: <step>" for a next step or a condition;
+        else "dixie can go on"."""
+        item = entry.item
+        if item is self.step:
             return f"waits on you: {ABOVE}"
         if entry.milestones:
             return f"in {entry.milestones[0].name}"
-        detail = entry.item.detail.rstrip(".,;:") if with_detail else ""
-        why = f"; {detail}" if detail else ""
-        return f"waits on you: {self.name_item(entry.item)}{why}"
-
-    def describe_state(self, entries: list[Entry]) -> str:
-        """The state of a goal's tasks, or of those under none: on the user for its
-        first action; else what dixie does next; else on the user for a question."""
-        waits = [entry for entry in entries if entry.item.is_on_user()]
-        actions = [entry for entry in waits if entry.item.is_action()]
-        if actions:
-            return self.describe_wait(actions[0])
-        if state := self.describe_task(entries):
-            return state
-        return self.describe_wait(waits[0]) if waits else "every task is done"
+        if item.is_on_user():
+            detail = item.detail.rstrip(".,;:") if with_detail else ""
+            return (
+                f"waits on you: {self.name_item(item)}{f'; {detail}' if detail else ''}"
+            )
+        if item.next_step or item.is_conditional():
+            return f"next: {entry.describe_step()}"
+        return "dixie can go on"
 
     def describe_goal(self, project: Project, goal: Goal, entries: list[Entry]) -> str:
         """A goal's state, then its due date, but a milestone's."""
-        state = self.describe_state(entries)
+        state = self.describe(self.pick(entries)) if entries else "every task is done"
         is_held = any(
             milestone.holds_goal(project.owner, goal)
             for milestone in self.sources.milestones
@@ -239,12 +234,11 @@ class Screen:
         """A project without goals: what waits on the user there, actions first, what is
         not said elsewhere first; else what dixie does next."""
         waits = [entry for entry in entries if entry.item.is_on_user()]
-        waits.sort(key=lambda entry: not entry.item.is_action())
-        unsaid = [e for e in waits if e.item is not self.step and not e.milestones]
-        if waits:
-            state = self.describe_wait((unsaid or waits)[0], with_detail=True)
-        else:
-            state = self.describe_task(entries) or "nothing open"
+        unsaid = [entry for entry in waits if not self.is_said(entry)]
+        state = "nothing open"
+        if entries:
+            picked = self.pick(unsaid or waits or entries)
+            state = self.describe(picked, with_detail=True)
         more = " More: /triage." if len(unsaid) > 1 else ""
         end = "" if state.endswith((".", "?", "!")) else "."
         return f"No goals. {state[0].upper()}{state[1:]}{end}{more}"
@@ -269,7 +263,7 @@ class Screen:
             lines += wrap_named(goal.name, state, self.width, NAME_WIDTH)
         without = [entry for entry in entries if entry.goal is None]
         if without:
-            state = self.describe_state(without)
+            state = self.describe(self.pick(without))
             lines += wrap_named("No goal", state, self.width, NAME_WIDTH)
         return lines
 

@@ -315,7 +315,39 @@ section_prints "milestone: an answer to act on" "MILESTONE · alpha" \
 contains "milestone: two on one day, both hold its tasks" \
   "MILESTONE · beta · $soon_said"$'\n Next for dixie: act on your answer'
 contains "a project without goals: an answered task of a milestone" "  No goals. In alpha."
+write_todo app-two <<TODO
+- [ ] Once the server is up, deploy. due $soon
+- [ ] ? Which plan? due $soon → the small one
+TODO
+run
+contains "milestone: an answer to act on before a task waiting on a condition" $'\n Next for dixie: act on your answer\n'
 rm "$store/alpha.md" "$store/beta.md"
+write_todo app-two <<'TODO'
+- [ ] ! Send the contract.
+- [ ] ! Sign it.
+
+## Portal
+- [ ] ! Create the client.
+- [ ] The pages.
+- [ ] ! Name the domain.
+
+## Export
+- [ ] After release #12: its own app.
+- [ ] ? Which port? → 8080
+TODO
+run
+contains "goal: its action in Next, its second one named" $'\n  Portal            waits on you: Name the\n                    domain\n'
+contains "goal: an answer to act on before a task waiting on a condition" $'\n  Export            dixie can go on\n'
+contains "no goal: its first action" $'\n  No goal           waits on you: Send the\n                    contract\n'
+write_todo app-two <<'TODO'
+- [ ] ! Send the contract.
+- [ ] ! Sign it.
+
+## Portal
+- [ ] The pages.
+TODO
+run
+contains "no goal: its action in Next, its second one named" $'\n  No goal           waits on you: Sign it\n'
 write_todo app-two <<'TODO'
 - [ ] Write it. due 2099-02
 - [ ] ! Send it.
