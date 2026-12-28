@@ -116,6 +116,17 @@ class Item:
         """The day it is due, when its date names one."""
         return parse_due_day(self.title)[1]
 
+    @property
+    def due_said(self) -> str:
+        """Its due date as its line writes it, a day or a month; "" for none."""
+        return (
+            str(self.due_day)
+            if self.due_day
+            else f"{self.due:%Y-%m}"
+            if self.due
+            else ""
+        )
+
     def is_past_due(self, today: date) -> bool:
         """Whether its due date is before today."""
         return self.due is not None and self.due < today
@@ -307,6 +318,11 @@ def check(path: str, today: date) -> int:
         "Answered, to act on and delete:": [i for i in parsed.items if i.is_answered()],
         "Answered on its first line, to move to its last:": [
             item for item in parsed.items if item.has_misplaced_answer()
+        ],
+        "Waiting on a condition, so not the user's yet, to unmark:": [
+            item
+            for item in parsed.items
+            if item.is_on_user() and item.name.startswith(CONDITION_PREFIXES)
         ],
         "Past due:": [item for item in parsed.open_items() if item.is_past_due(today)],
     }

@@ -63,7 +63,7 @@ def render_project(project: Project, first: int) -> list[str]:
         if item.goal != goal:  # those of no goal come first in the file
             goal = item.goal
             lines += wrap(goal, PHONE_WIDTH, "  ", "  ")
-        due = f" (due {item.due_day})" if item.due_day else ""
+        due = f" (due {item.due_said})" if item.due else ""
         lines += wrap(f"{item.name}{due}", PHONE_WIDTH, f" {number:>3}. ", "      ")
     on_user = [item.name for item in opened if item.is_on_user()]
     if on_user:

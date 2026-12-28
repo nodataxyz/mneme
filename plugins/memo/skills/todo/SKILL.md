@@ -122,7 +122,7 @@ order between them. Goals come below the tasks of no goal:
   the line it is plain text. A day not known yet: `due YYYY-MM`, counted from the
   month's first day.
 - `check` lists, without failing: ticked and answered items, past-due tasks and goals,
-  titles over 80 characters, an answer left on a title with detail under it (not read
+  titles over 80 characters, a `?` or `!` starting "Once …" or "After …" (**Now**), an answer left on a title with detail under it (not read
   there: move it to the item's last line).
 - No `Done` section: a finished task is deleted; the store's git history records it
   (a local `notes/` keeps no history). A goal with no task left is finished: ask the

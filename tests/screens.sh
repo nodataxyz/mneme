@@ -160,7 +160,7 @@ app-one
   Import            in Alpha
   Export            next: name the files.
   Old goal          every task is done
-  Some tasks are under no goal.
+  No goal           dixie can go on
 
 app-two
   No goals. Waits on you: The inbox account
@@ -281,8 +281,7 @@ run
 contains "milestone: a date not one, said" "! acme's note alpha.md: not a date"
 sed -i "s/^milestone: .*/milestone: 2020-01-31/" "$store/alpha.md"
 run
-contains "milestone: its day past, at risk, its year said" "at risk  Alpha: its day, 31 Jan 2020, is past."
-contains "milestone: no task due that day" $'MILESTONE · Alpha · 31 Jan 2020\n No open task is due that day.'
+contains "milestone: its day past, no task due then" $'MILESTONE · Alpha · 31 Jan 2020, past\n No open task is due that day.'
 sed -i "/^milestone: /d" "$store/alpha.md"
 run
 [[ $output == *MILESTONE* ]] && { echo "FAIL milestone: none set, none shown"; failures=$((failures + 1)); }
@@ -318,15 +317,19 @@ contains "milestone: two on one day, both hold its tasks" \
 contains "a project without goals: an answered task of a milestone" "  No goals. In alpha."
 rm "$store/alpha.md" "$store/beta.md"
 write_todo app-two <<'TODO'
-- [ ] Write it.
+- [ ] Write it. due 2099-02
+- [ ] ! Send it.
 
 ## Export due 2099-01
 - [ ] ? Which port?
 TODO
 printf '%s\n' '#!/bin/sh' 'exit 1' >"$HOME/bin/claude"
 run
+contains "no goal: what waits on the user there" $'\n  No goal           waits on you: the step above'
 contains "in all: one task" "dixie can go on    1 task    /delegate"
 contains "goal: a month's date said as a month" "(due Jan 2099)"
+run ready
+contains "ready: a month's date said" "1. Write it (due 2099-02)"
 write_todo app-two <<'TODO'
 - [ ] Wait for it.
 TODO

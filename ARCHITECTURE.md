@@ -254,8 +254,7 @@ A project's work per notebook in `<notebook>/TODO.md`: a list of tasks, and, onl
 when the user asks, **goals** below them: a
 functionality for the project's user, made of tasks, several open at once in no
 order. Goals are never required; `?` and `!` mark what the user can answer or do now,
-`! @laptop` an action the phone cannot do (a convention of the text: the format's code
-does not know it). The syntax: `todo`'s `SKILL.md`. Done tasks are deleted; the store's history records
+`! @laptop` an action the phone cannot do. The syntax: `todo`'s `SKILL.md`. Done tasks are deleted; the store's history records
 them.
 
 - **The `TODO.md` format is an interface**, owned by `todo`: `lib/todo_format.py`
@@ -401,10 +400,10 @@ skills/triage/
 | Section | What | Sources |
 |---|---|---|
 | Next | one step: a session stopped at a prompt; else the first action or pull request waiting on the user that they can do from where they are (`@laptop` ones only at the laptop), in the focus list's order, then the other projects'; else the first question; else that nothing from here holds up work, and the first action for the laptop. Said nowhere else on the screen ("the step above") | `claude agents --json`, Waiting on you's |
-| Milestone | per milestone, nearest first: its name and day, dixie's next step (a task with a `Next:` step first), what waits on the user for it | the stores' root notes, `TODO.md` |
-| Focus projects | per goal, the first state that applies: `waits on you: <action>`; `next: <step>` (its first task has a `Next:` step, or waits on a condition); `dixie can go on`; `waits on you: <question>`; `every task is done`. `in <milestone>` instead, when that item is the milestone's. A goal's own due date follows. A project without goals: what waits on the user there, else its state | `TODO.md`, the focus list |
+| Milestone | per milestone, nearest first: its name and day, dixie's next step, what waits on the user for it | the stores' root notes, `TODO.md` |
+| Focus projects | per goal, and for the tasks under none, one state in words: on the user for an action, else what dixie does next, else on the user for a question (the exact order: `screen.py`); `in <milestone>` when that item is the milestone's. A goal's own due date follows. A project without goals: what waits on the user there, else its state | `TODO.md`, the focus list |
 | In all | dixie's ready tasks in the focus projects (`ready`'s count); everything waiting on the user (`needs-you`'s count), from here and `@laptop`; what is at risk, five lines at most, the rest counted | the above |
-| At risk | only what is wrong: a milestone past its day; of every owner of `DEBRIEF_OWNERS`, a repository's clone left out (two clones: the one left out, saying if it holds its own notebook, and the one that counts; several: their number, the detail listing them); of the projects in focus or worked on in 7 days (calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its notebook and no other project's; bots and the stash left out), past-due goals and items, a workflow's failed latest run on the default branch; Health's problems, no paths (the detail keeps them) | the projects, memo's places, git, transcripts, `gh run list`, Health's |
+| At risk | only what is wrong: of every owner of `DEBRIEF_OWNERS`, a repository's clone left out (two clones: the one left out, saying if it holds its own notebook, and the one that counts; several: their number, the detail listing them); of the projects in focus or worked on in 7 days (calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its notebook and no other project's; bots and the stash left out), past-due goals and items, a workflow's failed latest run on the default branch; Health's problems, no paths (the detail keeps them) | the projects, memo's places, git, transcripts, `gh run list`, Health's |
 | `ready` | what the user answered or ticked that no session acted on; then, by project in the focus list's order and by goal, each ready task (open, not `?` / `!`, not "Once …" / "After …"), numbered; per project, a line for what waits on the user and one for what waits on something else. The focus projects, one project, an owner's, or all | `TODO.md`, the focus list |
 | Running | live sessions | `claude agents --json`, the process tree, transcripts |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |
