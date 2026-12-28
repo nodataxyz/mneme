@@ -37,6 +37,7 @@ from waiting import Waiting, order_waits
 
 NAME_WIDTH = 16  # a goal's name in its column; a longer one stands on its own line
 RISKS_SHOWN = 5  # the rest are counted
+STRAYS_SAID = "clones left out: `/debrief detail` lists them."  # after their number
 ABOVE = "the step above"  # what Next already says
 AT_LAPTOP = " (laptop)"
 
@@ -286,7 +287,10 @@ class Screen:
             for m in self.sources.milestones
             if m.day < self.today
         ]
-        risks = past + self.sources.risks
+        strays = self.sources.projects.strays
+        if len(strays) > 1:  # on one line: they never hide the other risks
+            strays = [f"{len(strays)} {STRAYS_SAID}"]
+        risks = past + strays + self.sources.risks
         more = len(risks) - RISKS_SHOWN
         shown = risks[:RISKS_SHOWN] + ([f"and {more} more"] if more > 0 else [])
         column = " " * 11

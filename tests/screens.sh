@@ -347,6 +347,7 @@ run
 contains "at risk: several clones left out on one line" "at risk  2 clones left out: "
 run detail
 contains "detail: each clone left out" $'\n- acme/b: a clone left out, ~/GitHub/acme/b '
+[[ $output == *"clones left out:"* ]] && { echo "FAIL detail: points to itself"; failures=$((failures + 1)); }
 
 if ((failures > 0)); then
   echo "$failures check(s) failed" >&2

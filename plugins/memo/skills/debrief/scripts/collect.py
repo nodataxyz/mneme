@@ -735,8 +735,7 @@ def collect_detail(
 def render_risks() -> list[str]:
     """The detail's At risk: every one, and every clone left out; Health has its own."""
     projects = read_projects()
-    risks = read_risks(projects, datetime.now().astimezone())
-    risks += projects.strays if len(projects.strays) > 1 else []  # else among them
+    risks = projects.strays + read_risks(projects, datetime.now().astimezone())
     return ["# At risk", *(f"- {risk}" for risk in risks or ["nothing"])]
 
 
