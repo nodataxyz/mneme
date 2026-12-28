@@ -12,7 +12,8 @@ Request: $ARGUMENTS
 ## Target file
 
 - First argument ending in `.md` (leading `@` optional): that file. Edit a file outside
-  the current notebook only when the user names it this way.
+  the current notebook only when the user names it this way, or to move a misplaced
+  item (Operations, Move).
 - Otherwise: `TODO.md` in the current folder's notebook, printed by `folio --dir`
   (for a repository, the notebook named after it in its owner's store; a `notes/`
   folder inside any other folder). This is the script's default when no file is
@@ -69,8 +70,10 @@ order between them. Goals come below the tasks of no goal:
 - One heading per goal: `## <goal>`, naming what the user gets, then optionally
   ` · [[<note>]]` (its note: the user story, decisions, design) and ` due
   YYYY-MM-DD`. Goals in any order, after the tasks of no goal.
-- Tasks in order, under their goal if any: the first is next. One line each, as an
-  instruction or a question. Longer detail goes in a detail file under `todo/` next
+- Tasks in order, under their goal if any: the first is next. A task starts with a short
+  **title**, an instruction or a question of about 80 characters at most, alone on its
+  line with its mark and due date (an answer goes on the item's last line): the screens print it as it is. Its detail
+  goes on the lines under it, the first saying why it matters; longer detail in a detail file under `todo/` next
   to `TODO.md`, linked from the task by its relative path (`todo/<slug>.md`).
 - A task interrupted at a session's wrap-up carries its **next step**, a detail
   line `Next: <step>` (one per task), and links its **resume note**, its detail
@@ -92,14 +95,15 @@ order between them. Goals come below the tasks of no goal:
   - The files or notes to read before starting.
   ```
 
-  `/debrief now` shows, per goal, the first task with a next step.
+  `/debrief` shows it as its goal's next step.
 - When adding a task, the user may name an existing note it relates to: link it from
   the task. Adding a task never creates a note.
 - What waits on the user starts with `?` (a question, with the recommended answer
   when there is one) or `!` (an action only they can do: sudo, admin rights, their
   machine), with the other tasks (under its goal, if it has one).
   - **Now:** `?` and `!` mark only what the user can answer or do now. An item waiting
-    on a condition is a plain task starting "Once …" (`- [ ] Once #12 is merged, ask
+    on a condition is a plain task starting "Once …" or "After …", so that no screen
+    says Claude can do it (`- [ ] Once #12 is merged, ask
     which region to use.`); the session that meets the condition adds the mark.
   - **`@laptop`:** an action that cannot be done from the phone carries `@laptop` right
     after its `!` (`- [ ] ! @laptop Rotate the password.`), set by the session that
@@ -117,7 +121,9 @@ order between them. Goals come below the tasks of no goal:
   (before the user's answer, if any), before an optional final period; elsewhere on
   the line it is plain text. A day not known yet: `due YYYY-MM`, counted from the
   month's first day.
-- `check` lists, without failing: ticked and answered items, past-due tasks and goals.
+- `check` lists, without failing: ticked and answered items, past-due tasks and goals,
+  titles over 80 characters, an action starting "Once …" or "After …" (**Now**), an answer left on a title with detail under it (not read
+  there: move it to the item's last line).
 - No `Done` section: a finished task is deleted; the store's git history records it
   (a local `notes/` keeps no history). A goal with no task left is finished: ask the
   user, then delete its heading.
@@ -131,8 +137,8 @@ of the same name wins). A project's tasks, goals and deadlines are in its
 notebook's `TODO.md`.
 
 The **focus list** is the machine's, across owners: the projects the user focuses on,
-in their order, in `~/.config/mneme/focus` (local, never synced). `/debrief now` shows
-them with their tasks and goals, then the projects active this week that are not in it.
+in their order, in `~/.config/mneme/focus` (local, never synced). `/debrief` shows
+them with their goals, and `/delegate`'s list their tasks.
 
 ```
 # My order
@@ -144,7 +150,7 @@ acme/website
   dates and no states: a paused or finished project is left out of it, which drops
   nothing.
 - `todo.sh focus check` fails on format errors (a line not `<owner>/<name>`, a
-  project twice). `/debrief now` names the lines naming no project: report those;
+  project twice). `/debrief` names the lines naming no project: report those;
   never create a notebook to clear them.
 
 ## Operations
@@ -194,7 +200,14 @@ acme/website
   earlier note; with none, create `todo/<slug>.md` and link it from the task's line.
   Starting on the task, delete its `Next:` line once taken.
 - **Reorder:** move tasks within or between goals when priorities change. Never
-  reword the user's items.
+  reword the user's items, but to shorten them.
+- **Shorten** long titles, in the session's own project only (what `check` lists; a whole
+  list once, when it was written before titles were short): write a title that says what
+  to do or decide, and keep the rest under the item, no fact dropped. In the same pass,
+  apply Format's **Now**, **`@laptop`** and **Why** to each item.
+- **Move** a misplaced item: during `check`, or when goals are created, an item about
+  another project of the same owner is written into that project's `TODO.md` (its detail
+  file moved with it), then deleted here, and said. Never between owners.
 - **Deadline:** as soon as the user states one, put it on its task's line (or on its
   goal's heading, when it is a goal's), in any session; say what you recorded.
 - **Focus** (only on the user's word): show the focus list, or write it as they say:
@@ -206,7 +219,10 @@ acme/website
   only when asked. Never publish or send it.
 - **Check / fix:** `todo.sh check [file]` prints each format error with its line number
   and lists ticked and answered items, to act on and delete. Fix by hand, keeping the
-  wording, and rerun until it passes.
+  wording, and rerun until it passes. Then take the whole mark, `!` or
+  `! @laptop`, off the actions it lists as waiting on a condition not met yet (the title
+  then starts with "Once …" or "After …"), shorten the titles it lists (Shorten) and move
+  the misplaced items (Move).
 
 Run `check` after every edit of a `TODO.md`. Never commit a store: folio's `folio-sync` service
 commits and syncs it.

@@ -38,6 +38,7 @@ from pathlib import Path
 # memo's lib: where stores, clones and notebooks are, as debrief finds them too, and
 # what both pointer hooks share.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from declarations import find_declared, read_first_lines
 from places import (
     CODE_ROOT,
     STORE_FOLDER,
@@ -56,8 +57,6 @@ from pointers import (
     shorten,
 )
 
-ALIASES = re.compile(r"^aliases:\s*(.+)$", re.IGNORECASE)
-ALIAS_LINES_READ = 10  # an aliases line sits among a note's first lines
 MAX_POINTERS = 3
 MIN_PREFIX = 3  # a shorter part before a hyphen ("my-site", "go-tools") is no name
 
@@ -79,16 +78,8 @@ class Target:
 
 def read_aliases(note: Path) -> list[str]:
     """The aliases an "aliases:" line among a note's first lines declares."""
-    try:
-        with note.open(encoding="utf-8") as file:
-            for _, line in zip(range(ALIAS_LINES_READ), file, strict=False):
-                if match := ALIASES.match(line.strip()):
-                    return [
-                        alias.strip() for alias in match[1].split(",") if alias.strip()
-                    ]
-    except (OSError, UnicodeDecodeError):
-        pass
-    return []
+    declared = find_declared(read_first_lines(note), "aliases")
+    return [alias.strip() for alias in declared.split(",") if alias.strip()]
 
 
 def index_owner(owner: str) -> tuple[dict[str, Target], dict[str, Target]]:

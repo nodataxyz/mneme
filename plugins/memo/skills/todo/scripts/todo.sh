@@ -56,7 +56,7 @@ finish_check() {
 }
 
 # Checks the focus list's format; prints each error with its line number. Whether a
-# line names a project is /debrief now's to say: it finds the projects.
+# line names a project is /debrief's to say: it finds the projects.
 check_focus() {
   checked_file="$1"
   if [[ ! -f $checked_file ]]; then

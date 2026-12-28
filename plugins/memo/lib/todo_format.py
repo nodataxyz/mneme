@@ -22,6 +22,15 @@ TODO_FILE = "TODO.md"  # a notebook's
 OPEN, TICKED = "- [ ] ", "- [x] "
 DETAIL_INDENT = "  "
 USER_PREFIXES = ("? ", "! ")  # a question, an action: on the user
+ACTION_PREFIX = "! "
+# What stands before a question's or action's own words: its mark, and "@laptop" on an
+# action the phone cannot do.
+MARK = re.compile(r"^[?!] (?:@laptop\s+)?")
+LAPTOP_MARK = re.compile(r"^! @laptop\b")
+# A task waiting on a condition starts with one of these (todo's SKILL.md, Format).
+CONDITION_PREFIXES = ("Once ", "After ")
+# A title's length, its mark, due date and answer left out: past it, check warns.
+TITLE_CHARS = 80
 # No heading gathers the tasks of no goal: they stand above the goals (an "Upkeep"
 # heading was that, before 2026-12-17).
 NO_GOAL_HEADING = "Upkeep"
@@ -66,6 +75,10 @@ class Goal:
         """The day it is due, when its date names one."""
         return None if self.is_month else self.due
 
+    def is_past_due(self, today: date) -> bool:
+        """Whether its due date is before today."""
+        return self.due is not None and self.due < today
+
 
 @dataclass(frozen=True)
 class Item:
@@ -78,11 +91,70 @@ class Item:
     last_line: str  # its last line in the file: the title's, or a detail line's
     is_ticked: bool = False
     next_step: str = ""  # its "Next: " detail line's step, if any
+    # Its first other detail lines, to the end of a sentence, without the user's answer.
+    detail: str = ""
+
+    @property
+    def name(self) -> str:
+        """Its title as the screens print it: without its mark, its due date, the
+        user's answer and a final period."""
+        return parse_due(strip_answer(MARK.sub("", self.title)))[0]
+
+    @property
+    def answer(self) -> str:
+        """The user's answer, "" for none."""
+        match = ANSWER.search(self.last_line) if self.is_asked() else None
+        return self.last_line[match.end() - 1 :].strip() if match else ""
+
+    @property
+    def due(self) -> date | None:
+        """Its due date (a month's: its 1st)."""
+        return parse_due(self.title)[1]
+
+    @property
+    def due_day(self) -> date | None:
+        """The day it is due, when its date names one."""
+        return parse_due_day(self.title)[1]
+
+    @property
+    def due_said(self) -> str:
+        """Its due date as its line writes it, a day or a month; "" for none."""
+        return (
+            str(self.due_day)
+            if self.due_day
+            else f"{self.due:%Y-%m}"
+            if self.due
+            else ""
+        )
+
+    def is_past_due(self, today: date) -> bool:
+        """Whether its due date is before today."""
+        return self.due is not None and self.due < today
+
+    def is_action(self) -> bool:
+        """An open action, answered or not: only the user can do it."""
+        return self.is_asked() and self.title.startswith(ACTION_PREFIX)
+
+    def is_at_laptop(self) -> bool:
+        """An action the phone cannot do."""
+        return bool(LAPTOP_MARK.search(self.title))
+
+    def is_conditional(self) -> bool:
+        """A task waiting on a condition ("Once …", "After …")."""
+        return self.title.startswith(CONDITION_PREFIXES)
+
+    def is_ready(self) -> bool:
+        """An open task Claude can do now: not the user's, waiting on no condition."""
+        return not (self.is_ticked or self.is_asked() or self.is_conditional())
+
+    def has_misplaced_answer(self) -> bool:
+        """An answer on its title, not read there: its detail lines follow."""
+        return self.is_on_user() and bool(ANSWER.search(self.title))
 
     def is_answered(self) -> bool:
         """An open question or action the user answered after its text: it waits on
         Claude."""
-        return self.is_asked() and bool(ANSWER.search(self.last_line))
+        return bool(self.answer)
 
     def is_asked(self) -> bool:
         """An open question or action: on the user until answered."""
@@ -90,7 +162,7 @@ class Item:
 
     def is_on_user(self) -> bool:
         """An open question or action, unanswered: it waits on the user."""
-        return self.is_asked() and not ANSWER.search(self.last_line)
+        return self.is_asked() and not self.answer
 
 
 @dataclass
@@ -104,14 +176,6 @@ class TodoFile:
     def open_items(self) -> list[Item]:
         """The items not ticked, in order."""
         return [item for item in self.items if not item.is_ticked]
-
-    def find_resumed_tasks(self) -> list[Item]:
-        """Per goal, and for the tasks of no goal, its first open task with a next step."""
-        firsts: dict[str, Item] = {}
-        for item in self.open_items():
-            if item.next_step:
-                firsts.setdefault(item.goal, item)
-        return list(firsts.values())
 
 
 def parse_due(text: str) -> tuple[str, date | None]:
@@ -219,6 +283,9 @@ def parse(text: str) -> TodoFile:
                         errors.append((number, "a second next step for this task"))
                     step = detail.removeprefix(NEXT_STEP_PREFIX).strip()
                     item = replace(item, next_step=step)
+                elif not item.detail.endswith((".", "?", "!")):  # a sentence wrapped
+                    sentence = f"{item.detail} {strip_answer(detail)}".strip()
+                    item = replace(item, detail=sentence)
                 parsed.items[-1] = item
         else:
             errors.append((number, UNEXPECTED_LINE))
@@ -226,15 +293,10 @@ def parse(text: str) -> TodoFile:
     return parsed
 
 
-def is_past_due(text: str, today: date) -> bool:
-    """Whether text's due date is before today."""
-    due = parse_due(text)[1]
-    return due is not None and due < today
-
-
 def check(path: str, today: date) -> int:
-    """todo.sh check: prints each format error, then the ticked, answered and past-due
-    items and goals; returns the exit code."""
+    """todo.sh check: prints each format error, then the items and goals to act on
+    (ticked, answered, waiting on a condition though marked, past due) and the long
+    titles; returns the exit code."""
     try:
         text = Path(path).read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -255,21 +317,39 @@ def check(path: str, today: date) -> int:
     lists = {
         "Ticked, to act on and delete:": [i for i in parsed.items if i.is_ticked],
         "Answered, to act on and delete:": [i for i in parsed.items if i.is_answered()],
-        "Past due:": [
-            item for item in parsed.open_items() if is_past_due(item.title, today)
+        "Answered on its first line, to move to its last:": [
+            item for item in parsed.items if item.has_misplaced_answer()
         ],
+        "Actions waiting on a condition, to unmark until it is met:": [
+            item
+            for item in parsed.items
+            if item.is_action()
+            and item.is_on_user()
+            and item.name.startswith(CONDITION_PREFIXES)
+        ],
+        "Past due:": [item for item in parsed.open_items() if item.is_past_due(today)],
     }
     for heading, items in lists.items():
         if items:
             print(
                 heading, *(f"  {item.line}: {item.title}" for item in items), sep="\n"
             )
-    past_due = [goal for goal in parsed.goals if goal.due and goal.due < today]
+    past_due = [goal for goal in parsed.goals if goal.is_past_due(today)]
     if past_due:
         print(
             "Goals past due:",
             *(f"  {goal.line}: {goal.heading}" for goal in past_due),
             sep="\n",
+        )
+    long_titles = [
+        str(item.line)
+        for item in parsed.open_items()
+        if len(item.name) > TITLE_CHARS and not item.is_answered()
+    ]
+    if long_titles:  # line numbers only: a file may hold dozens
+        print(
+            f"Titles over {TITLE_CHARS} characters, to shorten, their detail moved"
+            f" under them: line(s) {', '.join(long_titles)}"
         )
     if parsed.errors:
         print(f"{len(parsed.errors)} format error(s)")

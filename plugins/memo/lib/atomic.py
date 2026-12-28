@@ -1,5 +1,5 @@
-"""Write a file whole, so no reader ever sees it half-written: debrief's last look and
-the due-date calendar."""
+"""Write a file whole, so no reader ever sees it half-written: the due-date
+calendar."""
 
 import errno
 import os

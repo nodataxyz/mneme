@@ -7,8 +7,8 @@ without the other, and the backup is optional) or `not read` (a failure):
   - notebooks: `folio check` (notebooks gone astray, stores that do not sync);
   - folio-sync: the systemd user unit that syncs the notebook stores;
   - user services: other systemd user units that failed.
-Infrastructure health is not checked here. On the overview, its problems join At
-risk (health_problems).
+Infrastructure health is not checked here. On the machine's screen, its problems join what is
+at risk (health_problems).
 """
 
 import os
@@ -33,7 +33,7 @@ RUN_LOG = f"{LOGBOOK_STATE}/run.log"
 BACKUP_MAX_AGE_DAYS = 2
 FOLIO_SYNC_UNIT = "folio-sync.service"
 # A problem's pointer to where to look (", see <log>", ", in `<command>`"): the
-# detail's, not the overview's.
+# detail's, not the screen's.
 POINTER = re.compile(r",\s+(?:see|in)\s+.*$")
 # A folio check finding's kind ends at its detail (": …") or a time in it ("last
 # sync failed at <time>"), so the same kinds group.
@@ -41,7 +41,7 @@ KIND_END = re.compile(r":\s.*$|\s+(?:at\s+)?\d.*$")
 # The states of a check that could not run: absent from this host, or failed.
 NOT_SET_UP, NOT_READ = "not set up", "not read"
 SECONDS_PER_DAY = 24 * 60 * 60
-# Notebooks named per kind of `folio check` finding on the overview; the rest counted.
+# Notebooks named per kind of `folio check` finding on the screen; the rest counted.
 FOLIO_NAMES_SHOWN = 5
 
 
@@ -149,7 +149,7 @@ def is_problem(state: str) -> bool:
 
 
 def name_folio_path(path: str) -> str:
-    """A path folio check reports, named as the overview names notebooks:
+    """A path folio check reports, named as the screen names notebooks:
     <owner>/<notebook>, <owner>'s store, else the path from home."""
     folder = Path(path)
     if folder.parent.name == STORE_FOLDER:
@@ -217,27 +217,27 @@ def name_kinds(
 
 
 def health_problems(findings: list[tuple[str, str]]) -> list[str]:
-    """The overview's At risk lines for Health, "<what>: <sentence>": each problem
+    """The screen's risks from Health, "<what>: <sentence>": each problem
     without its pointer to where to look (the detail keeps it), `folio check`'s in
     one line, by kind; then one line naming the checks not set up, one those not
     read."""
     problems = group_problems(findings)
     lines = [
-        f"- {check}: {POINTER.sub('', state).rstrip('.')}."
+        f"{check}: {POINTER.sub('', state).rstrip('.')}."
         for check, state in problems.failing
     ]
     if problems.notebooks:
         kinds = name_kinds(problems.notebooks, name_some)
-        lines.append(f"- notebooks (`folio check`): {kinds}.")
+        lines.append(f"notebooks (`folio check`): {kinds}.")
     for word, missing in problems.missing.items():
         if missing:
             checks = ", ".join(dict.fromkeys(check for check, _ in missing))
-            lines.append(f"- {checks}: {word} (`/debrief detail`).")
+            lines.append(f"{checks}: {word} (`/debrief detail`).")
     return lines
 
 
 def detail_problems(findings: list[tuple[str, str]]) -> list[str]:
-    """The detail's Health lines: the overview's in full, else All healthy."""
+    """The detail's Health lines: the screen's in full, else All healthy."""
     problems = group_problems(findings)
     lines = [f"- {check}: {state.rstrip('.')}." for check, state in problems.failing]
     if problems.notebooks:
