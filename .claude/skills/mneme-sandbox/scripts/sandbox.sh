@@ -13,8 +13,8 @@
 # not copied: it stays real, inside its linked folder. Only the data is isolated: ~/src,
 # ~/.claude and the rest of ~/.config are the real ones, so the sandbox's transcripts
 # land in the real ~/.claude/projects, where the real logbook sweep logs them like any
-# other session. mneme's state (~/.cache/mneme: the name trigger's records, the
-# overview's last look) and its focus list (~/.config/mneme) are copies.
+# other session. mneme's state (~/.cache/mneme: the name trigger's records)
+# and its focus list (~/.config/mneme) are copies.
 # Claude loads plugins/ from the working tree with settings.json: the installed mneme
 # plugins off, logbook's backup unset (its sweep would push the sandbox's log).
 set -euo pipefail

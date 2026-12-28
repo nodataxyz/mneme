@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Checks debrief's report from collect.py, run in a temporary $HOME holding fixture
+# Checks debrief's reports from collect.py (the detail, a repository's) and what they
+# share with the machine's screens (tests/screens.sh), run in a temporary $HOME holding fixture
 # stores; GitHub is read for real through the caller's gh login (GH_CONFIG_DIR).
 # Usage: tests/debrief.sh     Prints each check; exit 1 on a failure.
 set -euo pipefail
@@ -91,13 +92,7 @@ check() {
 contains() { [[ $output == *"$1"* ]]; }
 # Outside Done, which holds the caller's real GitHub text.
 lacks() { [[ ${output#*$'\n# Running'} != *"$1"* ]]; }
-# Not in the overview or now, which hold no GitHub text when signed out.
-screen_lacks() { [[ $output != *"$1"* ]]; }
 signed_out() { GH_CONFIG_DIR=$HOME/no-gh GH_TOKEN='' GITHUB_TOKEN='' "$@"; }
-# A gh that answers every call with nothing: GitHub read in full, no search spent.
-mkdir -p "$HOME/quiet-gh"
-printf '#!/bin/sh\necho "[]"\n' >"$HOME/quiet-gh/gh" && chmod +x "$HOME/quiet-gh/gh"
-quiet_gh() { PATH=$HOME/quiet-gh:$PATH "$@"; }
 # The report's section headings, without what follows their comma or parenthesis.
 sections() { grep -E '^# ' <<<"$output" | cut -d, -f1 | sed 's/ (.*//'; }
 # No pull request group of the output says "not read".
@@ -110,107 +105,20 @@ exits() {
   check "$description ($expected)" test "$code" -eq "$expected"
 }
 
-output=$(signed_out "$COLLECT" 2>&1) && code=0 || code=$?
-check "overview: exit 0" test "$code" -eq 0
-check "overview: its sections, in order" \
-  test "$(sections)" = $'# Debrief\n# Running\n# Waits on you\n# Changed since you last looked\n# At risk'
-check "overview: dated title" contains "# Debrief, $(hostname), now ($(date +%F) "
-# Signed out: the pull requests are not read. Every question, then every action, with
-# its project (and goal: those of a goal first); the rest counted; answered and ticked
-# ones left out.
-check "waits on you: questions then actions, each by project (focus, then the others), a goal's first in one" contains \
-  $'# Waits on you\n1. ? A question in a repository\'s own notebook? · nodataxyz/docsrepo · ~/src/GitHub/nodataxyz/docsrepo/notes/TODO.md\n2. ? Which port? Recommended: 8080. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n3. ? A question of no goal. · nodataxyz/goals · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n4. ? A question for the user, folded onto one line. Recommended: yes. · nodataxyz/project · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n5. ! @laptop Grant the desk\'s token. · nodataxyz/goals › Ship the desk · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n… and 2 more: `/triage`\n'
-check "waits on you: groups not read, one line" contains $'\n- not read: '
-check "changed: the first look reads a day back" \
-  contains "# Changed since you last looked ($(date -d '1 day ago' +%F) "
-check "changed: pull requests not read, said first, so the cut never hides it" \
-  test "$(sed -n '/^# Changed since/{n;p}' <<<"$output" | cut -d: -f1-2)" = \
-  "- pull requests merged: not read"
-check "changed: pull requests not read, kept above the cut of many lines" python3 -I -c '
-import sys
-sys.path.insert(0, sys.argv[1])
-from datetime import datetime
-from changes import CHANGES_SHOWN, LastLook, collect_changes
-merged = [f"- o/r{n}: #{n} merged" for n in range(CHANGES_SHOWN + 1)]
-failure = "- pull requests merged: not read: gh failed"
-now = datetime.now().astimezone()
-lines, _ = collect_changes([], LastLook(now), now, merged, [failure], False)
-assert lines[0] == failure and len(lines) == CHANGES_SHOWN + 1, lines
-assert lines[-1].startswith(f"… and {len(merged) - CHANGES_SHOWN + 1} more: "), lines
-projects = "- projects: not read: x"  # said, not "Nothing changed."
-assert collect_changes([], LastLook(now), now, [], [projects])[0] == [projects]
-' "$(dirname "$COLLECT")"
-check "changed: the next look, per repository" python3 -I -c '
-import sys
-sys.path.insert(0, sys.argv[1])
-from datetime import datetime, timedelta
-from changes import Cursor, LastLook, next_look, parse_cursors
-now = datetime.now().astimezone()
-before, earlier = now - timedelta(days=1), now - timedelta(days=3)
-from pathlib import Path
-a, b, gone = (str(Path.home() / name) for name in ("a", "b", "gone"))  # gone: no folder
-Path(a).mkdir(exist_ok=True)
-Path(b).mkdir(exist_ok=True)
-look = LastLook(before, {a: Cursor("a1", earlier), b: Cursor("b1", earlier), gone: Cursor("g1", earlier)})
-# Read, moved on; not read, or not seen, where they were; the time once the pulls read.
-assert next_look(look, now, {a: "a2"}, {b}, True) == LastLook(
-    now, {a: Cursor("a2", now), b: Cursor("b1", earlier)}), "a folder gone: dropped"
-kept = LastLook(before, {a: Cursor("a1", earlier), b: Cursor("b1", earlier)})
-assert next_look(kept, now, {}, set(), False) == kept, "nothing seen, the pulls not read"
-# Not read, never recorded: no commit, since the look it was missed at, kept so.
-c = str(Path.home() / "c")
-Path(c).mkdir(exist_ok=True)
-pinned = next_look(look, now, {}, {c}, True)
-assert pinned.cursors[c] == Cursor("", before), pinned
-assert next_look(pinned, now + timedelta(days=1), {}, {c}, True).cursors[c] == Cursor("", before)
-# The former format: each commit since the look.
-former = {"time": before.isoformat(), "commits": {"a": "a1"}}
-assert parse_cursors(former) == {"a": Cursor("a1", before)}
-' "$(dirname "$COLLECT")"
-check "overview: a look with pull requests not read keeps its time" \
-  python3 -I -c '
-import json, sys
-from datetime import datetime, timedelta
-record = json.load(open(sys.argv[1]))
-age = datetime.now().astimezone() - datetime.fromisoformat(record["time"])
-assert age > timedelta(hours=23), record
-' "$HOME/.cache/mneme/last-looked"
-quiet_gh "$COLLECT" >/dev/null 2>&1 || true  # GitHub read in full
-check "overview: a look read in full moves on to now" python3 -I -c '
-import json, sys
-from datetime import datetime, timedelta
-record = json.load(open(sys.argv[1]))
-age = datetime.now().astimezone() - datetime.fromisoformat(record["time"])
-assert age < timedelta(minutes=5), record
-' "$HOME/.cache/mneme/last-looked"
-check "overview: the look written whole, no temporary file left beside it" \
-  test "$(compgen -G "$HOME/.cache/mneme/last-looked*")" = "$HOME/.cache/mneme/last-looked"
-output=$(signed_out "$COLLECT" 2>&1) || true
-check "changed: since the last look" contains "# Changed since you last looked ($(date +%F) "
-output=$(signed_out "$COLLECT" needs-you 2>&1) && code=0 || code=$?
-check "needs-you: exit 0, every item, counted" test "$code" -eq 0 -a \
-  "$(sections)" = "# Needs you" -a "$(grep -c '^[0-9]*\. ' <<<"$output")" -eq 7
-check "needs-you: by project, by goal, with the overview's numbers" \
-  contains $'# Needs you, 7 item(s) in 3 project(s)\n## nodataxyz/docsrepo · ~/src/GitHub/nodataxyz/docsrepo/notes/TODO.md\n### No goal\n1. ? A question in a repository\'s own notebook?\n## nodataxyz/goals · ~/GitHub/nodataxyz/notebooks/goals/TODO.md\n### Goal: Ship the desk\n2. ? Which port? Recommended: 8080.\n5. ! @laptop Grant the desk\'s token.\n### No goal\n3. ? A question of no goal.\n## nodataxyz/project · ~/GitHub/nodataxyz/notebooks/project/TODO.md\n### No goal\n4. ? A question for the user, folded onto one line. Recommended: yes.\n6. ! An action only the user can do.\n7. ! Open Settings → Users: an arrow inside the text.'
-output=$(signed_out "$COLLECT" 2>&1) || true
-check "at risk: health's problems, a sentence each, where to look left to the detail" \
-  contains "- backup: last success 3 d ago."
-check "at risk: folio check's findings in one line, by kind" \
-  contains "- notebooks (\`folio check\`): stray folder (nodataxyz/binary, nodataxyz/unmanaged); orphan (nodataxyz/broken, nodataxyz/goals, nodataxyz/project); not a git repository (nodataxyz's store)."
 # shellcheck disable=SC2016 # Python code: its backquotes are text
 check "at risk: a failed unit named ok… is a problem" python3 -I -c '
 import sys
 sys.path.insert(0, sys.argv[1])
 from health import health_problems
 findings = [("user services", "okta.service failed"), ("backup", "ok, last success 0 d ago")]
-assert health_problems(findings) == ["- user services: okta.service failed."]
+assert health_problems(findings) == ["user services: okta.service failed."]
 from health import detail_problems
 assert detail_problems([("backup", "ok, last success 0 d ago")]) == ["- All healthy."]
 from pathlib import Path
 store = Path.home() / "notes"
 syncs = [("notebooks", f"{store}/o/notebooks: last sync failed at 2026-01-01 10:00:00: rejected, newer"),
          ("notebooks", f"{store}/p/notebooks: last sync failed at 2026-01-01 11:00:00: rejected")]
-assert health_problems(syncs) == ["- notebooks (`folio check`): last sync failed (o\x27s store, p\x27s store)."]
+assert health_problems(syncs) == ["notebooks (`folio check`): last sync failed (o\x27s store, p\x27s store)."]
 assert detail_problems(syncs)[1:] == [
     "  - o\x27s store: last sync failed at 2026-01-01 10:00:00: rejected, newer",
     "  - p\x27s store: last sync failed at 2026-01-01 11:00:00: rejected"]
@@ -226,10 +134,11 @@ assert name_some(["a", "b"]) == "a, b"
 assert name_some([str(n) for n in range(7)]) == "0, 1, 2, 3, 4 and 2 more"
 ' "$(dirname "$COLLECT")"
 # shellcheck disable=SC2016 # Python code: its backquotes are text
-check "waits on you: order, Dependabot grouped, the first 5 questions, the rest counted" python3 -I -c '
+check "needs-you: by project, then goal in the file's order, Dependabot grouped, numbered as listed" python3 -I -c '
 import sys
 sys.path.insert(0, sys.argv[1])
-from waiting import Group, Item, Waiting, render_needs_you, render_waits_on_you
+from waiting import Group, Item, Waiting, order_waits, render_needs_you
+from todo_format import Item as Task
 def pull_request(repository, number, title, author):
     return Item(f"{repository}#{number} {title}", f"u{number}", repository, number, author)
 bot = "dependabot[bot]"
@@ -238,37 +147,28 @@ pull_requests = [Group("## Review requested", [
     pull_request("o/c", 3, "Doc", "me"), pull_request("o/b", 4, "Bump y", bot),
 ], waits_for="review")]
 def todo(project, *items):
-    return Group(f"### {project} · p", [Item(text, "p", goal=goal) for text, goal in items], project=project)
+    return Group(f"### {project} · p", [Item(text, "p", task=Task(goal, text, text, 1, text)) for text, goal in items], project=project)
 todo_files = [
     todo("o/other", ("? Other question", "Goal B"), ("? Question of no goal", "")),
-    todo("o/first", *((f"? Question {n}", "Goal A") for n in range(1, 6))),
+    todo("o/first", ("? No goal", ""), ("? Question 2", "Goal A"), ("? Question 1", "Goal B"), ("! @laptop Do it", "Goal B")),
 ]
 waiting = Waiting(pull_requests=pull_requests, todo_files=todo_files)
-lines = render_waits_on_you(waiting, ["o/first"])
-assert lines[1:] == [
-    "1. ? Question 1 · o/first › Goal A · p", "2. ? Question 2 · o/first › Goal A · p",
-    "3. ? Question 3 · o/first › Goal A · p", "4. ? Question 4 · o/first › Goal A · p",
-    "5. ? Question 5 · o/first › Goal A · p",
-    "… and 5 more: `/triage`",
-], lines
+assert sum(p.count() for p in order_waits(waiting, [])) == 9
 waiting.pull_requests[0].items.append(pull_request("O/First", 5, "Feat", "me"))
 every = render_needs_you(waiting, ["o/first"])  # collect.py needs-you
 assert every == [
-    "# Needs you, 11 item(s) in 5 project(s)",
-    "## o/first · p", "### Goal: Goal A", *(f"{n}. ? Question {n}" for n in range(1, 6)),
-    "### Pull requests", "11. O/First#5 Feat · your review · u5",
-    "## o/a", "### Pull requests", "8. o/a#1 Fix · your review · u1",
+    "# Needs you, 10 item(s) in 5 project(s)",
+    "## o/first · p", "### Goal: Goal A", "1. ? Question 2",
+    "### Goal: Goal B", "2. ? Question 1", "3. ! @laptop Do it",
+    "### No goal", "4. ? No goal", "### Pull requests", "5. O/First#5 Feat · your review · u5",
+    "## o/a", "### Pull requests", "6. o/a#1 Fix · your review · u1",
     "## o/b", "### Pull requests",
-    "9. o/b: 2 Dependabot pull requests (#2, #4) · your review · https://github.com/o/b/pulls/app%2Fdependabot",
-    "## o/c", "### Pull requests", "10. o/c#3 Doc · your review · u3",
-    "## o/other · p", "### Goal: Goal B", "6. ? Other question",
-    "### No goal", "7. ? Question of no goal",
+    "7. o/b: 2 Dependabot pull requests (#2, #4) · your review · https://github.com/o/b/pulls/app%2Fdependabot",
+    "## o/c", "### Pull requests", "8. o/c#3 Doc · your review · u3",
+    "## o/other · p", "### Goal: Goal B", "9. ? Other question",
+    "### No goal", "10. ? Question of no goal",
 ], every
 waiting.pull_requests[0].items.pop()
-pull_requests_only = Waiting(pull_requests=pull_requests)
-assert render_waits_on_you(pull_requests_only, [])[1:] == [
-    "No question or action: pull requests only.", "… and 3 more: `/triage`"]
-assert render_waits_on_you(Waiting(), [])[1:] == ["Nothing waits on you."]
 from waiting import collect_waiting
 detail = collect_waiting(waiting)  # the detail: every item, Dependabot folded too
 assert detail[1:5] == ["## Review requested", "- o/a#1 Fix · by me · u1",
@@ -279,8 +179,8 @@ assert render_needs_you(Waiting(), [])[1:] == ["Nothing waits on you."]
 
 output=$("$COLLECT" detail 2>&1) && code=0 || code=$?
 check "detail: exit 0" test "$code" -eq 0
-check "detail: Done, Running, Waiting on you, Health" \
-  test "$(sections)" = $'# Debrief\n# Done\n# Running\n# Waiting on you\n# Health'
+check "detail: Done, Running, Waiting on you, At risk, Health" \
+  test "$(sections)" = $'# Debrief\n# Done\n# Running\n# Waiting on you\n# At risk\n# Health'
 detail_sections=$(sections)
 week_sections=$(signed_out "$COLLECT" machine week 2>&1 | grep -E '^# ' | cut -d, -f1) || true
 check "a period on the machine gives the detail: only Done reads it" \
@@ -349,7 +249,7 @@ check "repository without a GitHub remote: said, notebook still looked up" conta
   $'# Waiting on you\n- not set up: no GitHub remote of DEBRIEF_OWNERS\n## Questions and actions in the notebooks\n- not set up: folio: '
 output=$(cd "$clone" && signed_out "$COLLECT" week 2>&1) || true
 check "inside a clone: that repository by default" contains "# Done, $clone, "
-for target in machine local now needs-you; do
+for target in machine local needs-you ready; do
   exits "inside a clone: $target refused" 1 env -C "$clone" "$COLLECT" "$target"
 done
 exits "no such clone" 1 "$COLLECT" nowhere
@@ -407,7 +307,6 @@ check "store beside the clones still read" contains "### nodataxyz/project · $s
 check "a notebook in both stores read once, the first store's" \
   lacks "$HOME/notes/nodataxyz/notebooks/project/TODO.md"
 check "unmarked notebooks/ left out" lacks "unmarked"
-printf '%s\n' '- [ ] Late task due 2020-01-01' >>"$docs_repo/notes/TODO.md"
 
 # Settings missing
 output=$(DEBRIEF_USER_LOGIN='' signed_out "$COLLECT" detail 2>&1) || true
@@ -415,7 +314,7 @@ check "no user login: said in its group" \
   contains $'## Review requested from you\n- not set up: DEBRIEF_USER_LOGIN is not set'
 output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" detail 2>&1) || true
 check "no owners: the section says so" \
-  contains $'# Waiting on you\n- not set up: DEBRIEF_OWNERS is not set\n# Health'
+  contains $'# Waiting on you\n- not set up: DEBRIEF_OWNERS is not set\n# At risk\n- nothing\n# Health'
 output=$(DEBRIEF_OWNERS='' LOGBOOK_BACKUP_DIR='' signed_out "$COLLECT" detail 2>&1) || true
 check "no backup setting: not set up" \
   contains "- not set up: backup (no LOGBOOK_BACKUP_DIR, logbook's stores and auto memory exist only on this host)."
@@ -428,13 +327,7 @@ check "folio absent: exit 0, not set up, in one line" test "$code" -eq 0 -a \
 
 exits "a bad period is a usage error" 64 "$COLLECT" machine bad-period
 
-# What now: the focus list's projects with their goals, then the others active this
-# week; goals read from each notebook's TODO.md, done tasks from its history.
-soon=$(date -d '+3 days' +%F)
-mkdir -p "$HOME/.config/mneme" "$HOME/notes/nodataxyz/notebooks/onlythere"
-touch "$HOME/notes/nodataxyz/notebooks/onlythere/.notebook"  # in the other layout's store only
-printf '%s\n' '# My order' nodataxyz/project nodataxyz/ancient nodataxyz/ghost nodataxyz/onlythere \
-  nodataxyz/docsrepo nodataxyz/broken >"$HOME/.config/mneme/focus"
+# The projects worked on this week.
 printf -- '---\ncreated: 2026-12-01\n---\n# Client X\n\n#client\n\nWhat we know.\n' >"$store/client-x.md"
 # Commit <paths...> to the store <days> ago: its notebook work.
 commit_notes() {
@@ -446,53 +339,8 @@ commit_notes() {
 }
 commit_notes 10 client-x.md
 touch "$store/client-x.md"  # a pull's or a move's file time: no work
-# project's TODO.md two days ago: a task done since, a goal closed since.
-cat >"$store/project/TODO.md" <<TODO
-<!-- managed by /todo -->
-# TODO
-
-- [ ] ! An action only the user can do.
-- [ ] Bump the dependencies.
-
-## Due soon · [[due-soon]] due $soon
-- [ ] A task for the goal.
-- [ ] ! An action for the goal.
-- [ ] ? Answered? Recommended: yes.
-- [ ] Overdue work. due 2020-01-01
-  A detail line after the date.
-
-## Spike
-- [ ] Try it.
-
-## Polish
-- [ ] Keep it.
-- [ ] Drop it.
-
-TODO
-commit_notes 2 project/TODO.md
-cat >"$store/project/TODO.md" <<TODO
-<!-- managed by /todo -->
-# TODO
-
-- [ ] ! An action only the user can do.
-
-## Due soon · [[due-soon]] due $soon
-- [ ] ! An action for the goal.
-- [ ] ? Answered? Recommended: yes. → yes
-- [ ] Overdue work. due 2020-01-01
-  A detail line after the date.
-
-## Past due due 2020-01
-- [x] Ticked: its goal has no open task.
-
-## Polish due 2099-01-01
-- [ ] Keep it.
-
-TODO
 mkdir -p "$store/old" "$store/tool" "$store/held"
 touch "$store/held/.notebook"
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '- [ ] Held back. due 2020-01-01' \
-  >"$store/held/TODO.md"
 touch -d '60 days ago' "$store/old/.notebook"
 touch "$store/tool/.notebook"
 printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' \
@@ -575,84 +423,19 @@ printf '%s\n' '<!-- managed by /todo -->' '# TODO' >"$store/planned/TODO.md"
 commit_notes 2 planned/TODO.md
 git init -q "$HOME/src/GitHub/nodataxyz/planned"
 GIT_COMMITTER_DATE=$(date -d '40 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/planned" commit -q --allow-empty -m old
-# A clone committed to, last committed 120 days ago: past the first lookback.
-mkdir -p "$store/ancient" && touch "$store/ancient/.notebook"
-printf '%s\n' '<!-- managed by /todo -->' '# TODO' '' '- [ ] Old work.' >"$store/ancient/TODO.md"
-git init -q "$HOME/src/GitHub/nodataxyz/ancient"
-GIT_COMMITTER_DATE=$(date -d '120 days ago' -R) git -C "$HOME/src/GitHub/nodataxyz/ancient" commit -q --allow-empty -m old
-commit_notes 0 project/TODO.md  # folio-sync's commit of the edits
-printf '{"time": "%s", "commits": {}}\n' "$(date -d '1 day ago' -Iseconds)" \
-  >"$HOME/.cache/mneme/last-looked"
-output=$(quiet_gh "$COLLECT" 2>&1) || true  # GitHub read in full: the look recorded
-check "changed: a goal's tasks done since the last look" \
-  contains "- nodataxyz/project › Due soon: 1 done: A task for the goal."
-check "changed: a goal gone, closed" contains "- nodataxyz/project › Spike (goal closed): 1 done: Try it."
-check "changed: a task of no goal done, on the project's own line" contains "- nodataxyz/project: 1 done: Bump the dependencies."
-check "changed: a goal given a date is not closed" contains "- nodataxyz/project › Polish: 1 done: Drop it."
-check "changed: an answered task is not done" screen_lacks "Answered? Recommended: yes. → yes"
-check "at risk: past-due goal, a sentence" contains "- nodataxyz/project › Past due: this goal was due on 2020-01-01, still open."
-check "at risk: past-due item, under its goal, no path" contains '- nodataxyz/project › Due soon: “Overdue work” was due on 2020-01-01.'
-check "at risk: a clone's own notebook's past-due item" contains '- nodataxyz/docsrepo: “Late task” was due on 2020-01-01.'
-check "at risk: a project neither in focus nor active stays out of sight" screen_lacks "Held back"
-check "at risk: a goal due soon is not yet wrong" screen_lacks "Due soon: past due"
-output=$(quiet_gh "$COLLECT" 2>&1) || true
-check "changed: nothing done twice" screen_lacks "done: A task for the goal"
-# A recorded commit gone (a rebase): read from the last commit before the look.
-printf '{"time": "%s", "commits": {"%s": "%s"}}\n' "$(date -d '1 day ago' -Iseconds)" \
-  "$store" "$(printf '%040d' 0)" >"$HOME/.cache/mneme/last-looked"
-output=$(quiet_gh "$COLLECT" 2>&1) || true
-check "changed: a recorded commit gone, read from before the look" \
-  contains "- nodataxyz/project › Due soon: 1 done: A task for the goal."
-# git unable to read a notebook's history: said; that store keeps its cursor (none
-# recorded: no commit, since the look), the others and the pull requests move on.
-look_time=$(date -d '1 day ago' -Iseconds)
-printf '{"time": "%s", "cursors": {}}\n' "$look_time" >"$HOME/.cache/mneme/last-looked"
-git -C "$docs_repo" commit -q --allow-empty -m notes  # a readable notebook repository
-chmod 000 "$store/.git/objects"
-output=$(quiet_gh "$COLLECT" 2>&1) || true
-chmod 755 "$store/.git/objects"
-check "changed: a notebook git cannot read, said first" \
-  test "$(sed -n '/^# Changed since/{n;p}' <<<"$output" | cut -d: -f1-2)" = \
-  "- ~/GitHub/nodataxyz/notebooks: not read"
-check "changed: a notebook git cannot read, said once" \
-  test "$(grep -c ': not read: fatal' <<<"$output")" -eq 1
-check "changed: a notebook git cannot read keeps its look, the others move on" python3 -I -c '
-import json, sys
-from datetime import datetime
-record = json.load(open(sys.argv[1]))
-assert record["time"] != sys.argv[2], "the pull requests read: moved on"
-store, docs = record["cursors"][sys.argv[3]], record["cursors"][sys.argv[4]]
-assert not store["commit"], record
-assert datetime.fromisoformat(store["since"]) == datetime.fromisoformat(sys.argv[2]), record
-assert docs["commit"] and datetime.fromisoformat(docs["since"]) > datetime.fromisoformat(sys.argv[2]), record
-' "$HOME/.cache/mneme/last-looked" "$look_time" "$store" "$docs_repo"
-look=$(cat "$HOME/.cache/mneme/last-looked")
-output=$(DEBRIEF_OWNERS='' quiet_gh "$COLLECT" 2>&1) || true
-check "changed: no owners, said, the look kept" test "$(cat "$HOME/.cache/mneme/last-looked")" = "$look" -a \
-  "$(sed -n '/^# Changed since/{n;p}' <<<"$output")" = "- not set up: DEBRIEF_OWNERS is not set"
-output=$(signed_out "$COLLECT" now 2>&1) && code=0 || code=$?
-check "now: exit 0, its sections" test "$code" -eq 0 -a \
-  "$(sections)" = $'# Debrief\n# Focus\n# Others active this week'
-check "now: titled what now" contains "# Debrief, $(hostname), what now ($(date +%F) "
-check "now: the focus list's projects in its order, a line each: its tasks of no goal, then its goals" \
-  contains $'# Focus\n- nodataxyz/project: 1 open, 1 on you · Due soon (3 open, 1 on you, due '"$soon"$' (3 d)) · Past due (done?, due 2020-01-01 ('
-check "now: a project in the other layout's store, without a TODO.md" contains $'\n- nodataxyz/onlythere · no TODO.md: `/todo init`\n'
-check "now: a project with no goal, its open tasks" contains $'\n- nodataxyz/docsrepo: 2 open, 1 on you\n'
-check "now: a TODO.md not read is not said empty" contains $'\n- nodataxyz/broken · TODO.md not read (Waits on you says why)\n'
-check "now: the focus list's lines naming no project" contains $'\n- no such project: nodataxyz/ghost: `/todo focus`\n'
-check "now: an owner without a store said under Focus, before the others active" \
-  contains $'\n- dixie6502: not set up: no notebook store at ~/*/dixie6502/notebooks\n# Others active this week'
-check "now: the focus list passes memo's own check" \
-  "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" focus check
 # calm's sibling and short sessions and shared store commit, recent's commit shared
 # with another project, reopened's old session reopened briefly, tool's bot commit
 # and stash, client-x's file time: all today, no work. Work: a removed worktree's
 # session (pruned) now, a relayed one (branched) a minute ago, fresh's commit two
 # minutes ago, planned's notebook 2 days ago, recent's clone 3 days ago.
-check "now: the others worked on this week, latest first; a sibling's or short session, a session reopened, a commit shared with another notebook, file times, bots and the stash are no work" \
-  contains $'# Others active this week\n- nodataxyz/pruned, nodataxyz/branched, nodataxyz/fresh, nodataxyz/planned, nodataxyz/recent'
-check "now: a project in focus is not listed twice" \
-  test "$(grep -c 'nodataxyz/project' <<<"$output")" -eq 1
+check "projects: worked on this week, latest first; a sibling's or short session, a session reopened, a commit shared with another notebook, file times, bots and the stash are no work" python3 -I -c '
+import sys
+from datetime import datetime
+sys.path.insert(0, sys.argv[1])
+from projects import find_active, read_projects
+active = [p.name for p in find_active(read_projects().every, datetime.now().astimezone())]
+assert active == ["pruned", "branched", "fresh", "planned", "recent"], active
+' "$(dirname "$COLLECT")"
 check "projects: ages count calendar days" python3 -I -c '
 import sys
 from datetime import datetime
@@ -663,44 +446,6 @@ assert days_since(datetime(2026, 1, 1, 23, 55).astimezone(), now) == 1
 assert days_since(datetime(2026, 1, 2, 0, 1).astimezone(), now) == 0
 assert days_since(datetime(2026, 1, 3, 9, 0).astimezone(), now) == 0, "a clock ahead"
 ' "$(dirname "$COLLECT")"
-mv "$HOME/.config/mneme/focus" "$HOME/.config/mneme/focus.kept"
-output=$(signed_out "$COLLECT" now 2>&1) || true
-check "now: no focus list yet, said" contains $'# Focus\n- no focus list yet: `/todo focus`'
-mv "$HOME/.config/mneme/focus.kept" "$HOME/.config/mneme/focus"
-output=$(DEBRIEF_OWNERS='' signed_out "$COLLECT" now 2>&1) || true
-check "now: no owners, not set up" contains $'# Focus\n- not set up: DEBRIEF_OWNERS is not set'
-# Resume: per goal, the first open task with a next step, its "Next: " detail line.
-onlythere=$HOME/notes/nodataxyz/notebooks/onlythere
-cat >"$onlythere/TODO.md" <<'TODO'
-<!-- managed by /todo -->
-# TODO
-
-- [ ] Finish the parser: todo/parser.md
-  Next: write the grammar tests.
-- [ ] A later task.
-  Next: not shown.
-
-## Ship it
-- [ ] ? Which port, asked above the task resumed?
-- [ ] Wire the hook.
-  Some detail first.
-  Next: run the hook on a real edit.
-
-## Plain
-- [ ] No next step.
-- [ ] Mentions Next: in its text, no step.
-TODO
-output=$(signed_out "$COLLECT" now 2>&1) || true
-check "now: under a project, per goal its first task with a next step, then its title" contains \
-  $'\n- nodataxyz/onlythere: 2 open · Ship it (2 open, 1 on you) · Plain (2 open)\n  - resume: write the grammar tests. · Finish the parser: todo/parser.md\n  - resume › Ship it: run the hook on a real edit. · Wire the hook.\n- nodataxyz/docsrepo'
-check "now: a later task's next step not shown" screen_lacks "not shown."
-check "now: next steps pass memo's own check" \
-  "$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" check "$onlythere/TODO.md"
-sed -i 's/^  Next: write the grammar tests\.$/&\n  Next: a second one./' "$onlythere/TODO.md"
-output=$("$REPO_DIR/plugins/memo/skills/todo/scripts/todo.sh" check "$onlythere/TODO.md" 2>&1) && code=0 || code=$?
-check "check: a second next step for a task is a format error" \
-  test "$code" -eq 1 -a "$(grep -c 'a second next step for this task' <<<"$output")" -eq 1
-rm "$onlythere/TODO.md"
 check "sessions: typed prompts, with an image or queued, and relayed ones; not a claude -p run's, a subagent's hand-back nor a task notification" python3 -I -c '
 import json, sys
 from pathlib import Path
@@ -803,26 +548,13 @@ strays = name_strays("nodataxyz", find_owner("nodataxyz"))
 assert strays == ["nodataxyz/fresh: a clone left out, ~/GitHub/nodataxyz/fresh with its own notebook, not read (~/src/GitHub/nodataxyz/fresh counts)."], strays
 import os
 from collect import select_root
-from projects import collect_projects
-report = collect_projects(is_ci_read=False)
-assert report.lines[-2:] == ["# Clones left out", "- " + strays[0]], report.lines
-assert report.risks[0] == "- " + strays[0], report.risks
+from projects import read_projects
+assert read_projects().strays == strays
 stray = (Path.home() / "GitHub/nodataxyz/fresh").resolve()
 os.chdir(stray)  # inside the clone left out, it is the one covered
 assert select_root("nodataxyz/fresh") == stray, select_root("nodataxyz/fresh")
 ' "$(dirname "$COLLECT")"
-# Several clones left out: one At risk line, /debrief now lists them all.
-git init -q "$HOME/GitHub/nodataxyz/docsrepo"
-check "projects: several clones left out, one At risk line first" python3 -I -c '
-import sys
-sys.path.insert(0, sys.argv[1])
-from projects import STRAYS_SAID, collect_projects
-report = collect_projects(is_ci_read=False)
-assert report.risks[0] == f"- 2 {STRAYS_SAID}", report.risks
-listed = report.lines[report.lines.index("# Clones left out") + 1:]
-assert [line.split(":")[0] for line in listed] == ["- nodataxyz/docsrepo", "- nodataxyz/fresh"], listed
-' "$(dirname "$COLLECT")"
-rm -rf "$HOME/GitHub/nodataxyz/fresh" "$HOME/GitHub/nodataxyz/docsrepo"
+rm -rf "$HOME/GitHub/nodataxyz/fresh"
 
 if ((failures > 0)); then
   printf '%s check(s) failed; last output:\n%s\n' "$failures" "$output" >&2

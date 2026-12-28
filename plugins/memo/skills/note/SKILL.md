@@ -56,6 +56,9 @@ or file name, or an alias). So:
 - Optional aliases, other names the user may use: an `aliases: <a>, <b>` line among
   the first lines of a reference note or of a notebook's `index.md`
   (`aliases: VPN, tailscale`).
+- A milestone (only when the user sets one): a `milestone: YYYY-MM-DD` line there too, in
+  a reference note. `/debrief` shows it by the note's title, with the tasks and goals due
+  that very day in the owner's projects; delete the line once it is over.
 
 ## Format
 

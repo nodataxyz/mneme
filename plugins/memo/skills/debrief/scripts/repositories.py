@@ -1,13 +1,14 @@
-"""Clones and the transcripts' folder as the debrief sections find them: one definition each
+"""Settings, clones, names and the transcripts' folder as debrief's modules share them: one definition each
 (where stores, clones and notebooks are: memo's lib/places.py, shared with the name trigger)."""
 
+import os
 import re
 import subprocess
 from functools import cache
 from pathlib import Path
 
 import lib_path  # noqa: F401 - memo's lib/ on the path, for places
-from places import find_repositories
+from places import STORE_FOLDER, find_repositories
 
 TRANSCRIPTS_DIR = Path.home() / ".claude/projects"
 # The commits a report reads: every ref but the stash (its commits are no work done).
@@ -61,3 +62,18 @@ def github_names(root: Path) -> set[str]:
     """owner/name, lowercased, of every GitHub remote of the repository."""
     urls = run(["git", "remote", "-v"], cwd=root).split()
     return {match[1].lower() for url in urls if (match := GITHUB_REMOTE.search(url))}
+
+
+def read_setting(name: str) -> list[str]:
+    """The words of environment variable <name>; empty when unset."""
+    return os.environ.get(name, "").split()
+
+
+def name_place(project: str, goal: str) -> str:
+    """Where a task is: "<project> › <goal>", or the project alone for no goal."""
+    return f"{project} › {goal}" if goal else project
+
+
+def no_store(owner: str) -> str:
+    """Why the owner has no store: a `not set up` note."""
+    return f"not set up: no notebook store at ~/*/{owner}/{STORE_FOLDER}"
