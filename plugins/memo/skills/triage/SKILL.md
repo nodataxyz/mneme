@@ -1,7 +1,7 @@
 ---
 name: triage
-description: Go through what waits on the user - one project at a time, in the focus list's order, and by goal inside a project, each item with why it matters and a recommendation - and record their answers to TODO questions and actions with /todo (` → <answer>` on the item's line), for the project's session to act on. Pull requests are summarized with their link and left to the user on GitHub. Never merges, approves, comments or acts on an answer. Use when the user asks to triage, to go through what waits on them, or to answer their open questions. Outside clones only (~/ops, home, scratch). Argument, optional - an item's number on /debrief's overview, to start from its project.
-argument-hint: "[item number]"
+description: Go through what waits on the user - one project at a time, in the focus list's order, and by goal inside a project, each item with why it matters and a recommendation - and record their answers to TODO questions and actions with /todo (` → <answer>` on the item's line), for the project's session to act on. Pull requests are summarized with their link and left to the user on GitHub. Never merges, approves, comments or acts on an answer. Use when the user asks to triage, to go through what waits on them, or to answer their open questions. Outside clones only (~/ops, home, scratch). Argument, optional - a project (<name> or <owner>/<name>), to start from it.
+argument-hint: "[<owner>/<name>]"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/../debrief/scripts/collect.py needs-you), Bash(gh pr view *), Read(~/*/*/notebooks/**), Read(~/**/notes/**)
 ---
 
@@ -24,7 +24,7 @@ It prints `# Needs you, <n> item(s) in <n> project(s)`, then the projects in ord
 (the focus list's, then the others), `## <owner>/<name> · <its TODO.md>` (no path: only
 pull requests wait there); under each,
 its items by goal (`### Goal: …`), those of no goal, then its pull requests (`<text> ·
-your <review|merge|go> · <link>`), each with its number on `/debrief`'s overview; and
+your <review|merge|go> · <link>`), each numbered in the list's order; and
 maybe a last line naming what was not read. Exit 1 (inside a clone): relay the message
 and stop. `Nothing waits on you.`: say so and stop.
 
@@ -35,7 +35,7 @@ about another project of the list is shown with that project (its line stays in 
 Say how many items and projects there are. When some actions carry `@laptop` (they
 cannot be done from the phone), ask once whether to skip them all: skipped, they are
 left untouched, not shown again, and counted at the end. Start at the first project, or
-at the one holding the number given.
+at the one given (none of that name in the list: say so).
 
 ## 2. One project at a time
 

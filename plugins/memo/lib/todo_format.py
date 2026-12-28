@@ -148,14 +148,6 @@ class TodoFile:
         """The items not ticked, in order."""
         return [item for item in self.items if not item.is_ticked]
 
-    def find_resumed_tasks(self) -> list[Item]:
-        """Per goal, and for the tasks of no goal, its first open task with a next step."""
-        firsts: dict[str, Item] = {}
-        for item in self.open_items():
-            if item.next_step:
-                firsts.setdefault(item.goal, item)
-        return list(firsts.values())
-
 
 def parse_due(text: str) -> tuple[str, date | None]:
     """(text without its due date and final period, the date); a month is its 1st;

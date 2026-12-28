@@ -11,7 +11,7 @@ Design: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 |---|---|---|
 | `logbook` | `log`, `retro` | The record that writes itself: a session log from transcripts, searched with `/log`, and an encrypted backup; `/retro`, a weekly report on what slowed sessions down and what the week cost at API prices |
 | `memo` | `todo`, `note` | Each project's tasks in a managed `TODO.md` (`?` questions and `!` actions for the user, optional `due` dates; goals, a heading each, only when you want them: `/todo goals` proposes the grouping) and the machine's focus list (your order of projects, across owners, `~/.config/mneme/focus`), checked after every edit by a hook, which also rewrites a local calendar of the due dates (`~/.local/share/mneme/due.ics`, `todo.sh ics`); working notes, written on request or when a session decides or finds something that outlives its task, until turned into docs |
-| | `debrief`, `triage` | `/debrief [machine\|now\|<repository>] [period] [detail]`: one read-only report. On the machine, the overview: Running, Waits on you (the questions and actions in the notebooks), Changed since you last looked, and At risk when something is wrong; `/debrief now`: the focus list's projects with their tasks and goals and their interrupted tasks' next steps, then the others active this week. With `detail`, a period or a repository: Done, Running, Waiting on you. `/triage`: what waits on you, one project at a time, by goal, answers recorded with `/todo`. |
+| | `debrief`, `triage` | `/debrief [machine\|<repository>] [laptop] [period] [detail]`: one read-only report. On the machine, one screen: Next (one step for you), your milestones (a `milestone: YYYY-MM-DD` line in a reference note), the focus list's projects with a line per goal, and In all: what the agent can do alone, what waits on you, what is at risk. With `detail`, a period or a repository: Done, Running, Waiting on you. `/triage`: what waits on you, one project at a time, by goal, answers recorded with `/todo`. |
 
 Each works alone; enable the ones you want.
 
@@ -68,8 +68,8 @@ section needs, in the `env` of your Claude Code settings:
 Its Health section reads what is there (logbook's state, `folio`, systemd user
 units) and says what is not set up.
 
-Tests: `tests/home-layouts.sh`, `tests/debrief.sh`, `tests/retro.sh`, `tests/memo.sh`
-and `tests/sandbox.sh` (also run by `pre-commit`).
+Tests: `tests/home-layouts.sh`, `tests/debrief.sh`, `tests/screens.sh`, `tests/retro.sh`,
+`tests/memo.sh` and `tests/sandbox.sh` (also run by `pre-commit`).
 
 ## Updating
 

@@ -49,8 +49,7 @@ from todo_format import TODO_FILE, parse
 
 # Most pull requests read per GitHub query.
 SEARCH_LIMIT = 100
-# Items shown on the overview; the rest are counted, for /triage.
-WAITS_ON_YOU_SHOWN = 5
+LAPTOP_ACTION = "! @laptop"  # an action the phone cannot do
 DEPENDABOT = "dependabot"  # in its login: dependabot[bot], app/dependabot
 
 
@@ -64,12 +63,11 @@ def flag_each(flag: str, values: list[str]) -> list[str]:
     return [argument for value in values for argument in (flag, value)]
 
 
-def search_pull_requests(*qualifiers: str, is_merged: bool = False) -> list[dict]:
-    """Open (or merged) pull requests matching gh search <qualifiers>; raise
-    RuntimeError on failure."""
-    state = ["--merged"] if is_merged else ["--state", "open"]
+def search_pull_requests(*qualifiers: str) -> list[dict]:
+    """Open pull requests matching gh search <qualifiers>; raise RuntimeError on
+    failure."""
     result = subprocess.run(
-        ["gh", "search", "prs", *state, "--limit", str(SEARCH_LIMIT)]
+        ["gh", "search", "prs", "--state", "open", "--limit", str(SEARCH_LIMIT)]
         + ["--json", "number,title,url,isDraft,author,repository"]
         + list(qualifiers),  # last: they may end with "--" and a query
         check=False,
@@ -101,6 +99,7 @@ class Item:
     number: int = 0
     author: str = ""
     goal: str = ""  # a TODO.md item's: its goal, if any
+    goal_line: int = 0  # and that goal's line in the file
 
 
 @dataclass
@@ -185,17 +184,18 @@ def read_user_group(label: str, todo_file: Path) -> Group | None:
     """The unanswered questions and actions of one TODO.md as a group, questions first,
     each with its goal, if any; None for no file or no item."""
     try:
-        items = parse(todo_file.read_text(encoding="utf-8")).open_items()
+        todo = parse(todo_file.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None  # a notebook without a TODO.md
     except (OSError, UnicodeDecodeError) as error:
         return Group("", note=f"not read: {todo_file}: {error}")
     on_user = sorted(
-        (item for item in items if item.is_on_user()),
+        (item for item in todo.open_items() if item.is_on_user()),
         key=lambda item: not item.title.startswith("?"),
     )
     if not on_user:
         return None
+    goal_lines = {goal.name: goal.line for goal in todo.goals}
     return Group(
         f"### {label} · {todo_file}",
         [
@@ -203,6 +203,7 @@ def read_user_group(label: str, todo_file: Path) -> Group | None:
                 item.text,
                 str(todo_file),
                 goal=item.goal,
+                goal_line=goal_lines.get(item.goal, 0),
             )
             for item in on_user
         ],
@@ -347,36 +348,15 @@ def rank_projects(order: list[str]) -> Callable[[str], tuple[int, str]]:
     return lambda name: (rank.get(name, len(rank)), name)
 
 
-def order_items(
-    waiting: Waiting, order: list[str]
-) -> tuple[list[tuple[Group, Item]], int]:
-    """Every item with its group, in the order that numbers them, and how many are
-    questions and actions: those first (questions, then actions; each, the projects' in
-    <order> (<owner>/<name>), then the others'; within a project, its goals' items
-    first), then the pull requests by group, Dependabot's folded."""
-    rank = rank_projects(order)
-    asked = sorted(  # stable: a project's own order kept
-        ((group, item) for group in waiting.todo_files for item in group.items),
-        key=lambda pair: (
-            not pair[1].text.startswith("?"),
-            rank(pair[0].project),
-            not pair[1].goal,
-        ),
-    )
+def count_items(waiting: Waiting) -> tuple[int, int]:
+    """How many items wait on the user (those /triage goes through: Dependabot's pull
+    requests of a repository as one), and how many of them carry @laptop."""
+    asked = [item for group in waiting.todo_files for item in group.items]
     pull_requests = [
-        (group, item)
-        for group in waiting.pull_requests
-        for item in fold_dependabot(group.items)
+        item for group in waiting.pull_requests for item in fold_dependabot(group.items)
     ]
-    return asked + pull_requests, len(asked)
-
-
-def describe_item(group: Group, item: Item) -> str:
-    """An item on its own line: "<text> · <project>[ › <goal>] · <link>"."""
-    return (
-        f"{item.text} · {name_place(group.project, item.goal)}"
-        f" · {shorten_home(item.link)}"
-    )
+    at_laptop = sum(item.text.startswith(LAPTOP_ACTION) for item in asked)
+    return len(asked) + len(pull_requests), at_laptop
 
 
 def list_unread_notes(waiting: Waiting) -> list[str]:
@@ -388,77 +368,67 @@ def list_unread_notes(waiting: Waiting) -> list[str]:
 
 def group_by_project(
     waiting: Waiting, order: list[str]
-) -> dict[str, list[tuple[int, Group, Item]]]:
-    """Every item with its overview number, by project: those in <order>, then the
-    others by name. A pull request's project is its repository (case aside, as GitHub
-    and a folder may write it differently)."""
+) -> dict[str, list[tuple[Group, Item]]]:
+    """Every item, by project: those in <order>, then the others by name. A pull
+    request's project is its repository (case aside, as GitHub and a folder may write
+    it differently)."""
     asked_in = [group.project for group in waiting.todo_files if group.project]
     label_of = {name.lower(): name for name in [*order, *asked_in]}
-    projects: dict[str, list[tuple[int, Group, Item]]] = {}
-    for number, (group, item) in enumerate(order_items(waiting, order)[0], 1):
-        repository = label_of.get(item.repository.lower(), item.repository)
-        label = group.project or repository
-        projects.setdefault(label, []).append((number, group, item))
+    projects: dict[str, list[tuple[Group, Item]]] = {}
+    for group in waiting.todo_files:
+        for item in group.items:
+            projects.setdefault(group.project, []).append((group, item))
+    for group in waiting.pull_requests:
+        for item in fold_dependabot(group.items):
+            label = label_of.get(item.repository.lower(), item.repository)
+            projects.setdefault(label, []).append((group, item))
     return {
         label: projects[label] for label in sorted(projects, key=rank_projects(order))
     }
 
 
-def render_project(items: list[tuple[int, Group, Item]]) -> list[str]:
-    """A project's items for /triage: by goal, then those of no goal, then its pull
-    requests; each with its number, and a pull request with what it waits for and its
-    link."""
-    by_goal: dict[str, list[str]] = {}
-    pull_requests: list[str] = []
-    for number, group, item in items:
-        if group.waits_for:
-            pull_requests.append(
-                f"{number}. {item.text} · your {group.waits_for} · {item.link}"
-            )
-        else:
-            by_goal.setdefault(item.goal, []).append(f"{number}. {item.text}")
-    no_goal = by_goal.pop("", [])
-    lines = []
-    for goal, texts in by_goal.items():
-        lines += [f"### Goal: {goal}", *texts]
-    for heading, texts in (("No goal", no_goal), ("Pull requests", pull_requests)):
-        lines += [f"### {heading}", *texts] if texts else []
+def render_project(items: list[tuple[Group, Item]], first: int) -> list[str]:
+    """A project's items for /triage, numbered from first: by goal, in the file's
+    order, then those of no goal, then its pull requests, each with what it waits for
+    and its link."""
+    asked = sorted(
+        (item for group, item in items if not group.waits_for),
+        key=lambda item: item.goal_line,
+    )
+    sections: dict[str, list[str]] = {}
+    for item in [*(i for i in asked if i.goal), *(i for i in asked if not i.goal)]:
+        heading = f"Goal: {item.goal}" if item.goal else "No goal"
+        sections.setdefault(heading, []).append(item.text)
+    pull_requests = [
+        f"{item.text} · your {group.waits_for} · {item.link}"
+        for group, item in items
+        if group.waits_for
+    ]
+    if pull_requests:
+        sections["Pull requests"] = pull_requests
+    lines, number = [], first
+    for heading, texts in sections.items():
+        lines.append(f"### {heading}")
+        for text in texts:
+            lines.append(f"{number}. {text}")
+            number += 1
     return lines
 
 
 def render_needs_you(waiting: Waiting, order: list[str]) -> list[str]:
     """/triage's list: every item under its project, "## <owner>/<name>[ · <its
-    TODO.md>]", then one line naming the groups not set up, not read or incomplete."""
+    TODO.md>]", numbered in the list's order, then one line naming the groups not set
+    up, not read or incomplete."""
     projects = group_by_project(waiting, order)
     count = sum(len(items) for items in projects.values())
     lines = [f"# Needs you, {count} item(s) in {len(projects)} project(s)"]
+    first = 1
     for label, items in projects.items():
-        todo_files = [item.link for _, group, item in items if group.project]
+        todo_files = [item.link for group, item in items if group.project]
         lines.append(" · ".join([f"## {label}", *map(shorten_home, todo_files[:1])]))
-        lines += render_project(items)
+        lines += render_project(items, first)
+        first += len(items)
     lines += [] if projects else ["Nothing waits on you."]
-    if unread := list_unread_notes(waiting):
-        lines.append(f"- {'; '.join(unread)}: `/debrief detail`")
-    return lines
-
-
-def render_waits_on_you(waiting: Waiting, order: list[str]) -> list[str]:
-    """The overview's: the first questions and actions, numbered as /triage numbers
-    them, the rest counted (pull requests included), then the groups not set up, not
-    read or incomplete."""
-    items, asked = order_items(waiting, order)
-    shown = min(asked, WAITS_ON_YOU_SHOWN)
-    lines = ["# Waits on you"]
-    lines += [
-        f"{number}. {describe_item(*pair)}"
-        for number, pair in enumerate(items[:shown], 1)
-    ]
-    if not items:
-        lines.append("Nothing waits on you.")
-    elif not shown:
-        lines.append("No question or action: pull requests only.")
-    if len(items) > shown:
-        lines.append(f"… and {len(items) - shown} more: `/triage`")
     if unread := list_unread_notes(waiting):
         lines.append(f"- {'; '.join(unread)}: `/debrief detail`")
     return lines

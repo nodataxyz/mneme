@@ -95,7 +95,7 @@ order between them. Goals come below the tasks of no goal:
   - The files or notes to read before starting.
   ```
 
-  `/debrief now` shows, per goal, the first task with a next step.
+  `/debrief` shows it as its goal's next step.
 - When adding a task, the user may name an existing note it relates to: link it from
   the task. Adding a task never creates a note.
 - What waits on the user starts with `?` (a question, with the recommended answer
@@ -136,8 +136,8 @@ of the same name wins). A project's tasks, goals and deadlines are in its
 notebook's `TODO.md`.
 
 The **focus list** is the machine's, across owners: the projects the user focuses on,
-in their order, in `~/.config/mneme/focus` (local, never synced). `/debrief now` shows
-them with their tasks and goals, then the projects active this week that are not in it.
+in their order, in `~/.config/mneme/focus` (local, never synced). `/debrief` shows
+them with their goals, and `/delegate`'s list their tasks.
 
 ```
 # My order
@@ -149,7 +149,7 @@ acme/website
   dates and no states: a paused or finished project is left out of it, which drops
   nothing.
 - `todo.sh focus check` fails on format errors (a line not `<owner>/<name>`, a
-  project twice). `/debrief now` names the lines naming no project: report those;
+  project twice). `/debrief` names the lines naming no project: report those;
   never create a notebook to clear them.
 
 ## Operations

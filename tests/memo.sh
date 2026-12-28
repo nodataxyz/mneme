@@ -335,7 +335,7 @@ check "focus: no list yet says how to make one" contains "Create it: /todo focus
 printf '%s\n' '# My order' 'acme/alpha' 'acme/docs  ' '' 'acme/ghost' >"$focus_home/.config/mneme/focus"
 focus check
 check "focus: a valid list passes" exits 0 "$status"
-check "focus: a line naming no project is no format error: /debrief now says it" \
+check "focus: a line naming no project is no format error: /debrief says it" \
   lacks "ghost" "$output"
 printf '%s\n' 'acme/alpha' 'alpha' 'acme/alpha' >"$work/focus-bad"
 focus check "$work/focus-bad"
