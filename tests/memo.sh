@@ -164,6 +164,26 @@ printf '%s\n' '<!-- managed by /todo -->' '# Todo' >"$work/TODO.md"
 run_todo check "$work/TODO.md"
 check "todo: wrong title" contains ':2: second line must be "# TODO"' "$output"
 
+# A long title: warned about, by line, never an error; its mark, due date and answer
+# do not count.
+long_title=$(printf 'x%.0s' {1..81})
+cat >"$work/TODO.md" <<TODO
+<!-- managed by /todo -->
+# TODO
+
+- [ ] $long_title
+- [ ] ! @laptop ${long_title:1}. due 2099-01-15
+- [ ] ? $long_title? → yes
+- [ ] Short.
+  Its detail may be long: $long_title.
+- [ ] ? $long_title?
+- [x] $long_title
+TODO
+run_todo check "$work/TODO.md"
+check "titles: a long one is no error" exits 0 "$status"
+check "titles: long ones listed by line, open and unanswered only" contains \
+  $'moved under them: line(s) 4, 9\n' "$output"
+
 # The format as debrief reads it, from the same module (lib/todo_format.py).
 status=0
 output=$(python3 -I -c '
@@ -185,6 +205,17 @@ assert items[1].is_answered() and not items[1].is_on_user() and items[2].is_on_u
 assert strip_answer("? Keep it? Recommended: yes. → yes") == "? Keep it? Recommended: yes."
 assert strip_answer("! Open Settings → Users.") == "! Open Settings → Users."
 assert parse("no marker").items == []
+marked = parse("\n".join([
+    "<!-- managed by /todo -->", "# TODO", "- [ ] ! @laptop Rotate the key. due 2027-01-15",
+    "  Next: open it.", "  The backup needs it.", "- [ ] ? Keep it? Recommended: yes. → no, drop",
+    "- [ ] Once #1 is merged, tag it.", "- [ ] After the tag, say so.", "- [ ] Oncey.", "- [x] ! Did it.",
+    "- [ ] ! Ask.", "  Why. → done",
+])).items
+assert [i.name for i in marked[:3]] == ["Rotate the key", "Keep it? Recommended: yes", "Once #1 is merged, tag it"]
+assert [i.is_ready() for i in marked] == [False, False, False, False, True, False, False]
+assert marked[0].is_at_laptop() and marked[0].is_action() and not marked[1].is_action()
+assert (marked[0].detail, marked[0].due_day) == ("The backup needs it.", date(2027, 1, 15))
+assert [i.answer for i in marked] == ["", "no, drop", "", "", "", "", "done"] and marked[6].detail == "Why."
 odd = parse("\n".join([
     "<!-- managed by /todo -->", "# TODO", "## A", "- [ ] x.", "## B ", "- [ ] ? y? ",
     "## C  ·  [[c]] due 2027-01-15", "- [ ] z\u2028pasted.",

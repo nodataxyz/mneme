@@ -22,6 +22,15 @@ TODO_FILE = "TODO.md"  # a notebook's
 OPEN, TICKED = "- [ ] ", "- [x] "
 DETAIL_INDENT = "  "
 USER_PREFIXES = ("? ", "! ")  # a question, an action: on the user
+ACTION_PREFIX = "! "
+# What stands before a question's or action's own words: its mark, and "@laptop" on an
+# action the phone cannot do.
+MARK = re.compile(r"^[?!] (?:@laptop\s+)?")
+LAPTOP_MARK = re.compile(r"^! @laptop\b")
+# A task waiting on a condition starts with one of these (todo's SKILL.md, Format).
+CONDITION_PREFIXES = ("Once ", "After ")
+# A title's length, its mark, due date and answer left out: past it, check warns.
+TITLE_CHARS = 80
 # No heading gathers the tasks of no goal: they stand above the goals (an "Upkeep"
 # heading was that, before 2026-12-17).
 NO_GOAL_HEADING = "Upkeep"
@@ -78,6 +87,40 @@ class Item:
     last_line: str  # its last line in the file: the title's, or a detail line's
     is_ticked: bool = False
     next_step: str = ""  # its "Next: " detail line's step, if any
+    detail: str = ""  # its first other detail line, without the user's answer
+
+    @property
+    def name(self) -> str:
+        """Its title as the screens print it: without its mark, its due date, the
+        user's answer and a final period."""
+        return parse_due(strip_answer(MARK.sub("", self.title)))[0]
+
+    @property
+    def answer(self) -> str:
+        """The user's answer, "" for none."""
+        match = ANSWER.search(self.last_line) if self.is_asked() else None
+        return self.last_line[match.end() - 1 :].strip() if match else ""
+
+    @property
+    def due_day(self) -> date | None:
+        """The day it is due, when its date names one."""
+        return parse_due_day(self.title)[1]
+
+    def is_action(self) -> bool:
+        """An open action, answered or not: only the user can do it."""
+        return self.is_asked() and self.title.startswith(ACTION_PREFIX)
+
+    def is_at_laptop(self) -> bool:
+        """An action the phone cannot do."""
+        return bool(LAPTOP_MARK.search(self.title))
+
+    def is_conditional(self) -> bool:
+        """A task waiting on a condition ("Once …", "After …")."""
+        return self.title.startswith(CONDITION_PREFIXES)
+
+    def is_ready(self) -> bool:
+        """An open task Claude can do now: not the user's, waiting on no condition."""
+        return not (self.is_ticked or self.is_asked() or self.is_conditional())
 
     def is_answered(self) -> bool:
         """An open question or action the user answered after its text: it waits on
@@ -219,6 +262,8 @@ def parse(text: str) -> TodoFile:
                         errors.append((number, "a second next step for this task"))
                     step = detail.removeprefix(NEXT_STEP_PREFIX).strip()
                     item = replace(item, next_step=step)
+                elif not item.detail:
+                    item = replace(item, detail=strip_answer(detail))
                 parsed.items[-1] = item
         else:
             errors.append((number, UNEXPECTED_LINE))
@@ -234,7 +279,7 @@ def is_past_due(text: str, today: date) -> bool:
 
 def check(path: str, today: date) -> int:
     """todo.sh check: prints each format error, then the ticked, answered and past-due
-    items and goals; returns the exit code."""
+    items and goals, and the long titles; returns the exit code."""
     try:
         text = Path(path).read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -270,6 +315,16 @@ def check(path: str, today: date) -> int:
             "Goals past due:",
             *(f"  {goal.line}: {goal.heading}" for goal in past_due),
             sep="\n",
+        )
+    long_titles = [
+        str(item.line)
+        for item in parsed.open_items()
+        if len(item.name) > TITLE_CHARS and not item.is_answered()
+    ]
+    if long_titles:  # line numbers only: a file may hold dozens
+        print(
+            f"Titles over {TITLE_CHARS} characters, to shorten, their detail moved"
+            f" under them: line(s) {', '.join(long_titles)}"
         )
     if parsed.errors:
         print(f"{len(parsed.errors)} format error(s)")
