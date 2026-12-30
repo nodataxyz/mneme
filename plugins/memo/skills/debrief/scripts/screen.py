@@ -37,7 +37,7 @@ class Sources:
     """What the screen is made of, as read."""
 
     projects: Projects
-    waiting: Waiting
+    waiting: Waiting | None  # None: not read
     milestones: list[Milestone] = field(default_factory=list)
     risks: list[str] = field(default_factory=list)  # in short
     notes: list[str] = field(default_factory=list)  # what was not read or not set up
@@ -123,7 +123,10 @@ def render_project(project: Project, sources: Sources) -> list[str]:
 def render_in_all(sources: Sources) -> list[str]:
     """The scope: what dixie can do, what waits on the user, what is at risk."""
     ready = sum(project.count_ready() for project in sources.projects.in_focus)
-    waiting = sum(project.count() for project in order_waits(sources.waiting, []))
+    waiting = "not read"
+    if sources.waiting:
+        waits = order_waits(sources.waiting, [])
+        waiting = str(sum(project.count() for project in waits))
     strays = len(sources.projects.strays)
     risks = [f"{strays} clone{'' if strays == 1 else 's'} left out"] if strays else []
     risks += sources.risks

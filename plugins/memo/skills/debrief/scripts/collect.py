@@ -62,7 +62,7 @@ from typing import Any
 
 from health import collect_health, health_problems, read_health
 from milestones import read_milestones
-from projects import Projects, read_projects, read_risks
+from projects import Projects, Risk, read_projects, read_risks
 from ready import UnknownScope, render_ready
 from repositories import (
     COMMIT_REFS,
@@ -87,7 +87,6 @@ from transcripts import (
     written_since,
 )
 from waiting import (
-    Waiting,
     collect_waiting,
     list_unread_notes,
     read_waiting,
@@ -742,7 +741,7 @@ def collect_screen() -> list[str]:
     """The machine's screen (screen.py), its sources read at once; one that cannot be
     read is said at its end, the rest still shown."""
     now = datetime.now().astimezone()
-    sources = Sources(Projects(), Waiting())
+    sources = Sources(Projects(), None)
     try:
         sources.projects = read_projects()
     except Exception as error:  # noqa: BLE001 - any failure stays in its source
@@ -767,11 +766,14 @@ def collect_screen() -> list[str]:
                 sources.notes.append(f"{name}: not read: {describe_failure(error)}")
                 return default
 
-        sources.waiting = read("waiting", sources.waiting)
+        sources.waiting = read("waiting", None)
         sources.stopped_sessions = read("sessions", [])
-        sources.risks = [risk.short for risk in read("risks", [])]
-        sources.risks += read("health", [])
-    sources.notes += list_unread_notes(sources.waiting)
+        # Not read is a risk too, as for one of Health's checks: never "nothing".
+        risks = read("risks", [Risk("projects (not read)", "")])
+        sources.risks = [risk.short for risk in risks]
+        sources.risks += read("health", ["health (not read)"])
+    if sources.waiting:
+        sources.notes += list_unread_notes(sources.waiting)
     return render_screen(sources, now)
 
 
