@@ -256,21 +256,31 @@ def read_failed_run(project: Project) -> None:
         project.failed_run = f"its CI fails on {branch} ({names})."
 
 
-def assess_risks(project: Project, today: date) -> list[str]:
+@dataclass(frozen=True)
+class Risk:
+    """Something wrong: in short for the screen, a sentence for the detail."""
+
+    short: str
+    text: str
+
+
+def assess_risks(project: Project, today: date) -> list[Risk]:
     """What is wrong: its goals and items past due, its failed CI."""
-    risks = [
+    past_due = [
         f"{name_place(project.label, goal.name)}: this goal was due on {goal.due},"
         " still open."
         for goal in project.todo.goals
         if goal.is_past_due(today)
     ]
-    risks += [
+    past_due += [
         f"{name_place(project.label, item.goal)}: “{item.name}” was due on {item.due}."
         for item in project.todo.open_items()
         if item.is_past_due(today)
     ]
+    risks = [Risk(f"{project.label} (past due)", text) for text in past_due]
     if project.failed_run:
-        risks.append(f"{project.label}: {project.failed_run}")
+        text = f"{project.label}: {project.failed_run}"
+        risks.append(Risk(f"{project.label} (CI fails)", text))
     return risks
 
 
@@ -348,9 +358,9 @@ def find_active(projects: list[Project], now: datetime) -> list[Project]:
     return [project for _, project in sorted(active, key=lambda p: p[0], reverse=True)]
 
 
-def read_risks(projects: Projects, now: datetime) -> list[str]:
-    """What is wrong in the projects in focus and those active this week, a sentence
-    each (the clones left out: Projects.strays)."""
+def read_risks(projects: Projects, now: datetime) -> list[Risk]:
+    """What is wrong in the projects in focus and those active this week (the clones
+    left out: Projects.strays)."""
     focus = projects.in_focus
     watched = focus + [p for p in find_active(projects.every, now) if p not in focus]
     with ThreadPoolExecutor(max_workers=CI_READERS) as pool:  # waiting on gh
@@ -361,6 +371,9 @@ def read_risks(projects: Projects, now: datetime) -> list[str]:
         if project.ci_not_read:
             reasons.setdefault(project.ci_not_read, []).append(project.label)
     return risks + [
-        f"{', '.join(labels)}: CI could not be read ({why.rstrip('.')})."
+        Risk(
+            "CI not read",
+            f"{', '.join(labels)}: CI could not be read ({why.rstrip('.')}).",
+        )
         for why, labels in reasons.items()
     ]

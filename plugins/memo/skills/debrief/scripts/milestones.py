@@ -24,14 +24,10 @@ class Milestone:
     name: str
     day: date
 
-    def holds_goal(self, owner: str, goal: Goal | None) -> bool:
-        """Whether an owner's goal is due that day."""
-        return owner == self.owner and goal is not None and goal.day == self.day
-
     def holds(self, owner: str, item: Item, goal: Goal | None) -> bool:
         """Whether an owner's item is one of its tasks: due that day, or its goal is."""
-        is_due = owner == self.owner and item.due_day == self.day
-        return is_due or self.holds_goal(owner, goal)
+        days = (item.due_day, goal.day if goal else None)
+        return owner == self.owner and self.day in days
 
 
 def read_milestone(owner: str, note: Path) -> Milestone | str | None:
