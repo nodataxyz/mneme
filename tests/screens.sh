@@ -228,6 +228,23 @@ echo '[{"pid":1,"sessionId":"a","cwd":"/x","kind":"interactive","status":"waitin
 run
 [[ $output == *$'\n\nstopped at a prompt: app-one work' ]] || { echo "FAIL sessions: the one stopped at a prompt, last"; failures=$((failures + 1)); }
 
+# A source that fails whole: said where its number or its risks would stand.
+output=$(python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+import collect
+def fail(*_):
+    raise OSError("broken")
+collect.read_waiting = collect.read_risks = collect.read_health = fail
+print("\n".join(collect.collect_screen()))
+collect.read_projects = fail
+print("\n".join(collect.collect_screen()))
+' "$(dirname "$COLLECT")" 2>&1) || true
+contains "not read: what waits and the risks, no 0 nor nothing" \
+  $'\n        waiting on you: not read (/triage)\n        at risk: projects (not read), health\n          (not read)\n'
+contains "not read: without the projects, no screen" $'\nDebrief · projects not read: broken'
+contains "not read: why, below" $'\n! waiting: not read: broken\n'
+
 # Sources missing: said at the end, the rest still shown.
 printf '#!/bin/sh\necho "gh: signed out" >&2; exit 1\n' >"$HOME/bin/gh"
 echo 'not json' >"$HOME/sessions"

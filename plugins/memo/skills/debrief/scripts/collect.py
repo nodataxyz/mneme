@@ -62,7 +62,7 @@ from typing import Any
 
 from health import collect_health, health_problems, read_health
 from milestones import read_milestones
-from projects import Projects, read_projects, read_risks
+from projects import read_projects, read_risks
 from ready import UnknownScope, render_ready
 from repositories import (
     COMMIT_REFS,
@@ -87,7 +87,6 @@ from transcripts import (
     written_since,
 )
 from waiting import (
-    Waiting,
     collect_waiting,
     list_unread_notes,
     read_waiting,
@@ -740,13 +739,12 @@ def render_risks() -> list[str]:
 
 def collect_screen() -> list[str]:
     """The machine's screen (screen.py), its sources read at once; one that cannot be
-    read is said at its end, the rest still shown."""
+    read is said at its end, the rest still shown. Without the projects, no screen."""
     now = datetime.now().astimezone()
-    sources = Sources(Projects(), Waiting())
     try:
-        sources.projects = read_projects()
-    except Exception as error:  # noqa: BLE001 - any failure stays in its source
-        sources.notes.append(f"projects: not read: {describe_failure(error)}")
+        sources = Sources(read_projects(), None)
+    except Exception as error:  # noqa: BLE001 - said, not raised
+        return [f"Debrief · projects not read: {describe_failure(error)}"]
     sources.notes += sources.projects.notes
     sources.milestones, problems = read_milestones(sources.projects.stores)
     sources.notes += problems
@@ -755,7 +753,9 @@ def collect_screen() -> list[str]:
         futures = {
             "waiting": pool.submit(read_waiting, sources.projects),
             "sessions": pool.submit(name_stopped_sessions),
-            "risks": pool.submit(read_risks, sources.projects, now),
+            "risks": pool.submit(
+                lambda: [risk.short for risk in read_risks(sources.projects, now)]
+            ),
             "health": pool.submit(lambda: health_problems(read_health())),
         }
 
@@ -767,11 +767,13 @@ def collect_screen() -> list[str]:
                 sources.notes.append(f"{name}: not read: {describe_failure(error)}")
                 return default
 
-        sources.waiting = read("waiting", sources.waiting)
+        sources.waiting = read("waiting", None)
         sources.stopped_sessions = read("sessions", [])
-        sources.risks = [risk.short for risk in read("risks", [])]
-        sources.risks += read("health", [])
-    sources.notes += list_unread_notes(sources.waiting)
+        # Not read is a risk too, as for one of Health's checks: never "nothing".
+        sources.risks = read("risks", ["projects (not read)"])
+        sources.risks += read("health", ["health (not read)"])
+    if sources.waiting:
+        sources.notes += list_unread_notes(sources.waiting)
     return render_screen(sources, now)
 
 
