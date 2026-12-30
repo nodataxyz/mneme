@@ -5,11 +5,12 @@ An overview: one line per goal, its name cut to one line, and one word for who h
 next step (name_holder). No item's title nor its why: those are /triage's and /delegate's.
 
 - A milestone (milestones.py): its day, whether dixie can go on, how many items wait on
-  the user for it. MARK stands on its line and on each goal it has open work in.
+  the user for it. MARK stands on its line and on each line below that holds some of its
+  work.
 - A focus project: a line per goal, and one for its tasks under none.
 - In all: dixie's ready tasks in the focus projects (/delegate's), everything waiting on
   the user (/triage's), what is at risk, in short (`/debrief detail` says it in full).
-- Below, what was not read or not set up.
+- Below, what was not read or not set up; last, the sessions stopped at a prompt.
 """
 
 from dataclasses import dataclass, field
@@ -40,15 +41,16 @@ class Sources:
     milestones: list[Milestone] = field(default_factory=list)
     risks: list[str] = field(default_factory=list)  # in short
     notes: list[str] = field(default_factory=list)  # what was not read or not set up
+    stopped_sessions: list[str] = field(default_factory=list)  # at a prompt: names
 
 
 def name_holder(items: list[Item]) -> str:
-    """Who holds the next step of a goal's items: the user as soon as one waits on them,
-    else dixie, else a condition; nobody when there is none."""
-    if any(item.is_on_user() for item in items):
-        return USER
+    """Who holds the next step of a goal's items: dixie while it can go on, else the
+    user when one waits on them, else a condition; nobody when there is none."""
     if any(item.is_on_claude() for item in items):
         return DIXIE
+    if any(item.is_on_user() for item in items):
+        return USER
     return CONDITION if items else NOBODY
 
 
@@ -93,7 +95,7 @@ def render_milestone(
 
 
 def render_line(name: str, items: list[Item], is_marked: bool = False) -> str:
-    """A goal's line: its name, a milestone's mark, who holds its next step."""
+    """A goal's line, or no goal's: its name, a milestone's mark, who holds its next step."""
     mark = MARK if is_marked else " "
     return f"  {cut(name, NAME_WIDTH):<{NAME_WIDTH}} {mark}   {name_holder(items)}"
 
@@ -104,7 +106,7 @@ def render_project(project: Project, sources: Sources) -> list[str]:
     lines = [project.name if names.count(project.name) == 1 else project.label]
     if project.todo_problem:
         return lines + wrap(project.todo_problem, PHONE_WIDTH, "  ", "  ")
-    marked = {
+    marked = {  # the goals holding a milestone's work, "" for no goal
         item.goal
         for milestone in sources.milestones
         for item in list_milestone_items(milestone, project)
@@ -114,7 +116,7 @@ def render_project(project: Project, sources: Sources) -> list[str]:
         lines.append(render_line(goal.name, own, goal.name in marked))
     without = [item for item in project.todo.items if not item.goal]
     if without:
-        lines.append(render_line(NO_GOAL, without))
+        lines.append(render_line(NO_GOAL, without, "" in marked))
     return lines if len(lines) > 1 else [*lines, "  nothing open"]
 
 
@@ -137,6 +139,7 @@ def render_in_all(sources: Sources) -> list[str]:
 def render_screen(sources: Sources, now: datetime) -> list[str]:
     """Every line, a blank one between sections."""
     projects = sources.projects
+    stopped = ", ".join(sources.stopped_sessions)
     sections = [
         [f"Debrief · {now:%a} {now.day} {now:%b}"],
         *(render_milestone(each, projects, now) for each in sources.milestones),
@@ -147,5 +150,6 @@ def render_screen(sources: Sources, now: datetime) -> list[str]:
             for note in dict.fromkeys(sources.notes)
             for line in wrap(f"! {note}", PHONE_WIDTH)
         ],
+        wrap(f"stopped at a prompt: {stopped}", PHONE_WIDTH) if stopped else [],
     ]
     return [line for part in sections if part for line in [*part, ""]][:-1]

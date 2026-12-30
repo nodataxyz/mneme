@@ -98,6 +98,7 @@ MACHINE = "machine"
 DETAIL = "detail"
 NEEDS_YOU = "needs-you"
 READY = "ready"
+STOPPED = "waiting"  # a live session's status: at a prompt, to allow a tool or answer
 # The machine's lists for other skills: outside clones only, no period nor detail.
 MACHINE_LISTS = {NEEDS_YOU: "/triage", READY: "/delegate"}
 TEST_FOLDERS = (Path("/tmp"), Path.home() / "tmp")
@@ -608,6 +609,15 @@ def render_live_sessions(own_session_id: str | None, root: Path | None) -> list[
     return ["# Running", *(lines or ["- none"])]
 
 
+def name_stopped_sessions() -> list[str]:
+    """The live sessions stopped at a prompt, by name (else their folder)."""
+    return [
+        session.name or shorten_home(session.cwd)
+        for session in read_live_sessions()
+        if session.status == STOPPED
+    ]
+
+
 def parse_args(argv: list[str]) -> tuple[str | None, list[str], str | None, bool]:
     """Split argv into (machine or a repository, period words, session id, detail)."""
     words, session_id = list(argv), None
@@ -744,6 +754,7 @@ def collect_screen() -> list[str]:
     with ThreadPoolExecutor() as pool:
         futures = {
             "waiting": pool.submit(read_waiting, sources.projects),
+            "sessions": pool.submit(name_stopped_sessions),
             "risks": pool.submit(read_risks, sources.projects, now),
             "health": pool.submit(lambda: health_problems(read_health())),
         }
@@ -757,6 +768,7 @@ def collect_screen() -> list[str]:
                 return default
 
         sources.waiting = read("waiting", sources.waiting)
+        sources.stopped_sessions = read("sessions", [])
         sources.risks = [risk.short for risk in read("risks", [])]
         sources.risks += read("health", [])
     sources.notes += list_unread_notes(sources.waiting)

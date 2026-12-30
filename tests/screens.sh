@@ -28,7 +28,7 @@ mkdir -p "$HOME/bin"
 {
   export PATH="$HOME/bin:$PATH"
   printf '#!/bin/sh\ncase "$*" in *--review-requested*) cat "$HOME/reviews";; *) echo "[]";; esac\n' >"$HOME/bin/gh"
-  printf '#!/bin/sh\necho "[]"\n' >"$HOME/bin/claude"
+  printf '#!/bin/sh\ncat "$HOME/sessions"\n' >"$HOME/bin/claude"
   printf '#!/bin/sh\nexit 0\n' >"$HOME/bin/folio"
   printf '#!/bin/sh\ncase "$*" in *show*) printf "LoadState=loaded\\nActiveState=active\\n";; esac\n' >"$HOME/bin/systemctl"
 }
@@ -36,6 +36,7 @@ chmod +x "$HOME/bin/"*
 echo '[]' >"$HOME/reviews"
 
 store=$HOME/notes/acme/notebooks
+echo '[]' >"$HOME/sessions"
 mkdir -p "$store" "$HOME/.config/mneme"
 touch "$store/.folio"
 printf '%s\n' '# My order' acme/app-one acme/app-two acme/ghost >"$HOME/.config/mneme/focus"
@@ -137,15 +138,15 @@ prints "screen: whole" "Debrief · $today_said
 $(printf '%*s' $((13 + ${#soon_said})) '')1 waits on you
 
 app-one
-  Portal                                 you
-  Staff console                          you
+  Portal                                 dixie
+  Staff console                          dixie
   One sign-in                        ◆   dixie
   Import                             ◆   dixie
   Export                                 dixie
   Old goal                               done
-  no goal                                you
+  no goal                            ◆   dixie
 app-two
-  no goal                                you
+  no goal                                dixie
 
 IN ALL  dixie can go on: 12 tasks (/delegate)
         waiting on you: 5 (/triage)
@@ -223,9 +224,15 @@ run
 contains "in all: a pull request counted" $'\n        waiting on you: 6 (/triage)\n'
 echo '[]' >"$HOME/reviews"
 
+echo '[{"pid":1,"sessionId":"a","cwd":"/x","kind":"interactive","status":"waiting","name":"app-one work"},{"pid":2,"sessionId":"b","cwd":"/y","kind":"interactive","status":"idle","name":"idle one"}]' >"$HOME/sessions"
+run
+[[ $output == *$'\n\nstopped at a prompt: app-one work' ]] || { echo "FAIL sessions: the one stopped at a prompt, last"; failures=$((failures + 1)); }
+
 # Sources missing: said at the end, the rest still shown.
 printf '#!/bin/sh\necho "gh: signed out" >&2; exit 1\n' >"$HOME/bin/gh"
+echo 'not json' >"$HOME/sessions"
 run
+contains "not read: sessions said" "! sessions: not read: "
 contains "not read: pull requests said" "! pull requests not read: gh: signed out"
 contains "not read: the milestone still shown" "◆ Alpha · "
 sed -i "s/^milestone: .*/milestone: soon/" "$store/alpha.md"
@@ -251,6 +258,7 @@ contains "a TODO.md not managed: said, with what to run" $'app-two\n  TODO.md no
 
 
 # One project, its lines as its tasks change.
+echo '[]' >"$HOME/sessions"
 printf '#!/bin/sh\necho "[]"\n' >"$HOME/bin/gh"
 rm -r "$store/app-one" "$store/other"
 write_todo app-two <<TODO
@@ -265,6 +273,10 @@ write_todo app-two <<TODO
 
 ## Waiting
 - [ ] After release #12: its own app.
+
+## Waiting and asked
+- [ ] Once the port is open, connect.
+- [ ] ? Which host?
 
 ## Ready and asked
 - [ ] The pages.
@@ -288,13 +300,14 @@ app-two
   Answered                               dixie
   Ticked                                 dixie
   Waiting                                waiting
-  Ready and asked                        you
+  Waiting and asked                      you
+  Ready and asked                        dixie
   A name of just thirty-four letters     you
   A name one longer than thirty-fou… ◆   waiting
   no goal                                dixie
 
 IN ALL  dixie can go on: 2 tasks (/delegate)
-        waiting on you: 2 (/triage)
+        waiting on you: 3 (/triage)
         at risk: nothing"
 rm "$store/long.md"
 run ready

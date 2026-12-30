@@ -361,14 +361,17 @@ waits on the user with them. On the machine, **one screen** (`/debrief`), top to
 
 - each **milestone** set;
 - the **focus projects**, a line per goal with one word for who holds its next step;
-- **In all**: three lines giving the scope.
+- **In all**: three lines giving the scope;
+- a last line, only when a live session is stopped at a prompt, naming it.
 
 It is an overview (user, 2026-12-29 and 30: the first version showed "too much detail"):
 no item's title nor its why, which are `/triage`'s and `/delegate`'s, and no "next step"
 for the user: taking the first item of the focus order was arbitrary, and how to choose
-one is not decided. Goals and milestones stay visible, states are words. The script prints
-it whole and the skill copies it, no model rewording a line, so it is the same at every
-run and comes at once. It has one width, a phone's (`layout.py`).
+one is not decided. Goals and milestones stay visible, states are words. A goal says
+`you` only where dixie is stuck without the user (user, 2026-12-30: with "anything waits
+on you", most goals said it); In all counts everything that waits on them. The script
+prints it whole and the skill copies it, no model rewording a line, so it is the same at
+every run and comes at once. It has one width, a phone's (`layout.py`).
 
 `detail`, or one repository, gives Done, Running, Waiting on you (and, on the machine, At
 risk in full and Health): a compact dump the skill turns into the report, grouped by the script
@@ -400,7 +403,7 @@ skills/triage/
 | Section | What | Sources |
 |---|---|---|
 | Milestone | per milestone, nearest first: ◆, its name and day, whether dixie can go on, how many items wait on the user for it | the stores' root notes, `TODO.md` |
-| Focus projects | per goal, and for the tasks under none, its name cut to one line, ◆ when a milestone has open work in the goal, and who holds the next step: `you` as soon as an item waits on the user, else `dixie` (a ready task, or an answer or a tick to act on), else `waiting` (on a condition), `done` with no task left (`screen.name_holder`) | `TODO.md`, the focus list |
+| Focus projects | per goal, and for the tasks under none, its name cut to one line, ◆ when it holds some of a milestone's work, and who holds the next step: `dixie` while it can go on (a ready task, or an answer or a tick to act on), else `you` when an item waits on the user, else `waiting` (on a condition), `done` with no task left (`screen.name_holder`) | `TODO.md`, the focus list |
 | In all | dixie's ready tasks in the focus projects (`ready`'s count); everything waiting on the user (`needs-you`'s count); what is at risk, each named in short (`<project> (past due)`), in full in the detail | the above |
 | At risk | only what is wrong: of every owner of `DEBRIEF_OWNERS`, a repository's clones left out (the screen gives their number; the detail names each, saying if it holds its own notebook, and the one that counts); of the projects in focus or worked on in 7 days (calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its notebook and no other project's; bots and the stash left out), past-due goals and items, a workflow's failed latest run on the default branch; Health's problems. The screen names each in short, the detail in full | the projects, memo's places, git, transcripts, `gh run list`, Health's |
 | `ready` | what the user answered or ticked that no session acted on; then, by project in the focus list's order and by goal, each ready task (open, not `?` / `!`, not "Once …" / "After …"), numbered; per project, a line for what waits on the user and one for what waits on something else. The focus projects, one project, an owner's, or all | `TODO.md`, the focus list |
