@@ -223,9 +223,9 @@ marked = parse("\n".join([
 ])).items
 assert [i.name for i in marked[:3]] == ["Rotate the key", "Keep it? Recommended: yes", "Once #1 is merged, tag it"]
 assert [i.is_ready() for i in marked] == [False, False, False, False, True, False, False]
-assert marked[0].is_at_laptop() and marked[0].is_action() and not marked[1].is_action()
-assert (marked[0].detail, marked[0].due_day) == ("The backup needs it.", date(2027, 1, 15))
-assert [i.answer for i in marked] == ["", "no, drop", "", "", "", "", "done"] and marked[6].detail == "Why."
+assert marked[0].is_action() and not marked[1].is_action()
+assert (marked[0].next_step, marked[0].due_day) == ("open it.", date(2027, 1, 15))
+assert [i.answer for i in marked] == ["", "no, drop", "", "", "", "", "done"]
 odd = parse("\n".join([
     "<!-- managed by /todo -->", "# TODO", "## A", "- [ ] x.", "## B ", "- [ ] ? y? ",
     "## C  ·  [[c]] due 2027-01-15", "- [ ] z\u2028pasted.",

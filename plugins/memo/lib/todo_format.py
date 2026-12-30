@@ -26,7 +26,6 @@ ACTION_PREFIX = "! "
 # What stands before a question's or action's own words: its mark, and "@laptop" on an
 # action the phone cannot do.
 MARK = re.compile(r"^[?!] (?:@laptop\s+)?")
-LAPTOP_MARK = re.compile(r"^! @laptop\b")
 # A task waiting on a condition starts with one of these (todo's SKILL.md, Format).
 CONDITION_PREFIXES = ("Once ", "After ")
 # A title's length, its mark, due date and answer left out: past it, check warns.
@@ -91,8 +90,6 @@ class Item:
     last_line: str  # its last line in the file: the title's, or a detail line's
     is_ticked: bool = False
     next_step: str = ""  # its "Next: " detail line's step, if any
-    # Its first other detail lines, to the end of a sentence, without the user's answer.
-    detail: str = ""
 
     @property
     def name(self) -> str:
@@ -135,10 +132,6 @@ class Item:
         """An open action, answered or not: only the user can do it."""
         return self.is_asked() and self.title.startswith(ACTION_PREFIX)
 
-    def is_at_laptop(self) -> bool:
-        """An action the phone cannot do."""
-        return bool(LAPTOP_MARK.search(self.title))
-
     def is_conditional(self) -> bool:
         """A task waiting on a condition ("Once …", "After …")."""
         return self.title.startswith(CONDITION_PREFIXES)
@@ -172,6 +165,10 @@ class TodoFile:
     goals: list[Goal] = field(default_factory=list)
     items: list[Item] = field(default_factory=list)
     errors: list[tuple[int, str]] = field(default_factory=list)  # (line, message)
+
+    def find_goal(self, name: str) -> Goal | None:
+        """The goal of that name; None for a task's under none."""
+        return next((goal for goal in self.goals if goal.name == name), None)
 
     def open_items(self) -> list[Item]:
         """The items not ticked, in order."""
@@ -283,9 +280,6 @@ def parse(text: str) -> TodoFile:
                         errors.append((number, "a second next step for this task"))
                     step = detail.removeprefix(NEXT_STEP_PREFIX).strip()
                     item = replace(item, next_step=step)
-                elif not item.detail.endswith((".", "?", "!")):  # a sentence wrapped
-                    sentence = f"{item.detail} {strip_answer(detail)}".strip()
-                    item = replace(item, detail=sentence)
                 parsed.items[-1] = item
         else:
             errors.append((number, UNEXPECTED_LINE))

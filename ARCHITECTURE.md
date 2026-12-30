@@ -61,7 +61,7 @@ alone: a user with notebooks and no logbook enables `memo` only.
 | `log` | what happened | `~/logbook/log` (automatic) | transcripts | `/log <question>`; hooks |
 | `todo` | what is left to do in a project, in goals when wanted; the user's focus | `TODO.md` in the folder's notebook; the focus list (`~/.config/mneme/focus`) | them | `/todo`; when work leaves something open |
 | `note` | what is being worked out | notes in the folder's notebook | them | `/note`; a session on its own (see note) |
-| `debrief` | where things stand, what now | nothing | transcripts, `TODO.md`, the focus list, the milestones, the stores' health, git, GitHub, live sessions | `/debrief [machine\|<repository>] [laptop] [period] [detail]` |
+| `debrief` | where things stand, what now | nothing | transcripts, `TODO.md`, the focus list, the milestones, the stores' health, git, GitHub, live sessions | `/debrief [machine\|<repository>] [period] [detail]` |
 | `triage` | what the user decides on what waits | answers on `TODO.md` lines, through `todo` | what waits on the user, by project, as debrief groups it | `/triage [project]` |
 | `retro` | what slowed the week down | `~/logbook/retro` (its reports) | transcripts, log | user only: `/retro [YYYY-Www] [--subagents]` |
 
@@ -254,7 +254,7 @@ A project's work per notebook in `<notebook>/TODO.md`: a list of tasks, and, onl
 when the user asks, **goals** below them: a
 functionality for the project's user, made of tasks, several open at once in no
 order. Goals are never required; `?` and `!` mark what the user can answer or do now,
-`! @laptop` an action the phone cannot do. The syntax: `todo`'s `SKILL.md`. Done tasks are deleted; the store's history records
+`! @laptop` an action the phone cannot do, for `/triage` to skip. The syntax: `todo`'s `SKILL.md`. Done tasks are deleted; the store's history records
 them.
 
 - **The `TODO.md` format is an interface**, owned by `todo`: `lib/todo_format.py`
@@ -262,7 +262,7 @@ them.
   it through the same module (Interactions). A
   `PostToolUse` hook runs the check after every edit of a managed `TODO.md`.
 - **Titles**: a task's first line is its title, 80 characters at most, its detail under
-  it: the screens print titles as they are, no model shortening them. `check` warns,
+  it: the lists (`ready`, `needs-you`) print titles as they are, no model shortening them. `check` warns,
   never fails: lists written before it hold long ones, each shortened once by its own
   project's session.
 - **Misplaced items** are moved by the session that finds them, to another project of the
@@ -271,8 +271,8 @@ them.
   the item, and deleted with it.
 - **Resume notes**: a task interrupted at a session's wrap-up stays first, with a
   `Next: <step>` detail line, and its detail file becomes a resume note (done, branch
-  or pull request, what to read first), for `/debrief`, the restart command
-  (debrief). The step lives in `TODO.md`, so debrief reads no detail file.
+  or pull request, what to read first), for the session that
+  resumes it.
 - **Goals are proposed, not asked for, and only when wanted**: on the user's word,
   `todo goals` reads the project's `TODO.md` and notes and proposes, in one go, how
   its tasks group into goals; the user corrects it, then it is written. "What's
@@ -359,16 +359,16 @@ flags only folders there.
 One read-only report on where dixie stands, and `triage`, which goes through what
 waits on the user with them. On the machine, **one screen** (`/debrief`), top to bottom:
 
-- **Next**: one step for the user;
 - each **milestone** set;
-- the **focus projects**, a line per goal with its state in words;
-- **In all**: three lines giving the scope, the only place for numbers.
+- the **focus projects**, a line per goal with one word for who holds its next step;
+- **In all**: three lines giving the scope.
 
-What it holds to (user, 2026-12-28; the former overview, grouped by kind and full of
-counts, was "a lot of numbers, more stats than understanding"): goals and milestones stay
-visible, each fact shows once, states are words. The script prints it whole and the
-skill copies it, no model rewording a line, so it is the same at every run and comes at
-once. It is wrapped for the phone (`layout.py`), or for the laptop when the user says so.
+It is an overview (user, 2026-12-29 and 30: the first version showed "too much detail"):
+no item's title nor its why, which are `/triage`'s and `/delegate`'s, and no "next step"
+for the user: taking the first item of the focus order was arbitrary, and how to choose
+one is not decided. Goals and milestones stay visible, states are words. The script prints
+it whole and the skill copies it, no model rewording a line, so it is the same at every
+run and comes at once. It has one width, a phone's (`layout.py`).
 
 `detail`, or one repository, gives Done, Running, Waiting on you (and, on the machine, At
 risk in full and Health): a compact dump the skill turns into the report, grouped by the script
@@ -379,7 +379,7 @@ for `/delegate` (the agent's own skill, outside mneme), which is printed as it i
 
 ```
 skills/debrief/
-  SKILL.md            /debrief [machine|<repository>] [laptop] [period] [detail]: collect, then report
+  SKILL.md            /debrief [machine|<repository>] [period] [detail]: collect, then report
   scripts/collect.py  entry point: reads the sources, Done and Running, then the modules below
   scripts/screen.py   the machine's screen
   scripts/ready.py    the list for /delegate
@@ -399,11 +399,10 @@ skills/triage/
 
 | Section | What | Sources |
 |---|---|---|
-| Next | one step: a session stopped at a prompt; else the first action or pull request waiting on the user that they can do from where they are (`@laptop` ones only at the laptop), in the focus list's order, then the other projects'; else the first question; else that nothing from here holds up work, and the first action for the laptop. Said nowhere else on the screen ("the step above") | `claude agents --json`, Waiting on you's |
-| Milestone | per milestone, nearest first: its name and day, dixie's next step, what waits on the user for it | the stores' root notes, `TODO.md` |
-| Focus projects | per goal, and for the tasks under none, one state in words, that of one item: the user's action, else dixie's work, else the user's question (the one place that picks it: `Screen.pick`); `in <milestone>` when that item is the milestone's. A goal's own due date follows. A project without goals: what waits on the user there, else its state | `TODO.md`, the focus list |
-| In all | dixie's ready tasks in the focus projects (`ready`'s count); everything waiting on the user (`needs-you`'s count), from here and `@laptop`; what is at risk, five lines at most, the rest counted | the above |
-| At risk | only what is wrong: of every owner of `DEBRIEF_OWNERS`, a repository's clone left out (two clones: the one left out, saying if it holds its own notebook, and the one that counts; several: their number, the detail listing them); of the projects in focus or worked on in 7 days (calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its notebook and no other project's; bots and the stash left out), past-due goals and items, a workflow's failed latest run on the default branch; Health's problems, no paths (the detail keeps them) | the projects, memo's places, git, transcripts, `gh run list`, Health's |
+| Milestone | per milestone, nearest first: ◆, its name and day, whether dixie can go on, how many items wait on the user for it | the stores' root notes, `TODO.md` |
+| Focus projects | per goal, and for the tasks under none, its name cut to one line, ◆ when a milestone has open work in the goal, and who holds the next step: `you` as soon as an item waits on the user, else `dixie` (a ready task or an answer to act on), else `waiting` (on a condition), `done` with no open task (`screen.name_holder`) | `TODO.md`, the focus list |
+| In all | dixie's ready tasks in the focus projects (`ready`'s count); everything waiting on the user (`needs-you`'s count); what is at risk, each named in short (`<project> (past due)`), in full in the detail | the above |
+| At risk | only what is wrong: of every owner of `DEBRIEF_OWNERS`, a repository's clones left out (the screen gives their number; the detail names each, saying if it holds its own notebook, and the one that counts); of the projects in focus or worked on in 7 days (calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its notebook and no other project's; bots and the stash left out), past-due goals and items, a workflow's failed latest run on the default branch; Health's problems. The screen names each in short, the detail in full | the projects, memo's places, git, transcripts, `gh run list`, Health's |
 | `ready` | what the user answered or ticked that no session acted on; then, by project in the focus list's order and by goal, each ready task (open, not `?` / `!`, not "Once …" / "After …"), numbered; per project, a line for what waits on the user and one for what waits on something else. The focus projects, one project, an owner's, or all | `TODO.md`, the focus list |
 | Running | live sessions | `claude agents --json`, the process tree, transcripts |
 | Done | per repository: features, fixes, chores, pull requests, issues, unfinished work | transcripts, git (the user's commits, status now), GitHub events |

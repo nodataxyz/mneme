@@ -1,7 +1,7 @@
 ---
 name: debrief
-description: One read-only report on dixie. On the machine, one screen printed as the script gives it - Next (one step for the user), the milestones when set, the focus list's projects with a line per goal and its state in words, In all (what dixie can do alone, what waits on the user, what is at risk) - for the phone, or for the laptop when the user says they are at it; with detail, or for one repository, Done (what was done, from git, GitHub events and Claude Code transcripts), Running (the live Claude sessions), Waiting on you. Use when the user asks where they are, what now, what they should focus on, what was done, what is running, what is waiting on them, for a debrief, a status (of the machine or of one repository), or a summary of a day or week. Arguments, all optional - machine, or a repository (<name>, <owner>/<name> or a path; default: the clone of the current folder, else the machine; inside a clone, only that clone), laptop, then a period for Done (today, yesterday, week, YYYY-MM-DD, or YYYY-MM-DD to YYYY-MM-DD; default today; on the machine it gives the detail), then detail for the full report.
-argument-hint: "[machine|<repository>] [laptop] [period] [detail]"
+description: One read-only report on dixie. On the machine, one screen printed as the script gives it - the milestones when set, the focus list's projects with a line per goal and who holds its next step (you, dixie, waiting), In all (what dixie can do alone, what waits on the user, what is at risk); with detail, or for one repository, Done (what was done, from git, GitHub events and Claude Code transcripts), Running (the live Claude sessions), Waiting on you. Use when the user asks where they are, what now, what they should focus on, what was done, what is running, what is waiting on them, for a debrief, a status (of the machine or of one repository), or a summary of a day or week. Arguments, all optional - machine, or a repository (<name>, <owner>/<name> or a path; default: the clone of the current folder, else the machine; inside a clone, only that clone), then a period for Done (today, yesterday, week, YYYY-MM-DD, or YYYY-MM-DD to YYYY-MM-DD; default today; on the machine it gives the detail), then detail for the full report.
+argument-hint: "[machine|<repository>] [period] [detail]"
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/collect.py *)
 ---
 
@@ -14,11 +14,10 @@ Request: $ARGUMENTS
 Read what to cover, the period and whether the user wants the detail (what was
 done, commit by commit: `detail`) from the request (words as in the description;
 "now", "what now?", "what should I focus on" → none; "this repository" → none; none
-given → leave them out). The machine's screen assumes the phone: add `laptop` only when
-the user says they are at it. Then run:
+given → leave them out). Then run:
 
 ```
-${CLAUDE_SKILL_DIR}/scripts/collect.py ['machine' | '<repository>'] ['laptop'] ['<period word>'...] ['detail'] --session ${CLAUDE_SESSION_ID}
+${CLAUDE_SKILL_DIR}/scripts/collect.py ['machine' | '<repository>'] ['<period word>'...] ['detail'] --session ${CLAUDE_SESSION_ID}
 ```
 
 Read all of it: when the output is saved to a file, read that file in full. A first

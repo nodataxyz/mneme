@@ -332,7 +332,7 @@ class ProjectWaits:
 
 
 def order_waits(waiting: Waiting, order: list[str]) -> list[ProjectWaits]:
-    """What waits on the user, the one order /debrief and /triage follow: the projects
+    """What waits on the user, by project, as /debrief counts it and /triage lists it: those
     in <order> (<owner>/<name>), then the other repositories by name. A pull request's
     project is its repository's (case aside, as GitHub and a folder may write it
     differently)."""

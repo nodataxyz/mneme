@@ -16,7 +16,6 @@ import re
 import shutil
 import subprocess
 import time
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -41,8 +40,6 @@ KIND_END = re.compile(r":\s.*$|\s+(?:at\s+)?\d.*$")
 # The states of a check that could not run: absent from this host, or failed.
 NOT_SET_UP, NOT_READ = "not set up", "not read"
 SECONDS_PER_DAY = 24 * 60 * 60
-# Notebooks named per kind of `folio check` finding on the screen; the rest counted.
-FOLIO_NAMES_SHOWN = 5
 
 
 def describe_exit(result: subprocess.CompletedProcess) -> str:
@@ -159,13 +156,6 @@ def name_folio_path(path: str) -> str:
     return shorten_home(path)
 
 
-def name_some(names: list[str]) -> str:
-    """The first FOLIO_NAMES_SHOWN names, then how many more."""
-    shown = ", ".join(names[:FOLIO_NAMES_SHOWN])
-    more = len(names) - FOLIO_NAMES_SHOWN
-    return f"{shown} and {more} more" if more > 0 else shown
-
-
 @dataclass(frozen=True)
 class NotebookFinding:
     """One `folio check` finding: its kind, its notebook, its text after the path."""
@@ -206,42 +196,38 @@ def group_problems(findings: list[tuple[str, str]]) -> Problems:
     return problems
 
 
-def name_kinds(
-    notebooks: list[NotebookFinding], name: Callable[[list[str]], str]
-) -> str:
-    """`folio check`'s findings by kind, "<kind> (<notebooks, named>); …"."""
+def name_kinds(notebooks: list[NotebookFinding]) -> str:
+    """`folio check`'s findings by kind, "<kind> (<notebooks>); …"."""
     by_kind: dict[str, list[str]] = {}
     for finding in notebooks:
         by_kind.setdefault(finding.kind, []).append(finding.notebook)
-    return "; ".join(f"{kind} ({name(names)})" for kind, names in by_kind.items())
+    return "; ".join(f"{kind} ({', '.join(names)})" for kind, names in by_kind.items())
 
 
 def health_problems(findings: list[tuple[str, str]]) -> list[str]:
-    """The screen's risks from Health, "<what>: <sentence>": each problem
-    without its pointer to where to look (the detail keeps it), `folio check`'s in
-    one line, by kind; then one line naming the checks not set up, one those not
-    read."""
+    """The screen's risks from Health, in short, "<check> (<what>)": each problem
+    without its pointer to where to look, `folio check`'s as one; then the checks not
+    set up, those not read."""
     problems = group_problems(findings)
-    lines = [
-        f"{check}: {POINTER.sub('', state).rstrip('.')}."
+    risks = [
+        f"{check} ({POINTER.sub('', state).rstrip('.')})"
         for check, state in problems.failing
     ]
     if problems.notebooks:
-        kinds = name_kinds(problems.notebooks, name_some)
-        lines.append(f"notebooks (`folio check`): {kinds}.")
-    for word, missing in problems.missing.items():
-        if missing:
-            checks = ", ".join(dict.fromkeys(check for check, _ in missing))
-            lines.append(f"{checks}: {word} (`/debrief detail`).")
-    return lines
+        risks.append("notebooks (folio check)")
+    return risks + [
+        f"{check} ({word})"
+        for word, missing in problems.missing.items()
+        for check in dict.fromkeys(check for check, _ in missing)
+    ]
 
 
 def detail_problems(findings: list[tuple[str, str]]) -> list[str]:
-    """The detail's Health lines: the screen's in full, else All healthy."""
+    """The detail's Health lines: every problem in full, else All healthy."""
     problems = group_problems(findings)
     lines = [f"- {check}: {state.rstrip('.')}." for check, state in problems.failing]
     if problems.notebooks:
-        kinds = name_kinds(problems.notebooks, ", ".join)
+        kinds = name_kinds(problems.notebooks)
         lines.append(f"- notebooks (`folio check`): {kinds}.")
         lines += [
             f"  - {finding.notebook}: {finding.text}" for finding in problems.notebooks
