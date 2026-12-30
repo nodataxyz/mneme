@@ -89,7 +89,6 @@ class Item:
     line: int
     last_line: str  # its last line in the file: the title's, or a detail line's
     is_ticked: bool = False
-    next_step: str = ""  # its "Next: " detail line's step, if any
 
     @property
     def name(self) -> str:
@@ -156,6 +155,10 @@ class Item:
     def is_on_user(self) -> bool:
         """An open question or action, unanswered: it waits on the user."""
         return self.is_asked() and not self.answer
+
+    def is_on_claude(self) -> bool:
+        """Claude's to do now: a ready task, or the user's answer or tick to act on."""
+        return self.is_ticked or self.is_answered() or self.is_ready()
 
 
 @dataclass
@@ -227,6 +230,7 @@ def parse(text: str) -> TodoFile:
         errors.append((2, f'second line must be "{TITLE}"'))
     goal = ""
     item: Item | None = None  # the last item: its detail lines follow it
+    has_next_step = False  # whether the last item's detail names one
 
     def end_item() -> None:
         """Reports an open question or action its answer could not follow."""
@@ -269,6 +273,7 @@ def parse(text: str) -> TodoFile:
                 check_date(title, number, errors)
             item = Item(goal, title, title, number, line, is_ticked)
             parsed.items.append(item)
+            has_next_step = False
         elif line.startswith(DETAIL_INDENT):
             if item is None:
                 errors.append((number, "indented detail without an item above it"))
@@ -276,10 +281,9 @@ def parse(text: str) -> TodoFile:
                 detail = line.strip()
                 item = replace(item, text=f"{item.text} {detail}", last_line=line)
                 if detail.startswith(NEXT_STEP_PREFIX):
-                    if item.next_step:
+                    if has_next_step:
                         errors.append((number, "a second next step for this task"))
-                    step = detail.removeprefix(NEXT_STEP_PREFIX).strip()
-                    item = replace(item, next_step=step)
+                    has_next_step = True
                 parsed.items[-1] = item
         else:
             errors.append((number, UNEXPECTED_LINE))

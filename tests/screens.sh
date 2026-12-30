@@ -28,12 +28,12 @@ mkdir -p "$HOME/bin"
 {
   export PATH="$HOME/bin:$PATH"
   printf '#!/bin/sh\ncase "$*" in *--review-requested*) cat "$HOME/reviews";; *) echo "[]";; esac\n' >"$HOME/bin/gh"
-  printf '#!/bin/sh\ncat "$HOME/sessions"\n' >"$HOME/bin/claude"
+  printf '#!/bin/sh\necho "[]"\n' >"$HOME/bin/claude"
   printf '#!/bin/sh\nexit 0\n' >"$HOME/bin/folio"
   printf '#!/bin/sh\ncase "$*" in *show*) printf "LoadState=loaded\\nActiveState=active\\n";; esac\n' >"$HOME/bin/systemctl"
 }
 chmod +x "$HOME/bin/"*
-echo '[]' | tee "$HOME/reviews" >"$HOME/sessions"
+echo '[]' >"$HOME/reviews"
 
 store=$HOME/notes/acme/notebooks
 mkdir -p "$store" "$HOME/.config/mneme"
@@ -260,6 +260,9 @@ write_todo app-two <<TODO
 - [ ] Once the server is up, deploy.
 - [ ] ? Which plan? → the small one
 
+## Ticked
+- [x] ! Create the client.
+
 ## Waiting
 - [ ] After release #12: its own app.
 
@@ -278,11 +281,12 @@ run
 prints "goals: who holds the next step, names cut" "Debrief · $today_said
 
 ◆ A milestone whose name leaves no room · $soon_said
-  nothing for dixie now
-  nothing waits on you
+    nothing for dixie now
+    nothing waits on you
 
 app-two
   Answered                               dixie
+  Ticked                                 dixie
   Waiting                                waiting
   Ready and asked                        you
   A name of just thirty-four letters     you

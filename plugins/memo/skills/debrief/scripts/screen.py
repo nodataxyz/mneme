@@ -12,7 +12,6 @@ next step (name_holder). No item's title nor its why: those are /triage's and /d
 - Below, what was not read or not set up.
 """
 
-from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -21,7 +20,7 @@ from layout import PHONE_WIDTH, cut, format_day, wrap
 from milestones import Milestone
 from projects import Project, Projects
 from ready import name_tasks
-from todo_format import Goal, Item
+from todo_format import Item
 from waiting import Waiting, order_waits
 
 MARK = "◆"  # a milestone's, and its goals'
@@ -43,28 +42,23 @@ class Sources:
     notes: list[str] = field(default_factory=list)  # what was not read or not set up
 
 
-def can_dixie_go_on(items: Iterable[Item]) -> bool:
-    """Whether one of them is dixie's to do now: a ready task, an answer to act on."""
-    return any(not (item.is_on_user() or item.is_conditional()) for item in items)
-
-
 def name_holder(items: list[Item]) -> str:
-    """Who holds the next step of open items: the user as soon as one waits on them,
-    else dixie, else a condition; nobody when none is open."""
+    """Who holds the next step of a goal's items: the user as soon as one waits on them,
+    else dixie, else a condition; nobody when there is none."""
     if any(item.is_on_user() for item in items):
         return USER
-    if can_dixie_go_on(items):
+    if any(item.is_on_claude() for item in items):
         return DIXIE
     return CONDITION if items else NOBODY
 
 
-def list_milestone_items(milestone: Milestone, projects: Projects) -> list[Item]:
-    """Its open items, in every project."""
+def list_milestone_items(milestone: Milestone, project: Project) -> list[Item]:
+    """A project's items that are the milestone's."""
+    todo = project.todo
     return [
         item
-        for project in projects.every
-        for item in project.todo.open_items()
-        if milestone.holds(project.owner, item, project.todo.find_goal(item.goal))
+        for item in todo.items
+        if milestone.holds(project.owner, item, todo.find_goal(item.goal))
     ]
 
 
@@ -76,18 +70,22 @@ def render_milestone(
     day = format_day(milestone.day, now.date())
     past = ", past" if milestone.day < now.date() else ""
     head = f"{MARK} {milestone.name} · {day}{past}"
-    items = list_milestone_items(milestone, projects)
+    items = [
+        i for each in projects.every for i in list_milestone_items(milestone, each)
+    ]
     if not items:
         facts = ["no open task"]
     else:
         waits = sum(item.is_on_user() for item in items)
         facts = [
-            "dixie can go on" if can_dixie_go_on(items) else "nothing for dixie now",
+            "dixie can go on"
+            if any(item.is_on_claude() for item in items)
+            else "nothing for dixie now",
             f"{waits or 'nothing'} wait{'' if waits > 1 else 's'} on you",
         ]
     column = len(head) + 3
     if column + max(map(len, facts)) > PHONE_WIDTH:  # a long name: the facts under it
-        return [*wrap(head, PHONE_WIDTH), *(f"  {fact}" for fact in facts)]
+        return [*wrap(head, PHONE_WIDTH), *(f"    {fact}" for fact in facts)]
     return [
         f"{head if index == 0 else '':<{column}}{fact}"
         for index, fact in enumerate(facts)
@@ -96,30 +94,25 @@ def render_milestone(
 
 def render_line(name: str, items: list[Item], is_marked: bool = False) -> str:
     """A goal's line: its name, a milestone's mark, who holds its next step."""
-    mark = MARK if is_marked else ""
-    return f"  {cut(name, NAME_WIDTH):<{NAME_WIDTH}} {mark:<1}   {name_holder(items)}"
+    mark = MARK if is_marked else " "
+    return f"  {cut(name, NAME_WIDTH):<{NAME_WIDTH}} {mark}   {name_holder(items)}"
 
 
 def render_project(project: Project, sources: Sources) -> list[str]:
-    """A focus project: a line per goal, then one for its open tasks under none."""
+    """A focus project: a line per goal, then one for its tasks under none."""
     names = [other.name for other in sources.projects.in_focus]
     lines = [project.name if names.count(project.name) == 1 else project.label]
     if project.todo_problem:
         return lines + wrap(project.todo_problem, PHONE_WIDTH, "  ", "  ")
-    opened = project.todo.open_items()
-
-    def is_held(goal: Goal, items: list[Item]) -> bool:
-        """Whether a milestone has open work in a goal."""
-        return any(
-            milestone.holds(project.owner, item, goal)
-            for milestone in sources.milestones
-            for item in items
-        )
-
+    marked = {
+        item.goal
+        for milestone in sources.milestones
+        for item in list_milestone_items(milestone, project)
+    }
     for goal in project.todo.goals:
-        own = [item for item in opened if item.goal == goal.name]
-        lines.append(render_line(goal.name, own, is_held(goal, own)))
-    without = [item for item in opened if not item.goal]
+        own = [item for item in project.todo.items if item.goal == goal.name]
+        lines.append(render_line(goal.name, own, goal.name in marked))
+    without = [item for item in project.todo.items if not item.goal]
     if without:
         lines.append(render_line(NO_GOAL, without))
     return lines if len(lines) > 1 else [*lines, "  nothing open"]

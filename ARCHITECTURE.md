@@ -61,7 +61,7 @@ alone: a user with notebooks and no logbook enables `memo` only.
 | `log` | what happened | `~/logbook/log` (automatic) | transcripts | `/log <question>`; hooks |
 | `todo` | what is left to do in a project, in goals when wanted; the user's focus | `TODO.md` in the folder's notebook; the focus list (`~/.config/mneme/focus`) | them | `/todo`; when work leaves something open |
 | `note` | what is being worked out | notes in the folder's notebook | them | `/note`; a session on its own (see note) |
-| `debrief` | where things stand, what now | nothing | transcripts, `TODO.md`, the focus list, the milestones, the stores' health, git, GitHub, live sessions | `/debrief [machine\|<repository>] [period] [detail]` |
+| `debrief` | where things stand | nothing | transcripts, `TODO.md`, the focus list, the milestones, the stores' health, git, GitHub, live sessions | `/debrief [machine\|<repository>] [period] [detail]` |
 | `triage` | what the user decides on what waits | answers on `TODO.md` lines, through `todo` | what waits on the user, by project, as debrief groups it | `/triage [project]` |
 | `retro` | what slowed the week down | `~/logbook/retro` (its reports) | transcripts, log | user only: `/retro [YYYY-Www] [--subagents]` |
 
@@ -400,7 +400,7 @@ skills/triage/
 | Section | What | Sources |
 |---|---|---|
 | Milestone | per milestone, nearest first: ◆, its name and day, whether dixie can go on, how many items wait on the user for it | the stores' root notes, `TODO.md` |
-| Focus projects | per goal, and for the tasks under none, its name cut to one line, ◆ when a milestone has open work in the goal, and who holds the next step: `you` as soon as an item waits on the user, else `dixie` (a ready task or an answer to act on), else `waiting` (on a condition), `done` with no open task (`screen.name_holder`) | `TODO.md`, the focus list |
+| Focus projects | per goal, and for the tasks under none, its name cut to one line, ◆ when a milestone has open work in the goal, and who holds the next step: `you` as soon as an item waits on the user, else `dixie` (a ready task, or an answer or a tick to act on), else `waiting` (on a condition), `done` with no task left (`screen.name_holder`) | `TODO.md`, the focus list |
 | In all | dixie's ready tasks in the focus projects (`ready`'s count); everything waiting on the user (`needs-you`'s count); what is at risk, each named in short (`<project> (past due)`), in full in the detail | the above |
 | At risk | only what is wrong: of every owner of `DEBRIEF_OWNERS`, a repository's clones left out (the screen gives their number; the detail names each, saying if it holds its own notebook, and the one that counts); of the projects in focus or worked on in 7 days (calendar days: a clone's commits and sessions of work, worktrees included, and the store's commits touching its notebook and no other project's; bots and the stash left out), past-due goals and items, a workflow's failed latest run on the default branch; Health's problems. The screen names each in short, the detail in full | the projects, memo's places, git, transcripts, `gh run list`, Health's |
 | `ready` | what the user answered or ticked that no session acted on; then, by project in the focus list's order and by goal, each ready task (open, not `?` / `!`, not "Once …" / "After …"), numbered; per project, a line for what waits on the user and one for what waits on something else. The focus projects, one project, an owner's, or all | `TODO.md`, the focus list |
