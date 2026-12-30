@@ -2,16 +2,15 @@
 """Collect the /debrief report.
 
 Usage: collect.py [machine|<repository>] [period] [detail] [--session <id>]
-       collect.py [machine] [laptop]
        collect.py needs-you | ready [<owner>/<name>|<name>|<owner>|all]
   (none)        inside a clone, that clone's repository; elsewhere, machine
-  machine       the machine's screen (screen.py): Next, the milestones, the focus
-                projects, In all, for the phone, or with laptop for the laptop; with
-                detail, Done, Running, Waiting on you, At risk, Health. Outside clones only
+  machine       the machine's screen (screen.py): the milestones, the focus projects,
+                In all; with detail, Done, Running, Waiting on you, At risk, Health.
+                Outside clones only
   <repository>  one clone, named `<name>`, `<owner>/<name>` or by a path
                 (~/src/<Host>/<owner>/<name> or ~/<Host>/<owner>/<name>);
                 inside a clone, only that clone. A name that reads as a
-                period (week, a date), laptop, needs-you or ready needs its <owner>/ or path
+                period (week, a date), needs-you or ready needs its <owner>/ or path
   period        today (default), yesterday, week (the last 7 days), YYYY-MM-DD,
                 or YYYY-MM-DD to YYYY-MM-DD (both days included)
   needs-you     every item waiting on the user, by project (for /triage). Outside
@@ -63,7 +62,7 @@ from typing import Any
 
 from health import collect_health, health_problems, read_health
 from milestones import read_milestones
-from projects import Projects, read_projects, read_risks
+from projects import read_projects, read_risks
 from ready import UnknownScope, render_ready
 from repositories import (
     COMMIT_REFS,
@@ -73,7 +72,7 @@ from repositories import (
     run,
     shorten_home,
 )
-from screen import Screen, Sources
+from screen import Sources, render_screen
 from transcripts import (
     RELAYED,
     find_transcript,
@@ -88,7 +87,6 @@ from transcripts import (
     written_since,
 )
 from waiting import (
-    Waiting,
     collect_waiting,
     list_unread_notes,
     read_waiting,
@@ -97,12 +95,11 @@ from waiting import (
 
 MACHINE = "machine"
 DETAIL = "detail"
-LAPTOP = "laptop"  # where the user reads the machine's screen: the phone by default
 NEEDS_YOU = "needs-you"
 READY = "ready"
+STOPPED = "waiting"  # a live session's status: at a prompt, to allow a tool or answer
 # The machine's lists for other skills: outside clones only, no period nor detail.
 MACHINE_LISTS = {NEEDS_YOU: "/triage", READY: "/delegate"}
-STOPPED = "waiting"  # a live session's status: at a prompt, to allow a tool or answer
 TEST_FOLDERS = (Path("/tmp"), Path.home() / "tmp")
 # The scopes before repositories: a usage error that names the new form.
 OLD_SCOPES = ("repo", "session")
@@ -735,19 +732,19 @@ def collect_detail(
 def render_risks() -> list[str]:
     """The detail's At risk: every one, and every clone left out; Health has its own."""
     projects = read_projects()
-    risks = projects.strays + read_risks(projects, datetime.now().astimezone())
+    now = datetime.now().astimezone()
+    risks = projects.strays + [risk.text for risk in read_risks(projects, now)]
     return ["# At risk", *(f"- {risk}" for risk in risks or ["nothing"])]
 
 
-def collect_screen(is_at_laptop: bool) -> list[str]:
+def collect_screen() -> list[str]:
     """The machine's screen (screen.py), its sources read at once; one that cannot be
-    read is said at its end, the rest still shown."""
+    read is said at its end, the rest still shown. Without the projects, no screen."""
     now = datetime.now().astimezone()
-    sources = Sources(Projects(), Waiting())
     try:
-        sources.projects = read_projects()
-    except Exception as error:  # noqa: BLE001 - any failure stays in its source
-        sources.notes.append(f"projects: not read: {describe_failure(error)}")
+        sources = Sources(read_projects(), None)
+    except Exception as error:  # noqa: BLE001 - said, not raised
+        return [f"Debrief · projects not read: {describe_failure(error)}"]
     sources.notes += sources.projects.notes
     sources.milestones, problems = read_milestones(sources.projects.stores)
     sources.notes += problems
@@ -756,7 +753,9 @@ def collect_screen(is_at_laptop: bool) -> list[str]:
         futures = {
             "waiting": pool.submit(read_waiting, sources.projects),
             "sessions": pool.submit(name_stopped_sessions),
-            "risks": pool.submit(read_risks, sources.projects, now),
+            "risks": pool.submit(
+                lambda: [risk.short for risk in read_risks(sources.projects, now)]
+            ),
             "health": pool.submit(lambda: health_problems(read_health())),
         }
 
@@ -768,11 +767,14 @@ def collect_screen(is_at_laptop: bool) -> list[str]:
                 sources.notes.append(f"{name}: not read: {describe_failure(error)}")
                 return default
 
-        sources.waiting = read("waiting", sources.waiting)
+        sources.waiting = read("waiting", None)
         sources.stopped_sessions = read("sessions", [])
-        sources.risks = read("risks", []) + read("health", [])
-    sources.notes += list_unread_notes(sources.waiting)
-    return Screen(sources, now, is_at_laptop).render()
+        # Not read is a risk too, as for one of Health's checks: never "nothing".
+        sources.risks = read("risks", ["projects (not read)"])
+        sources.risks += read("health", ["health (not read)"])
+    if sources.waiting:
+        sources.notes += list_unread_notes(sources.waiting)
+    return render_screen(sources, now)
 
 
 def collect_needs_you() -> list[str]:
@@ -806,18 +808,14 @@ def collect_list(name: str, words: list[str]) -> list[str]:
 def collect(argv: list[str]) -> str:
     if argv and argv[0] in MACHINE_LISTS:
         return "\n".join(collect_list(argv[0], argv[1:]))
-    is_at_laptop = LAPTOP in argv
-    words = [word for word in argv if word != LAPTOP]
-    target, period_words, session_id, is_detail = parse_args(words)
+    target, period_words, session_id, is_detail = parse_args(argv)
     is_detail = is_detail or bool(period_words)  # the period is Done's only
     root = select_root(target)
     window = parse_period(period_words, date.today())
     names = read_github_names(root)  # None: every repository
-    if is_at_laptop and (root or is_detail):
-        raise UsageError(f"{LAPTOP} is for the machine's screen only")
     if root or is_detail:
         return "\n".join(collect_detail(root, names, window, session_id))
-    return "\n".join(collect_screen(is_at_laptop))
+    return "\n".join(collect_screen())
 
 
 def main() -> None:

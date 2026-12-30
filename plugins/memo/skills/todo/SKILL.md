@@ -95,7 +95,7 @@ order between them. Goals come below the tasks of no goal:
   - The files or notes to read before starting.
   ```
 
-  `/debrief` shows it as its goal's next step.
+  The session that resumes the task starts there.
 - When adding a task, the user may name an existing note it relates to: link it from
   the task. Adding a task never creates a note.
 - What waits on the user starts with `?` (a question, with the recommended answer

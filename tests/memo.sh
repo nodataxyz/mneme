@@ -217,15 +217,20 @@ assert strip_answer("! Open Settings → Users.") == "! Open Settings → Users.
 assert parse("no marker").items == []
 marked = parse("\n".join([
     "<!-- managed by /todo -->", "# TODO", "- [ ] ! @laptop Rotate the key. due 2027-01-15",
-    "  Next: open it.", "  The backup", "  needs it.", "  Not shown.", "- [ ] ? Keep it? Recommended: yes. → no, drop",
+    "- [ ] ? Keep it? Recommended: yes. → no, drop",
     "- [ ] Once #1 is merged, tag it.", "- [ ] After the tag, say so.", "- [ ] Oncey.", "- [x] ! Did it.",
     "- [ ] ! Ask.", "  Why. → done",
 ])).items
 assert [i.name for i in marked[:3]] == ["Rotate the key", "Keep it? Recommended: yes", "Once #1 is merged, tag it"]
 assert [i.is_ready() for i in marked] == [False, False, False, False, True, False, False]
-assert marked[0].is_at_laptop() and marked[0].is_action() and not marked[1].is_action()
-assert (marked[0].detail, marked[0].due_day) == ("The backup needs it.", date(2027, 1, 15))
-assert [i.answer for i in marked] == ["", "no, drop", "", "", "", "", "done"] and marked[6].detail == "Why."
+assert marked[0].is_action() and not marked[1].is_action()
+assert marked[0].due_day == date(2027, 1, 15)
+assert [i.is_on_claude() for i in marked] == [False, True, False, False, True, True, True]
+assert [i.answer for i in marked] == ["", "no, drop", "", "", "", "", "done"]
+steps = parse("\n".join([
+    "<!-- managed by /todo -->", "# TODO", "- [ ] One.", "  Next: a.", "- [ ] Two.", "  Next: b.", "  Next: c.",
+]))
+assert steps.errors == [(7, "a second next step for this task")], steps.errors
 odd = parse("\n".join([
     "<!-- managed by /todo -->", "# TODO", "## A", "- [ ] x.", "## B ", "- [ ] ? y? ",
     "## C  ·  [[c]] due 2027-01-15", "- [ ] z\u2028pasted.",

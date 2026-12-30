@@ -111,14 +111,17 @@ import sys
 sys.path.insert(0, sys.argv[1])
 from health import health_problems
 findings = [("user services", "okta.service failed"), ("backup", "ok, last success 0 d ago")]
-assert health_problems(findings) == ["user services: okta.service failed."]
+assert health_problems(findings) == ["user services (okta.service failed)"]
 from health import detail_problems
 assert detail_problems([("backup", "ok, last success 0 d ago")]) == ["- All healthy."]
 from pathlib import Path
 store = Path.home() / "notes"
 syncs = [("notebooks", f"{store}/o/notebooks: last sync failed at 2026-01-01 10:00:00: rejected, newer"),
          ("notebooks", f"{store}/p/notebooks: last sync failed at 2026-01-01 11:00:00: rejected")]
-assert health_problems(syncs) == ["notebooks (`folio check`): last sync failed (o\x27s store, p\x27s store)."]
+assert health_problems(syncs) == ["notebooks (folio check)"]
+assert detail_problems(syncs)[0] == "- notebooks (`folio check`): last sync failed (o\x27s store, p\x27s store)."
+assert health_problems([("backup", "last success 5 d ago, see run.log"), ("folio-sync", "not set up: no folio")]) == [
+    "backup (last success 5 d ago)", "folio-sync (not set up)"]
 assert detail_problems(syncs)[1:] == [
     "  - o\x27s store: last sync failed at 2026-01-01 10:00:00: rejected, newer",
     "  - p\x27s store: last sync failed at 2026-01-01 11:00:00: rejected"]
@@ -129,9 +132,6 @@ home = str(Path.home())
 assert name_folio_path(f"{home}/notes/acme/notebooks/finn") == "acme/finn"
 assert name_folio_path(f"{home}/notes/acme/notebooks") == "acme\x27s store"
 assert name_folio_path(f"{home}/elsewhere") == "~/elsewhere"
-from health import name_some
-assert name_some(["a", "b"]) == "a, b"
-assert name_some([str(n) for n in range(7)]) == "0, 1, 2, 3, 4 and 2 more"
 ' "$(dirname "$COLLECT")"
 # shellcheck disable=SC2016 # Python code: its backquotes are text
 check "needs-you: by project, then goal in the file's order, Dependabot grouped, numbered as listed" python3 -I -c '

@@ -1,10 +1,10 @@
 """How /debrief's screen and /delegate's list are laid out: plain text, wrapped by the
-script to the width of where the user reads it, printed as it is in a code block."""
+script to a phone's width, printed as it is in a code block."""
 
 import textwrap
 from datetime import date
 
-PHONE_WIDTH, LAPTOP_WIDTH = 48, 88
+PHONE_WIDTH = 48
 MONTHS_SHOWN_WITHOUT_YEAR = 11
 
 
@@ -23,18 +23,9 @@ def wrap(
     )
 
 
-def wrap_named(name: str, text: str, width: int, name_width: int) -> list[str]:
-    """ " <name>  <text>" in two columns; a name longer than its column, on its own
-    line, the text under it."""
-    if len(name) > name_width:
-        return [*wrap(name, width, "  ", "  "), *wrap(text, width, "    ", "    ")]
-    label = f"  {name:<{name_width}}  "
-    return wrap(text, width, label, " " * len(label))
-
-
-def format_month(day: date) -> str:
-    """ "Jan 2027"."""
-    return f"{day:%b %Y}"
+def cut(text: str, width: int) -> str:
+    """Text on one line of width at most, "…" at its end when cut."""
+    return text if len(text) <= width else f"{text[: width - 1].rstrip()}…"
 
 
 def format_day(day: date, today: date) -> str:
