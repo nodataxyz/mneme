@@ -237,9 +237,12 @@ def fail(*_):
     raise OSError("broken")
 collect.read_waiting = collect.read_risks = collect.read_health = fail
 print("\n".join(collect.collect_screen()))
+collect.read_projects = fail
+print("\n".join(collect.collect_screen()))
 ' "$(dirname "$COLLECT")" 2>&1) || true
 contains "not read: what waits and the risks, no 0 nor nothing" \
   $'\n        waiting on you: not read (/triage)\n        at risk: projects (not read), health\n          (not read)\n'
+contains "not read: without the projects, no screen" $'\nDebrief · projects not read: broken'
 contains "not read: why, below" $'\n! waiting: not read: broken\n'
 
 # Sources missing: said at the end, the rest still shown.
